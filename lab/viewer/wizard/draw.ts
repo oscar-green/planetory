@@ -1,6 +1,7 @@
-import { BIOMES, sampleGrid, type Blueprint, type Polylines, type SolidBlueprint } from 'planetory'
+import { sampleGrid, type Blueprint, type BlueprintGrid, type Polylines, type SolidBlueprint } from 'planetory'
 import type { Art, SolidArt } from './art.js'
-import type { Fields } from './fields.js'
+import { print, type TracedLines } from './morph.js'
+import { cloudLevel as levelOf, CLOUD_N, CLOUD_POINTS, COAST_H, COAST_W, type Fields } from './fields.js'
 import type { MorphMoon, MorphRing } from './morph.js'
 import type { LayerId } from './steps.js'
 
@@ -51,11 +52,66 @@ const applyT = (m: M3, v: V3): V3 => [
 /* --------------------------------------------------------------- lines --- */
 
 /**
- * Polylines with their directions. Morph frames trace lines that are drawn
- * `whole` (draw-in progress does not apply), cross-faded with a settled
- * `twin` by `fade` (1 shows only these lines).
+ * Polylines with their directions. During a morph, lines no blend can carry
+ * are swapped: the new lines (only those flagged in `grow`, when it is set)
+ * draw in to `reach` of their length while the `swap` lines they replace
+ * draw back to 1 - `reach`, so the ink on screen moves from one to the other
+ * without a dip, and lines both sides share stay put.
  */
-export type Lines = Polylines & { xyz: Float32Array; count: number; whole?: boolean; fade?: number; twin?: Lines }
+export type Lines = Polylines & { xyz: Float32Array; count: number; swap?: Lines; reach?: number; grow?: Uint8Array }
+
+/** A print of each line of a set (its points and tag). */
+function linePrints(l: Lines) {
+  const out = new Array<number>(l.count)
+  for (let i = 0; i < l.count; i++) {
+    let h = Math.imul(2166136261 ^ l.tags[i], 16777619)
+    for (let j = l.starts[i] * 3; j < l.starts[i + 1] * 3; j++) h = Math.imul(h ^ Math.round(l.xyz[j] * 1e5), 16777619)
+    out[i] = h >>> 0
+  }
+  return out
+}
+/**
+ * The swap from `from` to `to`: lines only `to` has grow in, lines only
+ * `from` has give way, shared lines stay. Undefined when nothing differs.
+ */
+export function swapLines(from: Lines | undefined, to: Lines | undefined): Lines | undefined {
+  if (!to && !from) return undefined
+  const next =
+    to ?? prep({ points: new Float32Array(0), values: new Float32Array(0), starts: Uint32Array.of(0), tags: new Float32Array(0) })
+  if (!from) return { ...next, reach: 0 }
+  const a = linePrints(from),
+    b = linePrints(next)
+  const inA = new Set(a),
+    inB = new Set(b)
+  const grow = Uint8Array.from(b, h => (inA.has(h) ? 0 : 1))
+  const gone = a.map((h, i) => (inB.has(h) ? -1 : i)).filter(i => i >= 0)
+  if (!gone.length && !grow.some(Boolean)) return undefined
+  const starts = [0],
+    tags: number[] = []
+  let n = 0
+  for (const i of gone) {
+    n += from.starts[i + 1] - from.starts[i]
+    starts.push(n)
+    tags.push(from.tags[i])
+  }
+  const xyz = new Float32Array(n * 3),
+    values = new Float32Array(n)
+  let k = 0
+  for (const i of gone) {
+    xyz.set(from.xyz.subarray(from.starts[i] * 3, from.starts[i + 1] * 3), k * 3)
+    values.set(from.values.subarray(from.starts[i], from.starts[i + 1]), k)
+    k += from.starts[i + 1] - from.starts[i]
+  }
+  const swap: Lines = {
+    points: new Float32Array(0),
+    values,
+    starts: Uint32Array.from(starts),
+    tags: Float32Array.from(tags),
+    xyz,
+    count: gone.length,
+  }
+  return { ...next, swap, grow, reach: 0 }
+}
 export function prep(l: Polylines): Lines {
   const n = l.values.length,
     xyz = new Float32Array(n * 3)
@@ -136,7 +192,9 @@ export const GRATICULE = (() => {
 let PX = 0,
   PY = 0,
   PF = 0,
-  PL = 0
+  PL = 0,
+  /** Depth toward the viewer of the last equator-plane point (planet radii). */
+  PZ = 0
 
 interface Mapper {
   /** Sheets wrap at the map's edge; a stroke must break there. */
@@ -168,6 +226,21 @@ export function blendTurn(a: M3, b: M3, t: number): M3 {
   return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]]
 }
 export { rotX, mul }
+
+/** The ring plane's opening on the moons step (radians) and the small screen roll of its axis. */
+const RING_OPENING = 0.35,
+  RING_ROLL = -0.22
+/**
+ * The view the moons step turns to: the ring plane seen 20° from its edge,
+ * the planet's spin as it was, and the sun moved with the view so the same
+ * side of the planet stays lit.
+ */
+export function ringPose(p: Pose): Pose {
+  const axis = { tilt: p.axis.tilt < 0 ? -RING_OPENING : RING_OPENING, longitude: RING_ROLL, spinPhase: p.axis.spinPhase }
+  const planetSun = new GlobeMap(0, 0, 1).turn(p).sun
+  const m = mul(mul(rotZ(axis.longitude), rotX(axis.tilt)), rotY(axis.spinPhase))
+  return { axis, sun: apply(m, planetSun) }
+}
 export type { M3 }
 
 /** An orthographic globe turned as the renderer turns the planet: Rz(axis longitude) · Rx(tilt) · Ry(spin). */
@@ -206,6 +279,7 @@ export class GlobeMap implements Mapper {
     PX = this.cx + vx * this.r
     PY = this.cy - vy * this.r
     PF = vz < 0 && vx * vx + vy * vy < 1 ? -1 : 1
+    PZ = vz
   }
   disc() {
     return { x: this.cx, y: this.cy, r: this.r }
@@ -305,6 +379,7 @@ export class SheetMap implements Mapper {
     PX = this.cx + vx * scale
     PY = this.cy - vy * scale - this.lift * this.unit
     PF = v[2] < 0 && v[0] * v[0] + v[1] * v[1] < 1 ? -1 : 1
+    PZ = v[2]
   }
   disc() {
     if (this.pinch < 0.999) return undefined
@@ -337,15 +412,15 @@ type StrokeOptions = {
 let LIT: V3 | null = null
 const LIT_ALPHA = [1, 0.62, 0.38]
 
-export function stroke(ctx: CanvasRenderingContext2D, m: Mapper, l: Lines | undefined, o: StrokeOptions) {
-  if (!l || o.a <= 0.002) return
-  if (l.twin && l.fade !== undefined && l.fade < 1) {
-    stroke(ctx, m, l.twin, { ...o, a: o.a * (1 - l.fade) })
-    o = { ...o, a: o.a * l.fade }
-    if (o.a <= 0.002) return
+export function stroke(ctx: CanvasRenderingContext2D, m: Mapper, l: Lines | undefined, o: StrokeOptions, frac = 1) {
+  if (!l || o.a <= 0.002 || frac <= 0) return
+  let reach = 1
+  if (l.reach !== undefined) {
+    if (l.swap) stroke(ctx, m, l.swap, o, frac * (1 - l.reach))
+    reach = l.reach
   }
   const h = o.h ?? 0,
-    prog = l.whole ? 1 : (o.prog ?? 1)
+    prog = o.prog ?? 1
   const buckets = o.widths?.length ?? 1,
     lit = LIT,
     shades = lit ? 3 : 1,
@@ -357,10 +432,10 @@ export function stroke(ctx: CanvasRenderingContext2D, m: Mapper, l: Lines | unde
     if (o.every && i % o.every) continue
     const s = l.starts[i]
     let n = l.starts[i + 1] - s
-    if (prog < 1) {
-      n = Math.floor(n * clamp01(prog * 1.7 - (i / Math.max(1, l.count)) * 0.7))
-      if (n < 2) continue
-    }
+    if (prog < 1) n = Math.floor(n * clamp01(prog * 1.7 - (i / Math.max(1, l.count)) * 0.7))
+    const f = l.grow && !l.grow[i] ? frac : frac * reach
+    if (f < 1) n = Math.round(n * f)
+    if (n < 2) continue
     let previous = -1,
       previousLam = 0
     for (let j = s; j < s + n; j++) {
@@ -408,46 +483,68 @@ export function stroke(ctx: CanvasRenderingContext2D, m: Mapper, l: Lines | unde
 export type Prepared = {
   blueprint: Blueprint
   art: Art
-  /** The fields its lines are traced from, for morphs. */
+  /** The fields its field lines are traced from, for morphs (and the limb section). */
   fields?: Fields
   lines: Record<string, Lines>
   hatches: Record<string, Lines>
   /** Sorted summits, highest first: longitude, latitude, altitude. */
   summits: number[][]
+  /** The field lines as traced, to rebuild a sketch around them. */
+  traced?: TracedLines
+  /** The cloud potential above which a point is cloud, for the cloud cover shown. */
+  cloudLevel?: number
+  /** During a morph: the drawing being replaced, for marks that are not lines, shown at 1 - `reach`. */
+  outgoing?: Prepared
+  reach?: number
 }
-export function prepare(blueprint: Blueprint, art: Art, fields?: Fields): Prepared {
+export function prepare(blueprint: Blueprint, art: Art, fields?: Fields, traced?: TracedLines): Prepared {
   const lines: Record<string, Lines> = {}
   const hatches: Record<string, Lines> = {}
   let summits: number[][] = []
   if (blueprint.body === 'solid' && art.body === 'solid') {
     Object.assign(lines, {
-      coast: prep(blueprint.coastline),
-      plates: prep(blueprint.plates.outlines),
+      coast: traced?.coast ?? prep(blueprint.coastline),
+      plates: traced?.plates ?? prep(blueprint.plates.outlines),
       rivers: prep(blueprint.drainage.rivers),
       lakes: prep(blueprint.drainage.lakes),
-      contours: prep(art.contours),
-      bathymetry: prep(art.bathymetry),
-      isotherms: prep(art.isotherms),
       regions: prep(art.regions),
       waterlines: prep(art.waterlines),
       wind: prep(art.wind),
       storms: prep(art.storms),
     })
-    for (const [name, l] of Object.entries(art.hatches)) hatches[name] = prep(l)
+    for (const key of ['contours', 'bathymetry', 'isotherms'] as const) if (traced?.[key]) lines[key] = traced[key]!
+    Object.assign(hatches, traced?.hatches ?? {})
     for (let i = 0; i < art.peaks.length; i += 3) summits.push([art.peaks[i], art.peaks[i + 1], art.peaks[i + 2]])
     summits = summits.sort((a, b) => b[2] - a[2])
   } else if (art.body === 'gas') {
-    Object.assign(lines, { bandEdges: prep(art.bandEdges), belts: prep(art.belts), flow: prep(art.flow), storms: prep(art.storms) })
+    Object.assign(lines, { belts: prep(art.belts), flow: prep(art.flow), storms: prep(art.storms) })
+    if (traced?.bandEdges) lines.bandEdges = traced.bandEdges
   }
-  return { blueprint, art, fields, lines, hatches, summits }
+  const cloudLevel =
+    blueprint.body === 'solid' && fields?.body === 'solid' && fields.clouds
+      ? levelOf(fields.clouds.quantiles, blueprint.weather.cloudCover)
+      : undefined
+  return { blueprint, art, fields, lines, hatches, summits, traced, cloudLevel }
 }
 
 /** How a layer is drawn now: colour, alpha, draw-in progress, clock, and whether it is the focus or only context. */
 /** `ghost` is the first step's ghost's own progress, while a new world morphs in under a still graticule. */
-export type Look = { c: string; a: number; prog: number; t: number; focus: boolean; age: number; sheet?: boolean; ghost?: number }
+export type Look = { c: string; a: number; prog: number; t: number; focus: boolean; age: number; sheet?: boolean }
 
 const solid = (p: Prepared) => p.blueprint as SolidBlueprint
 const solidArt = (p: Prepared) => p.art as SolidArt
+/**
+ * Marks that are not lines (summits, slope strokes, jet arrows) during a
+ * morph: when the replaced drawing's marks differ, its marks give way at
+ * 1 - reach while the new ones come in at reach; otherwise only the new.
+ */
+function marks(p: Prepared, key: (q: Prepared) => number, draw: (q: Prepared, weight: number) => void, weight = 1) {
+  const o = p.outgoing,
+    r = p.reach ?? 1
+  if (!o || r >= 1 || key(o) === key(p)) return draw(p, weight)
+  marks(o, key, draw, weight * (1 - r))
+  if (r > 0) draw(p, weight * r)
+}
 
 function drawGraticule(ctx: CanvasRenderingContext2D, m: Mapper, look: Look) {
   const back = look.sheet ? 0 : look.focus ? 0.28 : 0
@@ -469,14 +566,17 @@ const rotate = (v: V3, axis: V3, angle: number): V3 => {
 }
 
 /** Plate outlines inset a hair toward their own centre, convergent stretches toothed, drift arrows from the Euler poles. */
-function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look, l = p.lines.plates) {
-  if (l.twin && l.fade !== undefined && l.fade < 1) {
-    drawPlates(ctx, p, m, { ...look, a: look.a * (1 - l.fade) }, l.twin)
-    look = { ...look, a: look.a * l.fade }
+function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look, l = p.lines.plates, frac = 1) {
+  if (!l || frac <= 0) return
+  let reach = 1
+  if (l.reach !== undefined) {
+    if (l.swap) drawPlates(ctx, p.outgoing ?? p, m, look, l.swap, frac * (1 - l.reach))
+    reach = l.reach
   }
+  if (p.blueprint.body !== 'solid') return
   const b = solid(p),
     plates = b.plates
-  const drift = look.focus && !look.sheet && !l.whole ? (1 - ease(look.prog)) * 0.3 : 0
+  const drift = look.focus && !look.sheet ? (1 - ease(look.prog)) * 0.3 : 0
   const front = new Path2D(),
     hidden = new Path2D(),
     teeth = new Path2D(),
@@ -493,7 +593,9 @@ function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
       axis = norm(spin)
     let previousLam = 0,
       previousVisible = -1
-    for (let j = l.starts[i]; j < l.starts[i + 1]; j++) {
+    const end = l.starts[i] + Math.round((l.starts[i + 1] - l.starts[i]) * (l.grow && !l.grow[i] ? frac : frac * reach))
+    if (end - l.starts[i] < 2) continue
+    for (let j = l.starts[i]; j < end; j++) {
       let v: V3 = [l.xyz[j * 3], l.xyz[j * 3 + 1], l.xyz[j * 3 + 2]]
       if (known) v = norm([v[0] + (c[0] - v[0]) * 0.012, v[1] + (c[1] - v[1]) * 0.012, v[2] + (c[2] - v[2]) * 0.012])
       if (drift && known) v = rotate(v, axis, -drift * speed)
@@ -514,6 +616,8 @@ function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
           y0 = PY
         const inward = norm([v[0] + (c[0] - v[0]) * 0.02, v[1] + (c[1] - v[1]) * 0.02, v[2] + (c[2] - v[2]) * 0.02])
         m.at(inward[0], inward[1], inward[2], 0)
+        // On a sheet, a mark that would cross the map's edge is left out.
+        if (m.wraps && Math.abs(PL - previousLam) > 3) continue
         const dx = PX - x0,
           dy = PY - y0,
           len = Math.hypot(dx, dy) || 1
@@ -527,6 +631,7 @@ function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
           y0 = PY
         const inward = norm([v[0] + (c[0] - v[0]) * 0.012, v[1] + (c[1] - v[1]) * 0.012, v[2] + (c[2] - v[2]) * 0.012])
         m.at(inward[0], inward[1], inward[2], 0)
+        if (m.wraps && Math.abs(PL - previousLam) > 3) continue
         rift.moveTo(x0, y0)
         rift.lineTo(x0 + (PX - x0) * 2.4, y0 + (PY - y0) * 2.4)
       }
@@ -541,7 +646,7 @@ function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
   ctx.lineWidth = look.focus ? 1.15 : 0.8
   ctx.strokeStyle = rgba(look.c, look.a * (look.focus ? 0.9 : 0.55))
   ctx.stroke(front)
-  const p2 = ease(look.prog)
+  const p2 = ease(look.prog) * Math.min(1, frac * reach)
   ctx.fillStyle = rgba(look.c, look.a * 0.75 * p2)
   ctx.fill(teeth)
   ctx.lineWidth = 0.8
@@ -581,13 +686,17 @@ function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
     ctx.closePath()
     ctx.fillStyle = rgba(look.c, look.a * 0.9 * p2)
     ctx.fill()
-    // Continental plates: a solid dot; oceanic: an open ring.
+    // Continental plates: a solid dot; oceanic: an open ring (between the two while a morph changes it).
     m.at(...c, 0)
     ctx.beginPath()
     ctx.arc(PX, PY, 2.3, 0, TAU)
-    if (plates.continental[k]) {
+    const continental = Number(plates.continental[k])
+    if (continental > 0) {
+      ctx.fillStyle = rgba(look.c, look.a * 0.9 * p2 * continental)
       ctx.fill()
-    } else {
+    }
+    if (continental < 1) {
+      ctx.strokeStyle = rgba(look.c, look.a * 0.9 * p2 * (1 - continental))
       ctx.lineWidth = 1
       ctx.stroke()
     }
@@ -615,17 +724,24 @@ function drawTerrain(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look
   }
   stroke(ctx, m, L.contours, { a: look.a * (look.focus ? 0.95 : 0.5), w: 0.95, c: look.c, prog: look.prog, tag: t => t > 4 })
   if (!look.focus) return
-  ctx.fillStyle = rgba(look.c, look.a * ease(look.prog))
-  for (const [lon, lat] of p.summits.slice(0, 16)) {
-    m.at(...dirOf(lon, lat), 0)
-    if (PF <= 0) continue
-    ctx.beginPath()
-    ctx.moveTo(PX, PY - 3.6)
-    ctx.lineTo(PX + 3.1, PY + 2.1)
-    ctx.lineTo(PX - 3.1, PY + 2.1)
-    ctx.closePath()
-    ctx.fill()
-  }
+  marks(
+    p,
+    q => print(solidArt(q).peaks),
+    (q, weight) => {
+      if (q.blueprint.body !== 'solid') return
+      ctx.fillStyle = rgba(look.c, look.a * ease(look.prog) * weight)
+      for (const [lon, lat] of q.summits.slice(0, 16)) {
+        m.at(...dirOf(lon, lat), 0)
+        if (PF <= 0) continue
+        ctx.beginPath()
+        ctx.moveTo(PX, PY - 3.6)
+        ctx.lineTo(PX + 3.1, PY + 2.1)
+        ctx.lineTo(PX - 3.1, PY + 2.1)
+        ctx.closePath()
+        ctx.fill()
+      }
+    },
+  )
 }
 
 const BIOME_LOOK: Record<string, { a: number; w: number; dash?: number[] }> = {
@@ -708,6 +824,14 @@ function drawLight(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: 
   stroke(ctx, m, night.build(), { a: look.a * (look.focus ? 0.42 : 0.2), w: 0.6, c: look.c, prog: look.prog })
   if (look.focus && !look.sheet && m instanceof GlobeMap) sunMarker(ctx, m, look)
   if (p.blueprint.body !== 'solid' || look.sheet || !look.focus) return
+  marks(
+    p,
+    q => print(q.art.body === 'solid' ? q.art.hachures : undefined),
+    (q, weight) => q.blueprint.body === 'solid' && slopes(ctx, q, m, { ...look, a: look.a * weight }, sun),
+  )
+}
+/** Slope strokes and summit shadows near the terminator. */
+function slopes(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look, sun: V3) {
   const art = solidArt(p),
     hc = art.hachures
   const paths = [new Path2D(), new Path2D(), new Path2D()]
@@ -848,6 +972,7 @@ function drawWeather(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look
       dashOffset: -look.t * 14,
       every: look.sheet ? 3 : 1,
     })
+  if (look.focus || look.sheet) drawClouds(ctx, p, m, look, h)
   // Storms on the far side show as hidden lines while they are the focus.
   stroke(ctx, m, L.storms, {
     a: look.a * (look.focus ? 0.95 : 0.55),
@@ -857,6 +982,51 @@ function drawWeather(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look
     prog: look.prog,
     back: look.focus && !look.sheet ? 0.22 : 0,
   })
+}
+
+/**
+ * Cloud as small scalloped arcs (cumulus tops) strung along the wind wherever
+ * the cloud potential is above the level the cover sets: a few small ones at
+ * clear skies, closing into rows and sheets at overcast. Each grows from
+ * nothing as it crosses the level, so cover changes move smoothly.
+ * Schematic: the rendered cloud deck is simulated on the GPU.
+ */
+function drawClouds(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look, h: number) {
+  const f = p.fields
+  if (f?.body !== 'solid' || !f.clouds || p.cloudLevel === undefined) return
+  const { potential, dir } = f.clouds,
+    level = p.cloudLevel
+  const path = new Path2D(),
+    grow = ease(look.prog),
+    step = look.sheet ? 2 : 1,
+    reach = 0.014
+  for (let i = 0; i < CLOUD_N; i += step) {
+    const v = potential[i] - level
+    if (v <= 0) continue
+    const size = Math.min(1, v / 0.6) * grow
+    if (size < 0.04) continue
+    const x = CLOUD_POINTS[i * 3],
+      y = CLOUD_POINTS[i * 3 + 1],
+      z = CLOUD_POINTS[i * 3 + 2]
+    m.at(x, y, z, h)
+    if (PF <= 0) continue
+    const x0 = PX,
+      y0 = PY,
+      l0 = PL
+    m.at(x + dir[i * 3] * reach, y + dir[i * 3 + 1] * reach, z + dir[i * 3 + 2] * reach, h)
+    if (m.wraps && Math.abs(PL - l0) > 3) continue
+    const dx = PX - x0,
+      dy = PY - y0
+    const r = Math.hypot(dx, dy) * (0.35 + 0.75 * size)
+    if (r < 0.4) continue
+    const a = Math.atan2(dy, dx)
+    path.moveTo(x0 + Math.cos(a + Math.PI) * r, y0 + Math.sin(a + Math.PI) * r)
+    path.arc(x0, y0, r, a + Math.PI, a + TAU)
+  }
+  ctx.lineCap = 'round'
+  ctx.lineWidth = look.sheet ? 0.6 : 0.75
+  ctx.strokeStyle = rgba(look.c, look.a * (look.focus ? 0.55 : 0.4))
+  ctx.stroke(path)
 }
 
 function drawBands(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look) {
@@ -884,6 +1054,13 @@ function drawFlow(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: L
   })
   if (!look.focus || look.sheet) return
   // Jet arrows on each band boundary: which way the gas above it moves.
+  marks(
+    p,
+    q => (q.blueprint.body === 'gas' ? print(q.blueprint.jets.flatMap(j => [j.south, j.north, j.direction])) : 0),
+    (q, weight) => jetArrows(ctx, q, m, { ...look, a: look.a * weight }),
+  )
+}
+function jetArrows(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look) {
   const b = p.blueprint
   if (b.body !== 'gas') return
   ctx.fillStyle = rgba(look.c, look.a * 0.85 * ease(look.prog))
@@ -926,53 +1103,142 @@ function drawGasStorms(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, lo
   stroke(ctx, m, p.lines.storms, { a: look.a * 0.55, w: 0.8, c: look.c, h, prog: look.prog, tag: t => t >= 100, dash: [3, 3], back })
 }
 
+/** A ring band's radial stretches between its gaps (radii), up to `appear` of its width from the inner edge. */
+function ringStretches(ring: MorphRing): [number, number][] {
+  const span = ring.outer - ring.inner,
+    reach = ring.inner + span * clamp01(ring.appear ?? 1)
+  let out: [number, number][] = [[ring.inner, reach]]
+  for (const g of ring.gaps) {
+    if (g.depth <= 0.5) continue
+    const a = ring.inner + span * (g.centre - g.width * 0.6),
+      b = ring.inner + span * (g.centre + g.width * 0.6)
+    out = out.flatMap(([x, y]): [number, number][] =>
+      b <= x || a >= y
+        ? [[x, y]]
+        : (
+            [
+              [x, Math.min(a, y)],
+              [Math.max(b, x), y],
+            ] as [number, number][]
+          ).filter(([u, v]) => v - u > 1e-4),
+    )
+  }
+  return out
+}
+/**
+ * Ring bands as bands: a light fill and dense fine lines between each
+ * band's edges, gaps left open. The far half goes before the globe (which
+ * covers it), the near half after, so the rings pass behind and in front.
+ */
+function drawRings(ctx: CanvasRenderingContext2D, rings: MorphRing[], m: Mapper, look: Look, part: 'back' | 'front', grow: number) {
+  if (!rings.length) return
+  const N = 240,
+    limit = Math.floor(N * grow)
+  const fill = new Path2D(),
+    lines = new Path2D()
+  const near = part === 'front'
+  for (const ring of rings) {
+    if ((ring.appear ?? 1) < 0.02) continue
+    for (const [r0, r1] of ringStretches(ring)) {
+      // Runs of slices on this side of the plane through the planet centre facing the viewer.
+      let run: number[] = []
+      const flush = () => {
+        if (run.length > 1) {
+          let first = true
+          for (const a of run) {
+            m.equator(Math.cos(a) * r1, 0, Math.sin(a) * r1)
+            if (first) fill.moveTo(PX, PY)
+            else fill.lineTo(PX, PY)
+            first = false
+          }
+          for (let k = run.length - 1; k >= 0; k--) {
+            m.equator(Math.cos(run[k]) * r0, 0, Math.sin(run[k]) * r0)
+            fill.lineTo(PX, PY)
+          }
+          fill.closePath()
+          const count = Math.max(2, Math.round((r1 - r0) * 40))
+          for (let j = 0; j <= count; j++) {
+            const r = r0 + ((r1 - r0) * j) / count
+            run.forEach((a, k) => {
+              m.equator(Math.cos(a) * r, 0, Math.sin(a) * r)
+              if (k) lines.lineTo(PX, PY)
+              else lines.moveTo(PX, PY)
+            })
+          }
+        }
+        run = []
+      }
+      let previous = 0,
+        wasOurs = false
+      for (let s = 0; s <= limit; s++) {
+        const a = (s / N) * TAU
+        m.equator(Math.cos(a), 0, Math.sin(a))
+        const ours = PZ >= 0 === near
+        if (ours) {
+          if (!wasOurs && s > 0) run.push(previous)
+          run.push(a)
+        } else if (wasOurs) {
+          run.push(a)
+          flush()
+        }
+        previous = a
+        wasOurs = ours
+      }
+      flush()
+    }
+  }
+  const opacity = Math.max(
+    0.35,
+    Math.min(
+      1,
+      rings.reduce((a, r) => Math.max(a, r.opacity * (r.appear ?? 1)), 0),
+    ),
+  )
+  ctx.fillStyle = rgba(look.c, look.a * 0.13 * opacity)
+  ctx.fill(fill)
+  ctx.lineWidth = 0.5
+  ctx.strokeStyle = rgba(look.c, look.a * (near ? 0.5 : 0.38) * opacity)
+  ctx.stroke(lines)
+}
+/** The rings' shadow on the lit globe, hatched along parallels: where the way to the sun crosses a band. */
+export function drawRingShadow(ctx: CanvasRenderingContext2D, rings: MorphRing[], m: GlobeMap, look: Look) {
+  if (!rings.length) return
+  const sun = m.sun
+  if (Math.abs(sun[1]) < 0.01) return
+  const stretches = rings.flatMap(r => ((r.appear ?? 1) < 0.02 ? [] : ringStretches(r)))
+  const shade = new Builder()
+  const rows = 70
+  for (let j = 0; j < rows; j++) {
+    const lat = -Math.PI / 2 + ((j + 0.5) / rows) * Math.PI
+    let open = false
+    for (let i = 0; i <= 240; i++) {
+      const v = dirOf(-Math.PI + (i / 240) * TAU, lat)
+      let inside = false
+      if (dot(v, sun) > 0.02) {
+        const t = -v[1] / sun[1]
+        if (t > 0) {
+          const r = Math.hypot(v[0] + sun[0] * t, v[2] + sun[2] * t)
+          inside = stretches.some(([a, b]) => r >= a && r <= b)
+        }
+      }
+      if (inside) {
+        shade.add(v)
+        open = true
+      } else if (open) {
+        shade.end(j)
+        open = false
+      }
+    }
+    if (open) shade.end(j)
+  }
+  stroke(ctx, m, shade.build(), { a: look.a * 0.5, w: 0.7, c: look.c, prog: look.prog })
+}
+
 /** Ring bands and moon orbits in the equator plane, at their real radii; moons where the clock puts them. */
 function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look, part: 'back' | 'front', time = 0) {
   const b = p.blueprint
   const grow = ease(look.prog)
-  const front = new Path2D(),
-    back = new Path2D()
-  const circle = (radius: number, fraction = 1, path?: Path2D) => {
-    let previous = -1
-    const steps = 180
-    for (let s = 0; s <= steps * fraction; s++) {
-      const a = (s / steps) * TAU
-      m.equator(Math.cos(a) * radius, 0, Math.sin(a) * radius)
-      const visible = PF > 0 ? 1 : 0
-      const target = path ?? (visible ? front : back)
-      if (visible !== previous || (path && !visible)) target.moveTo(PX, PY)
-      else target.lineTo(PX, PY)
-      previous = visible
-    }
-  }
-  for (const ring of b.rings as MorphRing[]) {
-    // A band on its way in grows out from its inner edge.
-    const appear = ring.appear ?? 1
-    if (appear < 0.02) continue
-    const span = ring.outer - ring.inner
-    const lines = Math.max(4, Math.round(span * 26))
-    for (let k = 0; k <= lines; k++) {
-      const across = k / lines
-      if (across > appear + 1e-6) break
-      if (ring.gaps.some(g => Math.abs(across - g.centre) < g.width * 0.6 && g.depth > 0.5)) continue
-      circle(ring.inner + span * across, grow)
-    }
-  }
-  ctx.lineWidth = 0.6
-  const ringAlpha = Math.max(
-    0.35,
-    Math.min(
-      1,
-      b.rings.reduce((a, r) => Math.max(a, r.opacity), 0),
-    ),
-  )
-  if (part === 'back') {
-    ctx.strokeStyle = rgba(look.c, look.a * 0.2 * ringAlpha)
-    ctx.stroke(back)
-  } else {
-    ctx.strokeStyle = rgba(look.c, look.a * 0.55 * ringAlpha)
-    ctx.stroke(front)
-  }
+  drawRings(ctx, b.rings as MorphRing[], m, look, part, grow)
   ;(b.moons as MorphMoon[]).forEach(moon => {
     const appear = moon.appear ?? 1
     const orbitFront = new Path2D(),
@@ -1023,11 +1289,10 @@ function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
  */
 function drawGhost(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look) {
   const L = p.lines
-  look = { ...look, prog: look.ghost ?? look.prog }
-  if (p.blueprint.body === 'solid') {
-    stroke(ctx, m, L.coast, { a: look.a * 0.5, w: 0.85, c: INK, prog: look.prog })
-    stroke(ctx, m, L.contours, { a: look.a * 0.22, w: 0.6, c: INK, prog: look.prog, tag: t => t === 3 || t === 5 })
-  } else stroke(ctx, m, L.bandEdges, { a: look.a * 0.4, w: 0.7, c: INK, prog: look.prog, tag: t => t === 2 || t === 3 })
+  // A change of kind swaps a solid world's coast for a giant's band edges (or back): draw whichever are here.
+  stroke(ctx, m, L.coast, { a: look.a * 0.5, w: 0.85, c: INK, prog: look.prog })
+  stroke(ctx, m, L.contours, { a: look.a * 0.22, w: 0.6, c: INK, prog: look.prog, tag: t => t === 3 || t === 5 })
+  stroke(ctx, m, L.bandEdges, { a: look.a * 0.4, w: 0.7, c: INK, prog: look.prog, tag: t => t === 2 || t === 3 })
 }
 /** An arrow along the northern latitudes, the way the surface turns (longitude falls as the spin angle grows). */
 function drawSpin(ctx: CanvasRenderingContext2D, m: GlobeMap, look: Look) {
@@ -1124,8 +1389,6 @@ export type PlateOptions = {
   neutral?: boolean
   /** Screen angle of the limb section's middle (radians, y down). */
   sectionAngle?: number
-  /** Progress of the first step's ghost while a new world morphs in. */
-  ghost?: number
 }
 
 /** The whole stack on one globe: earlier layers grey and lighter with age, the active one in the accent. */
@@ -1156,7 +1419,6 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
       t: o.t,
       focus,
       age: o.neutral ? 3 : age,
-      ghost: o.ghost,
     }
   }
   const lightOn = reached('light') && p?.blueprint.body === 'solid'
@@ -1173,6 +1435,7 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
   LIT = lightOn ? m.sun : null
   for (const id of order) if (id !== 'orbit' && id !== 'air' && wanted(id)) drawLayer(ctx, id, p, m, lookOf(id))
   LIT = null
+  if (wanted('orbit') && p && m instanceof GlobeMap) drawRingShadow(ctx, p.blueprint.rings as MorphRing[], m, lookOf('orbit'))
   if (d && part !== 'focus') {
     ctx.beginPath()
     ctx.arc(d.x, d.y, d.r, 0, TAU)
@@ -1250,15 +1513,18 @@ function limbSection(ctx: CanvasRenderingContext2D, p: Prepared, m: GlobeMap, o:
   ctx.globalAlpha = o.alpha
   if (b.body === 'solid') {
     if (reached('terrain')) {
-      const sea = b.seaLevel
+      // Height above the sea from the fields the coast is traced from, so the section moves with a morph.
+      const f = p.fields?.body === 'solid' ? p.fields : undefined
+      const coast: BlueprintGrid | undefined = f && { width: COAST_W, height: COAST_H, channels: 1, data: f.coast }
+      const above = (v: V3) => (coast ? sampleGrid(coast, v) : sampleGrid(b.height, v) - b.seaLevel)
       const line = new Path2D(),
         land = new Path2D(),
         water = new Path2D()
       let first = true
       for (let s = 0; s <= N; s++) {
         const th = a0 + ((a1 - a0) * s) / N
-        const e = sampleGrid(b.height, at(th))
-        const r = d.r + (e - sea) * ex * (e > sea ? 1 : 0.35)
+        const e = above(at(th))
+        const r = d.r + e * ex * (e > 0 ? 1 : 0.35)
         const f = fade(th)
         const x = d.x + Math.cos(th) * r,
           y = d.y + Math.sin(th) * r
@@ -1270,7 +1536,7 @@ function limbSection(ctx: CanvasRenderingContext2D, p: Prepared, m: GlobeMap, o:
         else line.lineTo(x, y)
         first = false
         if (s % 2) continue
-        if (e > sea) {
+        if (e > 0) {
           land.moveTo(d.x + Math.cos(th) * d.r, d.y + Math.sin(th) * d.r)
           land.lineTo(d.x + Math.cos(th + 0.004) * r, d.y + Math.sin(th + 0.004) * r)
         } else if (reached('water')) {
@@ -1619,24 +1885,4 @@ export function drawSheetLayer(ctx: CanvasRenderingContext2D, id: LayerId, p: Pr
   if (p.blueprint.body === 'solid' && (id === 'weather' || id === 'climate'))
     stroke(ctx, m, p.lines.coast, { a: look.a * 0.25, w: 0.6, c: INK })
   drawLayer(ctx, id, p, m, { ...sheetLook, focus: true, age: 0 })
-}
-
-/** Biome shares by area over land, largest first. */
-export function biomeShares(b: SolidBlueprint) {
-  const { biomes } = b.climate
-  const totals = new Array<number>(BIOMES.length).fill(0)
-  let land = 0
-  for (let y = 0; y < biomes.height; y++) {
-    const w = Math.cos(((y + 0.5) / biomes.height - 0.5) * Math.PI)
-    for (let x = 0; x < biomes.width; x++) {
-      const i = y * biomes.width + x
-      let sum = 0
-      for (let k = 0; k < BIOMES.length; k++) {
-        totals[k] += biomes.data[i * BIOMES.length + k] * w
-        sum += biomes.data[i * BIOMES.length + k]
-      }
-      if (sum > 0) land += w
-    }
-  }
-  return BIOMES.map((name, k) => ({ name, share: land ? totals[k] / land : 0 })).sort((a, c) => c.share - a.share)
 }

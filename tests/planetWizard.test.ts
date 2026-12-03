@@ -20,7 +20,6 @@ import {
   countOf,
   countRange,
   FIRST_WORLD,
-  nearbyWorlds,
   optionsOf,
   readWizard,
   selected,
@@ -224,29 +223,6 @@ test('a count step asks for a number: the seed’s own count stays a default wor
   const storms = countOf(gas, 'stormCount')
   assert.equal(withCount(gas, 'stormCount', storms.seeded + 1).stormCount, storms.seeded + 1)
   assert.equal(withCount(gas, 'stormCount', -3).stormCount, 0)
-})
-
-test('the worlds prepared while a step is read are the ones its controls lead to, nearest first', () => {
-  const seedStep = nearbyWorlds(solid, 'seed')
-  // The other style and the neighbouring seeds first, then every other kind.
-  const sameKind = seedStep.filter(w => w.kind === solid.kind)
-  assert.deepEqual(sameKind, [choose(solid, 'style', 'lit'), withSeed(solid, solid.seed + 1), withSeed(solid, solid.seed - 1)])
-  assert.deepEqual(seedStep.slice(0, sameKind.length), sameKind)
-  assert.equal(seedStep.length, sameKind.length + WORLD_KINDS.length - 1)
-  for (const stepId of ['seed', 'plates', 'terrain', 'orbit'] as const) {
-    const near = nearbyWorlds(solid, stepId)
-    const keys = near.map(w => JSON.stringify(w))
-    assert.equal(new Set(keys).size, keys.length, `${stepId}: no world twice`)
-    assert.ok(!keys.includes(JSON.stringify(solid)), `${stepId}: not the world itself`)
-  }
-  const { value } = countOf(solid, 'plates')
-  assert.deepEqual(
-    nearbyWorlds(solid, 'plates')
-      .slice(0, 4)
-      .map(w => countOf(w, 'plates').value),
-    [value + 1, value - 1, value + 2, value - 2],
-  )
-  assert.deepEqual(nearbyWorlds(solid, 'layers'), [])
 })
 
 test('the preview has the blueprint’s plates and climate, and a blueprint reused for a same-surface world equals a fresh one', () => {

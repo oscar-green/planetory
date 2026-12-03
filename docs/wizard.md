@@ -11,33 +11,90 @@ Solid steps cover seed, plates, terrain, climate, water, light, air, weather,
 companions and all layers. Gas steps cover seed, bands, flow, storms, companions
 and all layers. Only the first step offers the seed. Choices edit the world
 description. The plates step asks for a number of plates and the storms step for
-a number of storms (`plates` and `stormCount`, see the world format); until the
-reader picks one the seed's own number is shown, with a link back to it.
+a number of storms (`plates` and `stormCount`, see the world format). The field
+states its minimum and maximum, − and + switch off at the ends, and a typed
+number outside the range clamps to the nearest end. Typing the seed's own number
+leaves the world a default world.
 
-The layer drawings and their numbers come from a blueprint and line art computed
-in workers. The wizard never shows loading text or a spinner: the drawing answers
-a click on the next frame and moves to the new world while the data follows.
+In **All layers** each sheet, with its label, is a button that opens its step;
+on the layer steps each row of the legend does the same. They take pointer
+hover, keyboard focus (Tab, then Enter) and taps, and the sheet or row under
+them is drawn in the accent colour.
 
-- Fields on fixed grids (height above sea, relief, temperature, biome weights,
-  sea ice, plate regions, gas brightness) are blended texel by texel and the
-  lines are retraced from the blend every frame, so a coast, contour, isotherm
-  or band edge flows to its new place instead of cross-fading.
-- A new seed, kind or plate count blends the same way; plate outlines blend when
-  the seed and kind match, and plates only one side has grow in or shrink away.
-  Other line layers that cannot blend (rivers, wind, storms) draw back out and
-  draw in again on the new data.
-- The globe's turn, axis and sun, moons (by orbit, size and phase) and rings
-  (by edges and opacity) are interpolated at once, from the resolved world.
-- Until the full blueprint arrives the blend heads for a quick preview
-  (`createBlueprintPreview`: plates and climate exact, elevation at half
-  resolution), then settles on the full data and its line art without a pop.
-- Changes that keep the surface (moons, rings, tilt, sun, air) reuse the shown
-  blueprint (`createBlueprint(world, { reuse })`) and need no worker.
+### Illustrations, not the generated planet
 
-While a step is read, idle workers prepare its other options, the neighbouring
-counts and seeds, then other kinds; work for worlds nobody asks for any more is
-cancelled, and results are kept per world (the last 16). Reduced motion cuts
-straight to the new drawing, still without text.
+The wizard's drawings are illustrations. They look like a planet with the
+chosen settings; they are not the planet the editor generates, and they do not
+have to match it. Choices still write the real world description, which the
+editor renders at the end. The wizard asks the package only for
+`resolveWorld` (the description's settings, cheap) and the common data (moons,
+rings, axis, sun, air, through `createBlueprint(world, { reuse })` over an
+empty surface). Every layer is drawn from cheap seeded stand-ins
+(`lab/viewer/wizard/illustrate.ts` and `sketch.ts`), all on one 256 × 128
+grid:
+
+- **Land** is warped value noise from the terrain's seed, scale and warp,
+  cut at a sea level that leaves a share of land set by the sea level choice.
+  A lower sea keeps all the land there was and adds more.
+- **Plates** are warped cells around seeded centres, one stream per plate, so
+  another count keeps the plates both counts have. A plate is continental when
+  most of it is land.
+- **Climate** follows latitude, height and the warmth and wetness settings,
+  with wet belts at the equator and near 60° and dry ones near 25°; each land
+  texel gets one biome by simple rules.
+- **Rivers** run downhill on the illustrated land, flooded inward from the sea
+  so each reaches the sea or the river it joins, through a lake where it
+  crosses a basin.
+- **Weather** is seeded storm spots whose number and size follow the
+  storminess, three circulation cells with a seeded meander, and cloud drawn
+  as scalloped arcs where a cloud potential (wind convergence, storms, belts
+  and a seeded texture) is above the level the cover sets. Clear keeps a few
+  wisps; overcast closes in.
+- **Gas bands** are stripes per the band count, contrast and turbulence,
+  swirled around the description's own storms; jets alternate between them.
+
+The legend shows only numbers that the description decides: kind, seed,
+plate and storm counts, sea level, warmth and moisture, liquid and ice, cloud
+cover and storminess, bands, contrast and turbulence, the storms' sizes, axis,
+sun, air, and moon and ring counts and orbits. Nothing generated is counted.
+
+A world is sketched on the page, in steps of a few milliseconds run inside the
+animation frame (at most 8 ms of sketching per frame, the first slice in the click itself), so no frame waits on
+it: there are no workers and nothing is prepared ahead. A solid world takes
+about 40 to 80 ms of work in all, spread over a handful of frames; a giant
+about 30. Changes of weather, air, sun, axis or companions are rebuilt at the
+click from the sketch on screen. The last 24 sketches are kept.
+
+### How a change moves
+
+The drawing answers a click on the next frame and never shows loading text or
+a spinner. There is no fade anywhere: a change ends on its target's drawing
+exactly, and lines on screen never lose opacity.
+
+- Numbers move from the click: the globe's turn, axis and sun, air, moons (by
+  orbit, size and phase), ring bands (by edges and opacity), cloud cover and
+  storminess. Cover thickens or thins the cloud in place; storms grow, shrink,
+  appear from a point and vanish into one.
+- Fields both worlds have (height above sea, relief, temperature, biome
+  weights, sea ice, plate regions, cloud potential, gas brightness) blend texel
+  by texel once the target's sketch is there (a few frames after the click),
+  and their lines are retraced from the blend every frame, so a coast,
+  contour, isotherm or band edge flows to its new place. Plate outlines blend
+  when the seed and kind match; plates only one side has grow in or shrink
+  away.
+- Lines no blend can carry (rivers, lakes, wind, storms of another seed, gas
+  belts and flow, plates across seeds, a change of kind) swap line by line on
+  the same clock: lines only the new world has draw in while lines only the old
+  one had draw back, and lines both share stay where they are.
+- Layers whose data a change leaves alone do not move at all.
+- On the moons step the plate turns to a ringed-planet view: the ring plane
+  seen 20° from its edge, the bands drawn as bands (a light fill and fine lines,
+  gaps open) passing behind the globe and in front of it, the rings' shadow
+  hatched on the lit globe. The sun turns with the view, so the same side stays
+  lit. Leaving the step turns back to the planet's own pose, so the reveal
+  lands on it.
+
+Reduced motion cuts straight to the new drawing, still without text.
 
 The page's first frame is in the HTML itself: the dark background and the
 header bar paint before any script, so a refresh never flashes white.
@@ -85,27 +142,29 @@ transferring them relinquishes ownership in the sending realm.
 
 ## What is approximate
 
-- Solid wind mirrors the GPU jets, lattice curl and storm spins on the CPU using
-  the same scalar noise lattice. GPU filtering precision and velocity-texture
-  quantisation are not reproduced.
+- In the wizard, every drawing (see "Illustrations" above): they follow the
+  seed and the choices and are not the generated planet.
+- In the blueprint, solid wind mirrors the GPU jets, lattice curl and storm
+  spins on the CPU using the same scalar noise lattice. GPU filtering precision
+  and velocity-texture quantisation are not reproduced.
 - Gas wind combines jets and simplified shielded vortices, omitting simulated
   curl-noise eddies.
 - Weather, moons and drawings represent clock zero. The editor handoff starts
   there; only line-art draw-in and flow dashes animate before the reveal.
-- GPU-simulated cloud shapes are absent. Wind, storms and cloud-cover numbers
-  describe weather without claiming the terrain field's cloud channel is the
-  rendered cloud deck.
-- Plate outlines use the coarser ownership grid. Coasts follow the drainage's
-  lightly smoothed height; line art is an explanatory drawing, not GPU pixels.
+- Plate outlines use the coarser ownership grid.
 
 ## Verification
 
 `npm run test:browser` checks the wizard's solid and gas walks, choices and
-counts that change the drawing on the next frame with no loading text, history,
+counts that change the drawing on the next frame with no loading text, counts
+that clamp and switch their buttons off at the ends, sheets and legend rows
+that open their steps by pointer, keyboard and tap, history,
 shared links, reveal world identity, phone width, reduced motion and continuously
 visible stage, then the editor and zoom/seam checks in real Chrome.
 `npm run test:browser -- --only zoom --repeat 3` repeats the unchanged seam limit
 three times. Measurements and failure records are written to `.artifacts/browser`.
 The unit tests compare blueprint data and seeded layouts with the renderer,
 coast alignment, axis transforms, every choice and count and address round trips,
-the preview against the blueprint and reuse against a fresh build.
+the preview against the blueprint and reuse against a fresh build, and the
+wizard's illustrations (more land keeps the land there was, counts are kept,
+warmer is warmer, a sketch built in steps equals one built at once).

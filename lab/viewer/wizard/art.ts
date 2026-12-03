@@ -4,11 +4,12 @@ import {
   traceContours,
   type Blueprint,
   type BlueprintGrid,
+  type BlueprintStorm,
   type GasBlueprint,
   type Polylines,
   type SolidBlueprint,
 } from 'planetory'
-import { blur } from './fields.js'
+import { blur, halve } from './fields.js'
 
 /*
  * Line art derived from a blueprint, in the worker: isolines, hatching,
@@ -18,16 +19,14 @@ import { blur } from './fields.js'
 type V3 = [number, number, number]
 const TAU = Math.PI * 2
 
+/**
+ * The art no field can carry through a morph. Coast, contours, depth lines,
+ * isotherms, hatching, plate outlines and band edges are traced from the
+ * morph fields instead (morph.ts), so a morph ends exactly on them.
+ */
 export type SolidArt = {
   body: 'solid'
-  /** Height isolines; tag 1 (low) to 6 (high). */
-  contours: Polylines
-  /** Depth isolines below the sea; tag 1 (shelf) to 3 (deep). */
-  bathymetry: Polylines
-  /** Isotherms; tag 1 (cold) to 4 (hot). */
-  isotherms: Polylines
-  /** Hatching per biome on the globe, and each biome's region outline for flat sheets. */
-  hatches: Record<string, Polylines>
+  /** Each biome's region outline, for flat sheets. */
   regions: Polylines
   /** Lines of equal distance from the shore over the sea; tag 1 (near) to 4. */
   waterlines: Polylines
@@ -44,8 +43,6 @@ export type SolidArt = {
 }
 export type GasArt = {
   body: 'gas'
-  /** Brightness isolines that trace the folded band edges; tag 1 to 4. */
-  bandEdges: Polylines
   /** The jet boundaries: one parallel per change of jet direction; tag is the direction above it. */
   belts: Polylines
   flow: Polylines
@@ -143,25 +140,6 @@ export function hatchSamples(pole: V3, spacing: number, dash: number, visit: (q:
       start = false
     }
   }
-}
-
-/** Hatching kept where `inside` holds. */
-function hatch(out: LineSet, pole: V3, spacing: number, inside: (v: V3) => boolean, dash = 0) {
-  let open = false
-  hatchSamples(pole, spacing, dash, (q, start) => {
-    if (start && open) {
-      out.end()
-      open = false
-    }
-    if (inside(q)) {
-      out.addDirection(q)
-      open = true
-    } else if (open) {
-      out.end()
-      open = false
-    }
-  })
-  if (open) out.end()
 }
 
 /** Evenly spaced streamlines on the sphere: Fibonacci seeds, an occupancy grid, midpoint steps. */
@@ -275,25 +253,18 @@ export const HATCH: Record<string, { pole: V3; spacing: number; dash?: number; c
   seaice: { pole: [0, 1, 0], spacing: 0.06, dash: 10 },
 }
 
-function solidArt(b: SolidBlueprint): SolidArt {
+function* solidArt(b: SolidBlueprint): Generator<void, SolidArt> {
   const sea = b.seaLevel,
     height = b.height
   const W = height.width,
     H = height.height
-  // Height isolines at fixed fractions of the land's span, and depth below the sea.
-  const smooth = blur(height, 2)
-  const contours = merge(
-    [0.1, 0.2, 0.32, 0.46, 0.62, 0.8].map((a, k) => traceContours(smooth, sea + a * (1 - sea), { tag: k + 1, minPoints: 16 })),
-  )
-  const bathymetry = merge([0.03, 0.1, 0.2].map((d, k) => traceContours(smooth, sea - d, { tag: k + 1, minPoints: 10 })))
-  const isotherms = merge(
-    [0.2, 0.4, 0.6, 0.8].map((t, k) => traceContours(blur(b.climate.temperature, 2), t, { tag: k + 1, minPoints: 8 })),
-  )
-
-  // Dominant biome per climate texel; the fine height decides where land ends.
+  // Region outlines and waterlines are for small flat sheets: half the climate grid is plenty.
   const { biomes, seaIce } = b.climate
   const CW = biomes.width,
     CH = biomes.height
+  const HW = CW / 2,
+    HH = CH / 2
+  // Dominant biome per climate texel.
   const dominant = new Int8Array(CW * CH)
   for (let i = 0; i < CW * CH; i++) {
     let best = 0,
@@ -305,66 +276,57 @@ function solidArt(b: SolidBlueprint): SolidArt {
       }
     dominant[i] = index >= 0 ? index : seaIce.data[i] ? 7 : -1
   }
-  const classAt = (v: V3) => {
-    const lon = Math.atan2(v[2], v[0]),
-      lat = Math.asin(Math.max(-1, Math.min(1, v[1])))
-    const x = Math.floor(((lon / TAU + 0.5) * CW + CW) % CW),
-      y = Math.max(0, Math.min(CH - 1, Math.floor((lat / Math.PI + 0.5) * CH)))
-    const c = dominant[y * CW + x]
-    const land = sampleGrid(height, v) > sea
-    return land ? (c === 7 ? -1 : c) : c === 7 ? 7 : -1
-  }
-  const hatches: Record<string, Polylines> = {}
-  ;[...BIOMES, 'seaice'].forEach((name, k) => {
-    const spec = HATCH[name],
-      lines = new LineSet()
-    hatch(lines, spec.pole, spec.spacing, v => classAt(v) === k, spec.dash ?? 0)
-    if (spec.cross) hatch(lines, spec.cross, spec.spacing, v => classAt(v) === k)
-    hatches[name] = lines.build()
-  })
-  // Region outlines for flat sheets, where hatching at a slant turns to mud.
   const regions = new LineSet()
+  const mask = new Float32Array(CW * CH)
+  yield
   for (let k = 0; k < BIOMES.length; k++) {
-    const mask: BlueprintGrid = { width: CW, height: CH, channels: 1, data: new Float32Array(CW * CH) }
-    for (let i = 0; i < CW * CH; i++) mask.data[i] = dominant[i] === k ? 1 : 0
-    regions.append(traceContours(blur(mask, 1), 0.5, { tag: k, minPoints: 8 }))
+    let any = false
+    for (let i = 0; i < CW * CH; i++) any = (mask[i] = dominant[i] === k ? 1 : 0) > 0 || any
+    if (!any) continue
+    const half: BlueprintGrid = { width: HW, height: HH, channels: 1, data: halve(mask, CW, CH) }
+    regions.append(traceContours(blur(half, 1), 0.5, { tag: k, minPoints: 5 }))
   }
 
   // Distance from the shore over the sea (two chamfer passes), for waterlines.
-  const distance = new Float32Array(W * H).fill(1e9)
-  for (let i = 0; i < distance.length; i++) if (height.data[i] > sea) distance[i] = 0
-  const cell = Math.PI / H
+  const ground = W === CW * 2 ? halve(halve(height.data, W, H), CW, CH) : W === CW ? halve(height.data, W, H) : height.data
+  const DW = W === CW * 2 || W === CW ? HW : W,
+    DH = W === CW * 2 || W === CW ? HH : H
+  const distance = new Float32Array(DW * DH).fill(1e9)
+  for (let i = 0; i < distance.length; i++) if (ground[i] > sea) distance[i] = 0
+  const step = Math.PI / DH
   const relax = (i: number, j: number, d: number) => {
     if (distance[j] + d < distance[i]) distance[i] = distance[j] + d
   }
   for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < H; y++) {
-      const c = Math.max(0.05, Math.cos(latOf(y, H)))
-      for (let x = 0; x < W; x++) {
-        const i = y * W + x
-        relax(i, y * W + ((x - 1 + W) % W), cell * c)
+    for (let y = 0; y < DH; y++) {
+      const c = Math.max(0.05, Math.cos(latOf(y, DH)))
+      for (let x = 0; x < DW; x++) {
+        const i = y * DW + x
+        relax(i, y * DW + ((x - 1 + DW) % DW), step * c)
         if (y > 0) {
-          relax(i, i - W, cell)
-          relax(i, (y - 1) * W + ((x - 1 + W) % W), cell * Math.hypot(1, c))
-          relax(i, (y - 1) * W + ((x + 1) % W), cell * Math.hypot(1, c))
+          relax(i, i - DW, step)
+          relax(i, (y - 1) * DW + ((x - 1 + DW) % DW), step * Math.hypot(1, c))
+          relax(i, (y - 1) * DW + ((x + 1) % DW), step * Math.hypot(1, c))
         }
       }
     }
-    for (let y = H - 1; y >= 0; y--) {
-      const c = Math.max(0.05, Math.cos(latOf(y, H)))
-      for (let x = W - 1; x >= 0; x--) {
-        const i = y * W + x
-        relax(i, y * W + ((x + 1) % W), cell * c)
-        if (y < H - 1) {
-          relax(i, i + W, cell)
-          relax(i, (y + 1) * W + ((x + 1) % W), cell * Math.hypot(1, c))
-          relax(i, (y + 1) * W + ((x - 1 + W) % W), cell * Math.hypot(1, c))
+    for (let y = DH - 1; y >= 0; y--) {
+      const c = Math.max(0.05, Math.cos(latOf(y, DH)))
+      for (let x = DW - 1; x >= 0; x--) {
+        const i = y * DW + x
+        relax(i, y * DW + ((x + 1) % DW), step * c)
+        if (y < DH - 1) {
+          relax(i, i + DW, step)
+          relax(i, (y + 1) * DW + ((x + 1) % DW), step * Math.hypot(1, c))
+          relax(i, (y + 1) * DW + ((x - 1 + DW) % DW), step * Math.hypot(1, c))
         }
       }
     }
   }
-  const shoreDistance = blur({ width: W, height: H, channels: 1, data: distance }, 2)
-  const waterlines = merge([0.018, 0.04, 0.07, 0.11].map((d, k) => traceContours(shoreDistance, d, { tag: k + 1, minPoints: 10 })))
+  const shoreDistance = blur({ width: DW, height: DH, channels: 1, data: distance }, 1)
+  const waterlines = merge([0.018, 0.04, 0.07, 0.11].map((d, k) => traceContours(shoreDistance, d, { tag: k + 1, minPoints: 6 })))
+  yield
+  const cell = Math.PI / H
 
   // Summits and slope strokes from the smoothed height.
   const peaks: number[] = []
@@ -399,45 +361,50 @@ function solidArt(b: SolidBlueprint): SolidArt {
     }
   }
 
-  const wind = streamlines(windField(b.weather.wind), 0.075, 70, 0.018)
-  const storms = new LineSet()
-  b.weather.storms.forEach((s, i) => {
-    const r = s.radius * (s.kind === 'cyclone' ? 1.1 : 0.8)
-    spiral(storms, [...s.centre], r, s.kind === 'cyclone' ? 1.4 : 0.9, s.kind === 'cyclone' ? 3 : 2, -s.turn, 1, i)
-  })
+  yield
+  const wind = windLines(b.weather.wind)
+  const storms = stormLines(b.weather.storms)
   let rivers = 0
   const r = b.drainage.rivers
   for (let i = 0; i < r.starts.length - 1; i++) if (r.starts[i + 1] - r.starts[i] > 3 && r.values[r.starts[i + 1] - 1] >= 0.16) rivers++
   return {
     body: 'solid',
-    contours,
-    bathymetry,
-    isotherms,
-    hatches,
     regions: regions.build(),
     waterlines,
     peaks: Float32Array.from(peaks),
     hachures: Float32Array.from(hachures),
     wind,
-    storms: storms.build(),
+    storms,
     rivers,
   }
 }
 
+/** A solid world's wind as streamlines. */
+export function windLines(wind: BlueprintGrid) {
+  return streamlines(windField(wind), 0.075, 70, 0.018)
+}
+/** A solid world's storms as spirals, tagged with the storm's index. */
+export function stormLines(list: BlueprintStorm[]) {
+  const storms = new LineSet()
+  list.forEach((s, i) => {
+    const r = s.radius * (s.kind === 'cyclone' ? 1.1 : 0.8)
+    spiral(storms, [...s.centre], r, s.kind === 'cyclone' ? 1.4 : 0.9, s.kind === 'cyclone' ? 3 : 2, -s.turn, 1, i)
+  })
+  return storms.build()
+}
+
 /* ----------------------------------------------------------------- gas --- */
 
-function gasArt(b: GasBlueprint): GasArt {
-  const sorted = Float32Array.from(b.brightness.data).sort()
-  const quantile = (f: number) => sorted[Math.floor(sorted.length * f)]
-  const soft = blur(b.brightness, 1)
-  const bandEdges = merge([0.2, 0.4, 0.6, 0.8].map((f, k) => traceContours(soft, quantile(f), { tag: k + 1, minPoints: 12 })))
+function* gasArt(b: GasBlueprint): Generator<void, GasArt> {
   const belts = new LineSet()
   for (const jet of b.jets.slice(1)) {
     if (Math.abs(jet.south) > 1.35) continue
     for (let s = 0; s <= 180; s++) belts.add(-Math.PI + (s / 180) * TAU, jet.south, jet.direction)
     belts.end(jet.direction)
   }
+  yield
   const flow = streamlines(windField(b.wind), 0.06, 110, 0.016)
+  yield
   const storms = new LineSet()
   b.storms.forEach((s, i) => {
     const east = s.size?.east ?? s.radius,
@@ -445,11 +412,22 @@ function gasArt(b: GasBlueprint): GasArt {
     spiral(storms, [...s.centre], east, Math.min(2.2, s.strength / 4), i === 0 ? 4 : 2, s.turn, north / east, i)
     ellipse(storms, [...s.centre], east * 1.25, north / east, 100 + i)
   })
-  return { body: 'gas', bandEdges, belts: belts.build(), flow, storms: storms.build() }
+  return { body: 'gas', belts: belts.build(), flow, storms: storms.build() }
 }
 
-export function createArt(blueprint: Blueprint): Art {
+/** A blueprint's line art in steps of a few milliseconds each. */
+export function artSteps(blueprint: Blueprint): Generator<void, Art> {
   return blueprint.body === 'solid' ? solidArt(blueprint) : gasArt(blueprint)
+}
+/** Run steps to the end. */
+export function finish<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const s = steps.next()
+    if (s.done) return s.value
+  }
+}
+export function createArt(blueprint: Blueprint): Art {
+  return finish(artSteps(blueprint))
 }
 
 export { direction, lonOf, latOf }

@@ -188,7 +188,7 @@ const FINAL: Step[] = [
     id: 'layers',
     title: 'All layers',
     short: 'All',
-    text: 'Every layer of this world, flat, in the order the planet is built. Each is drawn from its real data.',
+    text: 'Every layer of this world, flat, in the order the planet is built. The drawings illustrate your choices; the editor makes the real planet.',
     choices: [],
   },
   {
@@ -365,32 +365,6 @@ export function withCount(world: WorldDescription, key: CountKey, value: number)
   if (n === countOf(world, key).seeded) delete next[key]
   else next[key] = n
   return parseWorld(next)
-}
-
-/**
- * Worlds a reader of this step may ask for next, likeliest first: the other
- * options of its choices, neighbouring counts and seeds, then other kinds
- * and styles. The wizard prepares them while the step is read.
- */
-export function nearbyWorlds(world: WorldDescription, stepId: StepId): WorldDescription[] {
-  const step = stepsFor(world).find(s => s.id === stepId)
-  if (!step) return []
-  const near: WorldDescription[] = [],
-    later: WorldDescription[] = []
-  for (const choice of step.choices) {
-    if ('seed' in choice) near.push(withSeed(world, world.seed + 1), withSeed(world, world.seed - 1))
-    else if ('count' in choice) {
-      const { value } = countOf(world, choice.count)
-      for (const by of [1, -1, 2, -2]) near.push(withCount(world, choice.count, value + by))
-    } else {
-      const current = selected(world, choice.id)
-      for (const option of optionsOf(world, choice))
-        if (option.id !== current) (choice.id === 'kind' ? later : near).push(choose(world, choice.id, option.id))
-    }
-  }
-  const key = (w: WorldDescription) => JSON.stringify(w)
-  const seen = new Set([key(world)])
-  return [...near, ...later].filter(w => !seen.has(key(w)) && seen.add(key(w)))
 }
 
 /* ------------------------------------------------------------- address --- */

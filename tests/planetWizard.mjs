@@ -172,11 +172,30 @@ export async function run({ browser, origin, artifacts }) {
     await expect(plates).toHaveValue(String(seededPlates + 1))
     await settled(page)
     await capture(page, 'solid-plates-one-more')
-    await page
-      .locator('#wizard')
-      .getByRole('button', { name: `Use ${seededPlates}` })
-      .click()
+    // The range is stated under the field; typing past either end clamps, and the button at that end is off.
+    const fewer = page.locator('#wizard').getByRole('button', { name: 'Fewer plates' })
+    const [low, high] = [Number(await plates.getAttribute('min')), Number(await plates.getAttribute('max'))]
+    await expect(page.locator('#wizard .wz-note')).toHaveText(`Minimum ${low}, maximum ${high} plates.`)
+    await plates.fill(String(high + 50))
+    await plates.press('Enter')
+    await expect.poll(() => new URL(page.url()).searchParams.get('plates')).toBe(String(high))
+    await expect(plates).toHaveValue(String(high))
+    await expect(more).toBeDisabled()
+    await expect(fewer).toBeEnabled()
+    await plates.fill('0')
+    await plates.press('Enter')
+    await expect.poll(() => new URL(page.url()).searchParams.get('plates')).toBe(String(low))
+    await expect(plates).toHaveValue(String(low))
+    await expect(fewer).toBeDisabled()
+    await expect(more).toBeEnabled()
+    // The seed's own count leaves the world a default world again.
+    await plates.fill(String(seededPlates))
+    await plates.press('Enter')
     await expect.poll(() => new URL(page.url()).searchParams.has('plates')).toBe(false)
+    await settled(page)
+    // A legend row on the plate opens its step.
+    await page.locator('.wz-hit[data-layer=climate]').click()
+    await expect.poll(() => step(page)).toBe('climate')
     await settled(page)
 
     // A choice changes the drawing on the next frame, with no loading text or spinner while the data follows.
@@ -209,6 +228,21 @@ export async function run({ browser, origin, artifacts }) {
     await settled(page)
     await capture(page, 'solid-all-layers')
     const chosen = worldOf(page.url())
+    // Each sheet is a button: hover marks it, a click opens its step, and the keyboard reaches it.
+    await page.locator('.wz-hit[data-layer=water]').hover()
+    await capture(page, 'solid-all-layers-hover-water')
+    await page.locator('.wz-hit[data-layer=water]').click()
+    await expect.poll(() => step(page)).toBe('water')
+    await settled(page)
+    await page.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
+    await expect.poll(() => step(page)).toBe('layers')
+    await settled(page)
+    await page.locator('.wz-hit[data-layer=terrain]').focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => step(page)).toBe('terrain')
+    await page.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
+    await expect.poll(() => step(page)).toBe('layers')
+    await settled(page)
 
     // The reveal: the sheets roll into the globe and the editor takes over with the same world.
     await page.waitForTimeout(6000)
@@ -259,11 +293,8 @@ export async function run({ browser, origin, artifacts }) {
       await checkBrand(page)
       await capture(page, id === 'layers' ? 'gas-all-layers' : `gas-${String(index + 1).padStart(2, '0')}-${id}`)
     }
-    // A new seed, cold (nothing prepared for it), still answers on the next frame.
-    await page.evaluate(() => {
-      window.planetoryWizard.prefetching(false)
-      window.planetoryWizard.forget()
-    })
+    // A new seed, cold (nothing sketched for it), still answers on the next frame.
+    await page.evaluate(() => window.planetoryWizard.forget())
     await page.locator('.wz-rail').getByRole('button', { name: /Seed/ }).click()
     await expect.poll(() => step(page)).toBe('seed')
     await settled(page)
@@ -271,7 +302,6 @@ export async function run({ browser, origin, artifacts }) {
     expect(seedAnswer.still, 'the settled drawing holds still').toBe(true)
     expect(seedAnswer.changed, 'a cold new seed shows on the next frame').toBe(true)
     expect((await quietWhileChanging(page)).seen).toEqual([])
-    await page.evaluate(() => window.planetoryWizard.prefetching(true))
     await settled(page)
     await page.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
     await expect.poll(() => step(page)).toBe('layers')
@@ -311,6 +341,9 @@ export async function run({ browser, origin, artifacts }) {
     await p.goto(muted('/lab/planet-viewer.html?wizard=layers&kind=giant&seed=5', origin))
     await settled(p)
     await capture(p, 'phone-gas-layers')
+    // On a phone a sheet is tapped like any button.
+    await p.locator('.wz-hit[data-layer=flow]').tap()
+    await expect.poll(() => step(p)).toBe('flow')
   } finally {
     await phone.context.close()
   }
