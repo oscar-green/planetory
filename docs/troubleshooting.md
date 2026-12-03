@@ -22,4 +22,4 @@ Preparation includes CPU terrain, worker startup, atmosphere tables, GPU uploads
 
 ## An edit changes metadata but not terrain
 
-Use the [editing comparison](editing.md). `canApply` alone does not detect preparation changes in this release. A new seed needs a new system. Check the `live` flags before calling `apply`.
+Use [`system.canApplyLive(next)`](editing.md). The older `canApply` checks colour-program support only. A new seed needs a new system. Check the `live` flags before calling `apply`.

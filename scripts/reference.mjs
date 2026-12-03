@@ -1,3 +1,4 @@
+import { exampleText } from './snippets.mjs'
 import ts from 'typescript'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 
@@ -61,6 +62,69 @@ function example(entry, name) {
   if (!path) return ''
   return `\nExample from [${path}](../${path}):\n\n<!-- example: ${path} -->\n\`\`\`js\n${readFileSync(path, 'utf8').trimEnd()}\n\`\`\`\n`
 }
+const commonTasks = {
+  planetory: [
+    ['Create a system', 'Give the system your renderer; wait for ready before drawing.', 'examples/smallest/main.js#L9-L12'],
+    ['Describe a world', 'Choose a kind and seed, then add validated overrides.', 'examples/customize/worlds.js#L3-L12'],
+    [
+      'Change it',
+      'The system checks every construction field and its colour program. The example host keeps the old picture until replacement is ready.',
+      'examples/editing/changes.js#L4-L10',
+    ],
+    ['Save it', 'Serialize the recipe as JSON; load with worldFromJson.', 'examples/saving/main.js#L11-L15'],
+    ['Dispose', 'Stop drawing, dispose the system, then release your renderer.', 'examples/smallest/main.js#L30-L32'],
+  ],
+  generator: [
+    [
+      'Create a generation workflow',
+      'This entry creates CPU data, not a render system. Import the functions used below:',
+      'examples/node/lifecycle.mjs#L1-L1',
+    ],
+    [
+      'Describe a world',
+      'Generator definitions use families and canonical units. They are distinct from the user-facing WorldDescription.',
+      'examples/node/lifecycle.mjs#L4-L4',
+    ],
+    ['Change it', 'Create another immutable definition and generate its field.', 'examples/node/lifecycle.mjs#L5-L6'],
+    ['Save it', 'The versioned definition round-trips through JSON.', 'examples/node/lifecycle.mjs#L7-L8'],
+    [
+      'Dispose',
+      'There is no GPU allocation or dispose method. Release your references to definitions and fields when finished. Returning just the results keeps ownership explicit:',
+      'examples/node/lifecycle.mjs#L9-L9',
+    ],
+  ],
+  parts: [
+    [
+      'Create a surface',
+      'Advanced: you own the scene, camera, clock, preparation and disposal. This example omits companions and sky. body and style come from resolveWorld below.',
+      'examples/parts/main.js#L14-L19',
+    ],
+    [
+      'Describe a world',
+      'Use the main entry to resolve a user-facing recipe into canonical body and drawing style.',
+      'examples/parts/main.js#L12-L13',
+    ],
+    [
+      'Change it',
+      'Update lighting and time before each draw. For a different body, prepare a replacement surface and dispose the old one; use the main system and canApplyLive for full world edits.',
+      'examples/parts/main.js#L29-L32',
+    ],
+    ['Save it', 'Save the world recipe through the main entry, never textures or mesh state.', 'examples/parts/main.js#L33-L34'],
+    ['Dispose', 'Cancel unfinished generation, remove the mesh and release the owned surface resources.', 'examples/parts/main.js#L40-L45'],
+  ],
+}
+function mostUsed(entry) {
+  return (
+    '## Most used\n\n' +
+    commonTasks[entry]
+      .map(
+        ([title, description, reference]) =>
+          `### ${title}\n\n${description}\n\n<!-- example: ${reference} -->\n\`\`\`js\n${exampleText(reference)}\n\`\`\`\n\n[Full example](../${reference.split('#')[0]}).\n`,
+      )
+      .join('\n') +
+    (entry === 'parts' ? '\n[Run the surface example](../examples/parts/index.html?mute=1).\n' : '')
+  )
+}
 export function renderReference(entry, exports, descriptions) {
   const intro =
     entry === 'parts'
@@ -70,6 +134,8 @@ export function renderReference(entry, exports, descriptions) {
         : 'World authoring, validation, blueprints and the ready-to-draw system.'
   return (
     `# ${entry === 'planetory' ? 'planetory' : `planetory/${entry}`} API\n\n${intro}\n\nThese signatures are generated from the built declarations. Long GLSL string literals are shown as string. Named types in signatures are described on this page or in the other entry references. Internal implementation types remain available through inference; do not import private paths.\n\nSee [first planet](getting-started.md), [editing](editing.md), [Node generation](generator.md), [blueprints](blueprint.md) and [worker factories](workers.md) for executable examples.\n\n` +
+    mostUsed(entry) +
+    '\n## All exports, alphabetically\n\n<!-- public-exports -->\n\n' +
     exports
       .map(
         e =>

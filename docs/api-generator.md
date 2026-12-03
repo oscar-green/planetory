@@ -6,6 +6,69 @@ These signatures are generated from the built declarations. Long GLSL string lit
 
 See [first planet](getting-started.md), [editing](editing.md), [Node generation](generator.md), [blueprints](blueprint.md) and [worker factories](workers.md) for executable examples.
 
+## Most used
+
+### Create a generation workflow
+
+This entry creates CPU data, not a render system. Import the functions used below:
+
+<!-- example: examples/node/lifecycle.mjs#L1-L1 -->
+```js
+import { createPlanetDefinition, serializePlanetDefinition, decodePlanetDefinition, generateSurfaceField } from 'planetory/generator'
+```
+
+[Full example](../examples/node/lifecycle.mjs).
+
+### Describe a world
+
+Generator definitions use families and canonical units. They are distinct from the user-facing WorldDescription.
+
+<!-- example: examples/node/lifecycle.mjs#L4-L4 -->
+```js
+const body = createPlanetDefinition({ id: 'example', seed: 42, family: 'continental' })
+```
+
+[Full example](../examples/node/lifecycle.mjs).
+
+### Change it
+
+Create another immutable definition and generate its field.
+
+<!-- example: examples/node/lifecycle.mjs#L5-L6 -->
+```js
+const edited = createPlanetDefinition({ id: body.id, seed: 43, family: 'continental' })
+const field = generateSurfaceField(edited)
+```
+
+[Full example](../examples/node/lifecycle.mjs).
+
+### Save it
+
+The versioned definition round-trips through JSON.
+
+<!-- example: examples/node/lifecycle.mjs#L7-L8 -->
+```js
+const saved = serializePlanetDefinition(edited)
+const loaded = decodePlanetDefinition(saved)
+```
+
+[Full example](../examples/node/lifecycle.mjs).
+
+### Dispose
+
+There is no GPU allocation or dispose method. Release your references to definitions and fields when finished. Returning just the results keeps ownership explicit:
+
+<!-- example: examples/node/lifecycle.mjs#L9-L9 -->
+```js
+return { body, edited, field, saved, loaded }
+```
+
+[Full example](../examples/node/lifecycle.mjs).
+
+## All exports, alphabetically
+
+<!-- public-exports -->
+
 ## assembleBands
 
 Join bands covering every row, then apply the solid pole collapse. Same bytes as one pass.

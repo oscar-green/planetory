@@ -8,10 +8,7 @@ Procedural planets, air, weather, moons and rings for three.js. MIT licensed, ES
 
 ```sh
 npm install planetory three
-npm install three@0.185.1
 ```
-
-The second line selects the supported three.js peer version.
 
 ## First planet
 

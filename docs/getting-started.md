@@ -7,11 +7,10 @@ mkdir my-planet
 cd my-planet
 npm init -y
 npm install planetory three
-npm install three@0.185.1
 npm install --save-dev vite
 ```
 
-The second install pins three.js to the package’s supported peer version; a newer three.js release may otherwise cause a peer conflict.
+The tested three.js releases are **0.185.1** and **0.187.0**. The peer dependency accepts those exact releases.
 
 Save this as `vite.config.mjs`. It keeps worker URLs intact during development and uses one copy of three.js.
 
@@ -29,8 +28,19 @@ Save this as `index.html`:
 <!-- example: examples/smallest/standalone.html -->
 ```html
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>My planet</title><style>html,body{margin:0;background:#121213}canvas{display:block}</style></head>
-<body><script type="module" src="./main.js"></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My planet</title>
+    <style>
+      html,body{margin:0;background:#121213}canvas{display:block}
+    </style>
+  </head>
+  <body>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
 ```
 
 Save this as `main.js`:

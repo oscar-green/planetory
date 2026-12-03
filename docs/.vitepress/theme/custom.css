@@ -1,0 +1,41 @@
+@import '../../../theme/tokens.css';
+:root,
+.dark {
+  --vp-font-family-base: var(--site-font);
+  --vp-c-bg: var(--bg);
+  --vp-c-bg-alt: var(--panel);
+  --vp-c-bg-elv: var(--raised);
+  --vp-c-bg-soft: var(--raised);
+  --vp-c-text-1: var(--text);
+  --vp-c-text-2: var(--muted);
+  --vp-c-text-3: var(--faint);
+  --vp-c-brand-1: var(--accent);
+  --vp-c-brand-2: #edbd7b;
+  --vp-c-brand-3: var(--accent);
+  --vp-c-brand-soft: var(--accent-soft);
+  --vp-c-divider: var(--line);
+  --vp-c-gutter: var(--line);
+  --vp-nav-bg-color: var(--panel);
+  --vp-sidebar-bg-color: var(--panel);
+  --vp-code-block-bg: var(--raised);
+  --vp-local-search-bg: var(--panel);
+}
+.VPNav {
+  background: var(--panel);
+}
+.vp-doc > div > p > img {
+  border-radius: 8px;
+  max-height: 340px;
+  object-fit: contain;
+  width: 100%;
+}
+
+@media (max-width: 959px) {
+  .VPNav {
+    position: sticky !important;
+    top: 0;
+  }
+  .VPLocalNav {
+    top: var(--vp-nav-height) !important;
+  }
+}

@@ -21,7 +21,7 @@ import { createCelestialGlow } from './glow.js'
 import { resolveWorld, type ResolvedWorld } from './resolve.js'
 import { createStarSky } from './sky.js'
 import { prepareLookMaps } from './tuning.js'
-import type { WorldDescription } from './world.js'
+import { COLOR_FIELDS, NUMBER_FIELDS, parseWorld, type WorldDescription } from './world.js'
 
 /** The planet's sphere radius in scene units, before its presentation scale. */
 export const PLANET_RADIUS = 10
@@ -38,6 +38,17 @@ export type PlanetSystemOptions = {
    * edits apply live. Without it, the first such edit needs a new system.
    */
   liveColours?: boolean
+}
+
+/** Construction inputs, excluding fields implemented by live uniforms or companions. */
+function preparationKey(input: WorldDescription): string {
+  const world = { ...parseWorld(input) }
+  for (const field of NUMBER_FIELDS) if (field.live) delete world[field.key]
+  delete world.rings
+  world.colors = Object.fromEntries(
+    Object.entries(world.colors ?? {}).filter(([key]) => !COLOR_FIELDS.find(field => field.key === key)!.live),
+  )
+  return JSON.stringify(world)
 }
 
 /** Development tuning multipliers that change what the generator is asked for. */
@@ -96,6 +107,7 @@ function tuneGrade(uniforms: Record<string, THREE.IUniform>) {
  */
 export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDescription, options: PlanetSystemOptions) {
   let resolved = tuned(resolveWorld(world))
+  const builtPreparation = preparationKey(resolved.world)
   const { body } = resolved
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0x020203)
@@ -225,6 +237,15 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
     /** True when this world differs from the built one only in live fields. */
     canApply(next: WorldDescription) {
       return customProgram || !customColours(tuned(resolveWorld(next)).style)
+    },
+    /**
+     * Whether apply(next) is safe for this built system: all construction fields
+     * match and its shader supports the requested live colours. Validates next.
+     * Conservative: an explicit construction override may require a rebuild even
+     * when it equals the default. Renderer options require a separate rebuild.
+     */
+    canApplyLive(next: WorldDescription): boolean {
+      return !disposed && builtPreparation === preparationKey(next) && (customProgram || !customColours(tuned(resolveWorld(next)).style))
     },
     /** Apply a world whose preparation fields match the built one: uniforms, light, moons and rings. */
     apply(next: WorldDescription) {

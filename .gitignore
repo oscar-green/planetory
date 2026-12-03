@@ -3,3 +3,5 @@ dist/
 .artifacts/
 *.tgz
 site/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

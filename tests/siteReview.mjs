@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { expect } from 'playwright/test'
+import { markdownFiles } from '../scripts/docs.mjs'
+import { watchPage, assertNoErrors } from './review.mjs'
+export const directory = resolve('.artifacts/docs-site')
+const pages = () => markdownFiles().map(file => file.slice(5, -3))
+const urlFor = name => `/docs/${name === 'index' ? '' : name}?mute=1`
+const ready = page => expect(page.locator('.vp-doc h1')).toBeVisible()
+const shot = (page, name) => page.screenshot({ path: resolve(directory, `${name}.png`) })
+export async function checkDocs(browser, origin, suffix) {
+  await mkdir(directory, { recursive: true })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] })
+  const page = await context.newPage(),
+    errors = []
+  watchPage(page, { errors })
+  for (const name of ['index', 'getting-started', 'api-planetory', 'api-generator', 'api-parts']) {
+    await page.goto(origin + urlFor(name))
+    await ready(page)
+    await expect(page.locator('header').getByRole('link', { name: 'Wizard', exact: true })).toHaveAttribute(
+      'href',
+      /\/lab\/planet-viewer\.html\?mute=1$/,
+    )
+    await expect(page.locator('header').getByRole('link', { name: 'Editor', exact: true })).toHaveAttribute('href', /kind=continents/)
+    await expect(page.locator('.VPSidebar').getByRole('link', { name: 'World format', exact: true })).toBeVisible()
+    const internals = page
+      .locator('.VPSidebarItem')
+      .filter({ has: page.locator('h2', { hasText: 'Internals' }) })
+      .first()
+    await expect(internals).toHaveClass(/collapsed/)
+    if (name === 'index') {
+      const image = page.locator('.vp-doc img')
+      await expect(image).toBeVisible()
+      assert.ok(await image.evaluate(image => image.complete && image.naturalWidth > 100))
+      assert.ok(
+        await page
+          .locator('.vp-doc')
+          .evaluate(main => main.querySelector('pre').compareDocumentPosition(main.querySelector('ul')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      )
+    }
+    if (name.startsWith('api-')) {
+      await expect(page.locator('.vp-doc h2').first()).toContainText('Most used')
+      await expect(page.locator('.VPDocAsideOutline')).toBeVisible()
+    }
+    for (const code of await page.locator('pre code').allTextContents())
+      assert.ok(code.trim() && !/^\s*\n/.test(code), 'No empty first code line')
+    await shot(page, `${name}-${suffix}`)
+    if (name === 'getting-started') {
+      await expect(page.locator('.pager-link.prev')).toBeVisible()
+      await expect(page.locator('.pager-link.next')).toBeVisible()
+      const text = await page.locator('pre code').first().textContent()
+      await page.bringToFront()
+      await page.locator('button.copy').first().click()
+      await expect(page.locator('button.copy').first()).toHaveClass(/copied/)
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text)
+    }
+  }
+  await page.locator('.VPNavBarSearch button').click()
+  await page.locator('#localsearch-input').fill('canApplyLive')
+  await expect(page.locator('.VPLocalSearchBox .result').first()).toBeVisible()
+  await shot(page, `search-${suffix}`)
+  await page.keyboard.press('Escape')
+  const sticky = []
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const name of ['getting-started', 'api-planetory']) {
+      await page.goto(origin + urlFor(name))
+      await ready(page)
+      for (const fraction of [0, 0.5, 1]) {
+        await page.evaluate(fraction => scrollTo(0, fraction * document.documentElement.scrollHeight), fraction)
+        await page.waitForTimeout(100)
+        const box = await page.locator('.VPNavBar').boundingBox()
+        assert.ok(box && box.y >= -1 && box.y + box.height <= 844, `Header escaped: ${JSON.stringify(box)}`)
+        sticky.push({ name, width, fraction, box })
+      }
+    }
+  }
+  await page.goto(origin + urlFor('getting-started'))
+  await ready(page)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.locator('.VPLocalNav button.menu').click()
+  await expect(page.locator('.VPSidebar.open')).toBeVisible()
+  await page.waitForFunction(() => document.querySelector('.VPSidebar.open').getBoundingClientRect().left >= 0)
+  await shot(page, `phone-menu-${suffix}`)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`${origin}/lab/docs/index.html?mute=1&page=saving`)
+  await expect(page.locator('.vp-doc h1')).toHaveText('Save and load worlds')
+  for (const query of ['mute=1', 'mute=1&kind=giant&seed=2']) {
+    await page.goto(`${origin}/lab/planet-viewer.html?${query}`)
+    const link = page.locator(query.includes('kind=') ? 'body > header' : '.wz-actions').getByRole('link', { name: 'Docs', exact: true })
+    await expect(link).toBeVisible({ timeout: 60000 })
+    if (!query.includes('kind='))
+      await page.locator('#wizard header').screenshot({ path: resolve(directory, `wizard-header-${suffix}.png`) })
+    await link.click()
+    await expect(page.locator('.vp-doc h1')).toHaveText('Put a planet in your project')
+    await page.locator('.VPNavBar').screenshot({ path: resolve(directory, `docs-header-${suffix}.png`) })
+  }
+  assertNoErrors(errors)
+  await writeFile(resolve(directory, `sticky-${suffix}.json`), JSON.stringify(sticky, null, 2))
+  await context.close()
+}
+export async function crawlDocs(browser, origin) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }),
+    errors = [],
+    links = new Set()
+  watchPage(page, { errors })
+  for (const name of pages()) {
+    await page.goto(origin + urlFor(name))
+    await ready(page)
+    for (const href of await page.locator('a[href]').evaluateAll(links => links.map(link => link.href))) {
+      const url = new URL(href)
+      if (url.origin === origin) links.add(href)
+    }
+    await expect(page.locator('.vp-doc')).not.toBeEmpty()
+  }
+  for (const href of links) {
+    const response = await page.request.get(href)
+    assert.ok(response.ok(), `Broken internal link ${href}: ${response.status()}`)
+  }
+  // The actual article exists before any JavaScript runs.
+  const noScript = await browser.newContext({ javaScriptEnabled: false })
+  const ssr = await noScript.newPage()
+  for (const name of pages()) {
+    await ssr.goto(origin + urlFor(name))
+    await expect(ssr.locator('.vp-doc h1')).toBeVisible()
+  }
+  assertNoErrors(errors)
+  await writeFile(
+    resolve(directory, 'crawl.json'),
+    JSON.stringify({ pages: pages(), internalLinks: [...links], noScriptPages: pages().length }, null, 2),
+  )
+  await noScript.close()
+  await page.close()
+}
+export async function navigationTimings(browser, origin) {
+  const results = []
+  for (const throttled of [false, true]) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    const page = await context.newPage(),
+      session = await context.newCDPSession(page)
+    if (throttled) {
+      await session.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+      await session.send('Network.emulateNetworkConditions', {
+        offline: false,
+        latency: 150,
+        downloadThroughput: (1.6 * 1024 * 1024) / 8,
+        uploadThroughput: (750 * 1024) / 8,
+      })
+    }
+    await page.goto(origin + urlFor('index'))
+    await ready(page)
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => {
+      window.documentIdentity = 'same-document'
+      window.documentTimeOrigin = performance.timeOrigin
+    })
+    let documents = 0
+    page.on('request', request => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++
+    })
+    for (const [label, heading] of [
+      ['First planet', 'Draw your first planet'],
+      ['Save and load', 'Save and load worlds'],
+      ['World format', 'World descriptions'],
+      ['planetory', 'planetory API'],
+      ['Generate in Node', 'Generate without drawing'],
+    ]) {
+      const link = page.locator('.VPSidebar').getByRole('link', { name: label, exact: true })
+      const timing = await link.evaluate(async (link, heading) => {
+        const start = performance.now()
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => {
+            observer.disconnect()
+            reject(new Error('Navigation paint timed out'))
+          }, 60000)
+          const observer = new MutationObserver(() => {
+            if (
+              document
+                .querySelector('.vp-doc h1')
+                ?.textContent.replace(/\u200b/g, '')
+                .trim() === heading
+            ) {
+              observer.disconnect()
+              clearTimeout(timeout)
+              requestAnimationFrame(() => requestAnimationFrame(resolve))
+            }
+          })
+          observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+          link.click()
+        })
+        return {
+          ms: performance.now() - start,
+          identity: window.documentIdentity,
+          sameOrigin: performance.timeOrigin === window.documentTimeOrigin,
+        }
+      }, heading)
+      await expect(page.locator('.vp-doc h1')).toHaveText(heading)
+      assert.equal(timing.identity, 'same-document')
+      assert.ok(timing.sameOrigin)
+      assert.equal(documents, 0)
+      results.push({
+        scenario: throttled ? 'Fast 3G + CPU 4x' : 'unthrottled',
+        label,
+        ms: +timing.ms.toFixed(1),
+        documentRequests: documents,
+      })
+    }
+    await context.close()
+  }
+  await writeFile(resolve(directory, 'navigation.json'), JSON.stringify(results, null, 2))
+}
+export async function firstPaints(browser, origin, suffix = 'static') {
+  const targets = [
+    ['wizard', '/lab/planet-viewer.html?mute=1'],
+    ['editor', '/lab/planet-viewer.html?mute=1&kind=continents&seed=7'],
+    ...pages().map(name => ['docs-' + name.replaceAll('/', '-'), urlFor(name)]),
+    ...['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers', 'parts'].map(name => [
+      'example-' + name,
+      `/examples/${name}/index.html?mute=1`,
+    ]),
+  ]
+  const results = []
+  for (const [name, path] of targets) {
+    const context = await browser.newContext({ viewport: { width: 1000, height: 760 } }),
+      page = await context.newPage()
+    const cdp = await context.newCDPSession(page),
+      frames = []
+    await cdp.send('Network.enable')
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+    await page.addInitScript(() => {
+      window.paintSamples = []
+      const sample = () => {
+        const body = document.body
+        if (body && body.innerText.trim()) {
+          const html = getComputedStyle(document.documentElement)
+          const font = getComputedStyle(body).fontFamily
+          window.paintSamples.push({
+            time: performance.timeOrigin + performance.now(),
+            background: html.backgroundColor,
+            font,
+            textFonts: [...document.querySelectorAll('header,h1,p,button')]
+              .filter(el => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+              .slice(0, 20)
+              .map(el => getComputedStyle(el).fontFamily),
+          })
+        }
+        if (window.paintSamples.length < 60) requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
+    cdp.on('Page.screencastFrame', frame => {
+      if (frames.length < 60) frames.push(frame)
+      void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {})
+    })
+    await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 })
+    await page.goto(origin + path, { waitUntil: 'commit' })
+    await page.waitForFunction(() => window.paintSamples?.length >= 5, null, { timeout: 60000 })
+    await page.waitForTimeout(250)
+    const samples = await page.evaluate(() => window.paintSamples)
+    for (const sample of samples) {
+      assert.match(sample.font, /system-ui/, `${name} wrong font: ${sample.font}`)
+      for (const font of sample.textFonts) assert.match(font, /system-ui|monospace/, `${name} text font: ${font}`)
+      const rgb = sample.background.match(/\d+/g).map(Number)
+      assert.ok(
+        rgb.slice(0, 3).every(value => value < 60) && (rgb.length < 4 || rgb[3] > 0),
+        `${name} light background: ${sample.background}`,
+      )
+    }
+    const first = samples[0].time
+    const painted = frames.filter(frame => frame.metadata.timestamp * 1000 >= first).slice(0, 5)
+    assert.ok(painted.length, `${name}: no painted frames captured`)
+    await mkdir(resolve(directory, 'first-paint', suffix, name), { recursive: true })
+    for (const [index, frame] of painted.entries())
+      await writeFile(resolve(directory, 'first-paint', suffix, name, `${index}.png`), Buffer.from(frame.data, 'base64'))
+    results.push({ name, path, cpu: 6, cacheDisabled: true, frames: painted.length, samples })
+    await cdp.send('Page.stopScreencast')
+    await context.close()
+  }
+  await writeFile(resolve(directory, `first-paint-${suffix}.json`), JSON.stringify(results, null, 2))
+}

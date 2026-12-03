@@ -1,8 +1,6 @@
+@import '../theme/tokens.css';
 html {
-  color-scheme: dark;
-  background: #121213;
-  color: #eee;
-  font: 15px/1.5 system-ui;
+  font: 15px/1.5 var(--site-font);
 }
 body {
   margin: 0;
@@ -19,8 +17,8 @@ header {
   left: 12px;
   max-width: min(420px, 90vw);
   padding: 12px;
-  background: #1b1b1ce8;
-  border: 1px solid #444;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 8px;
 }
 h1 {
@@ -31,7 +29,7 @@ p {
   margin: 4px 0;
 }
 a {
-  color: #efb86a;
+  color: var(--accent);
 }
 button,
 select,
@@ -39,8 +37,8 @@ textarea {
   font: inherit;
   margin: 4px;
   padding: 6px;
-  background: #29292c;
-  color: #eee;
+  background: var(--raised);
+  color: var(--text);
   border: 1px solid #666;
   border-radius: 4px;
 }

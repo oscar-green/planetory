@@ -2,24 +2,11 @@
  * Planetory: dark grey, light grey text, one amber accent.
  * Contrast on the panel (#1b1b1c): text 13.8:1, muted 7.3:1, faint 4.7:1, accent 8.2:1.
  */
+@import '../../theme/tokens.css';
 :root {
-  color-scheme: dark;
-  --bg: #121213;
-  --panel: #1b1b1c;
-  --raised: #252527;
-  --hover: #2e2e31;
-  --line: #333336;
-  --text: #e6e6e6;
-  --muted: #a8a8ab;
-  --faint: #86868a;
-  --accent: #e3a857;
-  --accent-soft: #e3a85726;
-  font:
-    13px/1.4 system-ui,
-    sans-serif;
-  color: var(--text);
-  background: var(--bg);
+  font: 13px/1.4 var(--site-font);
 }
+
 * {
   box-sizing: border-box;
 }
