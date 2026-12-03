@@ -16,6 +16,7 @@ export default defineConfig({
     outDir: 'site',
     rollupOptions: {
       input: [
+        'index.html',
         'lab/planet-viewer.html',
         'lab/planet-viewer-frame.html',
         ...readdirSync('examples', { withFileTypes: true })

@@ -2,8 +2,8 @@
 
 ## Lab front door
 
-`/lab/planet-viewer.html?mute=1` opens the wizard. A world in the address opens the
-editor. `wizard=<step>` opens a shared step; invalid worlds or unavailable steps
+`/` redirects to `/lab/planet-viewer.html?mute=1`, which opens the wizard.
+A world in the address opens the editor. `wizard=<step>` opens a shared step; invalid worlds or unavailable steps
 start at the first step. The editor's **New planet** button keeps the kind and
 chooses a new seed. **All layers** and **Skip to editor** remain available.
 
@@ -20,6 +20,13 @@ In **All layers** each sheet, with its label, is a button that opens its step;
 on the layer steps each row of the legend does the same. They take pointer
 hover, keyboard focus (Tab, then Enter) and taps, and the sheet or row under
 them is drawn in the accent colour.
+
+Opening **All layers** unfolds the current globe into a tube, unrolls it into
+flat sheets, then separates them into the labelled stack. Choosing a sheet
+gathers the stack back into that layer's globe, keeping the chosen sheet
+highlighted. Changing direction mid-fold reverses from the current pose;
+reduced motion cuts directly to the target. While **All layers** is unfolding,
+the wizard defers starting new editor preparation until the sheets settle.
 
 ### Illustrations, not the generated planet
 

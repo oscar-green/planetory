@@ -15,6 +15,21 @@ export async function checkDocs(browser, origin, suffix) {
   const page = await context.newPage(),
     errors = []
   watchPage(page, { errors })
+  const rootResponse = await page.request.get(`${origin}/?mute=1`)
+  assert.equal(rootResponse.status(), 200, 'The site root serves an index document')
+  await page.goto(`${origin}/?mute=1`)
+  await expect(page).toHaveURL(`${origin}/lab/planet-viewer.html?mute=1`)
+  await expect(page.locator('#wizard')).toBeVisible({ timeout: 60000 })
+  // The static entry works without JavaScript or a host-specific redirect rule.
+  const noScript = await browser.newContext({ javaScriptEnabled: false })
+  try {
+    const root = await noScript.newPage()
+    await root.goto(`${origin}/?mute=1`)
+    await expect(root).toHaveURL(`${origin}/lab/planet-viewer.html?mute=1`)
+    await expect(root).toHaveTitle('Planetory')
+  } finally {
+    await noScript.close()
+  }
   for (const name of ['index', 'getting-started', 'api-planetory', 'api-generator', 'api-parts']) {
     await page.goto(origin + urlFor(name))
     await ready(page)
