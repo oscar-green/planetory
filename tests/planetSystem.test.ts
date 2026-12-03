@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { isGasBody } from '../src/generator/body.js'
 import {
   COLOR_FIELDS,
+  createBlueprint,
   createPlanetSystem,
   newWorld,
   NUMBER_FIELDS,
@@ -87,6 +88,59 @@ test('imports name the field at fault', () => {
     )
   }
   assert.throws(() => worldFromParams(new URLSearchParams('kind=ice&seed=1&rings=1:2:x:ffffff')), WorldError)
+})
+
+test('plate and storm counts come from the seed unless the world sets one', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const continents = resolveWorld(newWorld('continents', seed)).defaults.plates
+    const islands = resolveWorld(newWorld('islands', seed)).defaults.plates
+    assert.ok(continents >= 11 && continents <= 17, `continents ${seed}: ${continents}`)
+    assert.ok(islands >= 18 && islands <= 24, `islands ${seed}: ${islands}`)
+  }
+  // Setting the seed's own count builds the same body as leaving it out; another count builds another.
+  const plain = newWorld('continents', 7)
+  const seeded = resolveWorld(plain).defaults.plates
+  const height = (world: WorldDescription) => {
+    const blueprint = createBlueprint(world)
+    assert.equal(blueprint.body, 'solid')
+    return blueprint.body === 'solid' ? blueprint.height.data : undefined
+  }
+  assert.deepEqual(height(parseWorld({ ...plain, plates: seeded })), height(plain))
+  assert.notDeepEqual(height(parseWorld({ ...plain, plates: 6 })), height(plain))
+
+  // Storms: the seed places them; a count keeps the seed's storms in order and adds or drops from the end.
+  const giant = newWorld('giant', 5)
+  const storms = (count?: number) => {
+    const body = resolveWorld(count === undefined ? giant : parseWorld({ ...giant, stormCount: count })).body
+    assert.ok(isGasBody(body))
+    return body.storms
+  }
+  const own = storms()
+  assert.equal(resolveWorld(giant).defaults.stormCount, own.length)
+  assert.deepEqual(storms(own.length), own)
+  assert.equal(storms(0).length, 0)
+  assert.equal(storms(10).length, 10)
+  assert.deepEqual(storms(10).slice(0, own.length), own)
+  assert.deepEqual(storms(2), own.slice(0, 2))
+
+  for (const counted of [parseWorld({ ...plain, plates: 9 }), parseWorld({ ...giant, stormCount: 2 })]) {
+    assert.deepEqual(worldFromJson(worldToJson(counted)), counted)
+    assert.deepEqual(worldFromParams(worldToParams(counted)), counted)
+  }
+  const bad: [Record<string, unknown>, RegExp][] = [
+    [{ ...plain, plates: 3 }, /plates must be a whole number from 4 to 32 \(got 3\)/],
+    [{ ...plain, plates: 33 }, /plates must be a whole number from 4 to 32/],
+    [{ ...plain, plates: 9.5 }, /plates must be a whole number/],
+    [{ ...giant, plates: 9 }, /plates does not apply to banded giant worlds/],
+    [{ ...giant, stormCount: 11 }, /stormCount must be a whole number from 0 to 10/],
+    [{ ...plain, stormCount: 2 }, /stormCount does not apply to continents worlds/],
+  ]
+  for (const [input, message] of bad)
+    assert.throws(
+      () => parseWorld(input),
+      (error: unknown) => error instanceof WorldError && message.test(error.message),
+      JSON.stringify(input),
+    )
 })
 
 test('every kind and starting style resolves to a body of its kind, deterministically by seed', () => {

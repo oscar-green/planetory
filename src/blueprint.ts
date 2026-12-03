@@ -3,7 +3,7 @@ import type { PlanetDefinition } from './generator/definition.js'
 import type { GasGiantDefinition } from './generator/gasDefinition.js'
 import { createGasSampler } from './generator/gasAppearance.js'
 import { generateSurfaceField } from './generator/surfaceField.js'
-import { Batch, biomeWeights, iceCover, placePoints, plateOwner, surface, terrainPlan } from './generator/tectonic.js'
+import { Batch, biomeWeights, iceCover, placePoints, plateOwner, surface, terrainPlan, type TerrainPlan } from './generator/tectonic.js'
 import type { Direction } from './generator/topology.js'
 import { airOptics } from './surface/airTables.js'
 import { cloudSeedOffset } from './surface/clouds.js'
@@ -156,6 +156,17 @@ export type GasBlueprint = Common & {
   wind: BlueprintWind
 }
 export type Blueprint = SolidBlueprint | GasBlueprint
+/** A solid world's first look (`createBlueprintPreview`): elevation on the 256 x 128 grid, plates and climate exactly as in the blueprint. */
+export type SolidPreview = Common & {
+  body: 'solid'
+  preview: true
+  seaLevel: number
+  /** Elevation, 256 x 128, in the units of `seaLevel`: the generator's value at each texel centre, not an average. */
+  height: BlueprintGrid
+  plates: SolidBlueprint['plates']
+  climate: SolidBlueprint['climate']
+}
+export type BlueprintPreview = SolidPreview | GasBlueprint
 
 /* ------------------------------------------------------------- helpers --- */
 
@@ -481,34 +492,12 @@ function solidWind(seed: number, storms: ReturnType<typeof weatherStorms>, cloud
   }
 }
 
-function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number): SolidBlueprint {
-  const timings = common.timings
-  let mark = performance.now()
-  const lap = (name: string) => {
-    const now = performance.now()
-    timings[name] = Math.round(now - mark)
-    mark = now
-  }
-  const sea = body.terrain.sea
-  const plan = terrainPlan(body)
-  const field = generateSurfaceField(body)
-  const FW = field.width,
-    FH = field.height
-  lap('field')
-  const drainage = buildDrainage(field.pixels as Uint8Array, field.biomes!, FW, FH, sea, body.terrain.seed)
-  lap('drainage')
-
-  // Elevation at half resolution; the coastline at full resolution, smoothed as the drainage decides land.
-  const raw = new Float32Array(FW * FH)
-  for (let i = 0; i < raw.length; i++) raw[i] = field.pixels[i * 4] / 255
-  const W = FW / 2,
-    H = FH / 2
-  const height: BlueprintGrid = { width: W, height: H, channels: 1, data: shrink(raw, FW, FH, 2) }
-  const shore = shoreSmooth(field.pixels as Uint8Array, FW, FH)
-  const coastline = traceContours({ width: FW, height: FH, channels: 1, data: shore }, sea, { minPoints: 6 })
-  const landShare = shareAbove(shore, FW, FH, sea)
-  lap('terrain')
-
+type SolidLayers = Pick<SolidBlueprint, 'plates' | 'climate'> & { elevation: BlueprintGrid }
+/**
+ * Plates and climate on one placement of a 256 x 128 grid, and the elevation
+ * the generator gives at those points (a coarse first look at the terrain).
+ */
+function platesAndClimate(plan: TerrainPlan, sea: number, lap: (name: string) => void): SolidLayers {
   // Plates and climate share one placement of a 256 x 128 grid: ownership, outlines and edge kinds,
   // then temperature, moisture and biomes from the generator's own surface evaluation.
   const plates = plan.plates,
@@ -521,6 +510,7 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   const temperature = grid(CW, CH),
     moisture = grid(CW, CH),
     biomes = grid(CW, CH, BIOMES.length),
+    elevation = grid(CW, CH),
     seaIce = grid(CW, CH)
   const batch = new Batch(CW),
     warped = new Float64Array(3)
@@ -572,6 +562,7 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
       const i = y * CW + x,
         e = batch.elevation[x],
         t = batch.temperature[x]
+      elevation.data[i] = e
       temperature.data[i] = t
       moisture.data[i] = batch.moisture[x]
       if (e <= sea) {
@@ -610,6 +601,54 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   }
   const totalEdge = edgeLength.convergent + edgeLength.divergent + edgeLength.transform || 1
   lap('plates')
+  return {
+    elevation,
+    plates: {
+      count: P,
+      centre: Float32Array.from(plates.centre),
+      spin: Float32Array.from(plates.spin),
+      continental: Uint8Array.from(plates.continental),
+      owner,
+      outlines: outlines.build(),
+      edges: {
+        convergent: edgeLength.convergent / totalEdge,
+        divergent: edgeLength.divergent / totalEdge,
+        transform: edgeLength.transform / totalEdge,
+      },
+    },
+    climate: { temperature, moisture, biomes, seaIce },
+  }
+}
+
+function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number): SolidBlueprint {
+  const timings = common.timings
+  let mark = performance.now()
+  const lap = (name: string) => {
+    const now = performance.now()
+    timings[name] = Math.round(now - mark)
+    mark = now
+  }
+  const sea = body.terrain.sea
+  const plan = terrainPlan(body)
+  const field = generateSurfaceField(body)
+  const FW = field.width,
+    FH = field.height
+  lap('field')
+  const drainage = buildDrainage(field.pixels as Uint8Array, field.biomes!, FW, FH, sea, body.terrain.seed)
+  lap('drainage')
+
+  // Elevation at half resolution; the coastline at full resolution, smoothed as the drainage decides land.
+  const raw = new Float32Array(FW * FH)
+  for (let i = 0; i < raw.length; i++) raw[i] = field.pixels[i * 4] / 255
+  const W = FW / 2,
+    H = FH / 2
+  const height: BlueprintGrid = { width: W, height: H, channels: 1, data: shrink(raw, FW, FH, 2) }
+  const shore = shoreSmooth(field.pixels as Uint8Array, FW, FH)
+  const coastline = traceContours({ width: FW, height: FH, channels: 1, data: shore }, sea, { minPoints: 6 })
+  const landShare = shareAbove(shore, FW, FH, sea)
+  lap('terrain')
+
+  const layers = platesAndClimate(plan, sea, lap)
 
   // Drainage as vectors: follow each river from its source down the packed flow codes.
   const R = drainage.rivers
@@ -678,20 +717,8 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
     landShare,
     height,
     coastline,
-    plates: {
-      count: P,
-      centre: Float32Array.from(plates.centre),
-      spin: Float32Array.from(plates.spin),
-      continental: Uint8Array.from(plates.continental),
-      owner,
-      outlines: outlines.build(),
-      edges: {
-        convergent: edgeLength.convergent / totalEdge,
-        divergent: edgeLength.divergent / totalEdge,
-        transform: edgeLength.transform / totalEdge,
-      },
-    },
-    climate: { temperature, moisture, biomes, seaIce },
+    plates: layers.plates,
+    climate: layers.climate,
     drainage: { rivers: rivers.build(), lakes },
     weather: { cloudCover: body.clouds.coverage, storminess, storms: stormList, wind },
   }
@@ -795,14 +822,8 @@ function gasBlueprint(common: Common, body: GasGiantDefinition): GasBlueprint {
 
 /* --------------------------------------------------------------- entry --- */
 
-/**
- * The layers of a world as plain data, computed with the renderer's own
- * resolver, generator and seeded streams. Deterministic: one description
- * always gives the same blueprint.
- */
-export function createBlueprint(input: WorldDescription): Blueprint {
-  const started = performance.now()
-  const resolved = resolveWorld(input)
+/** The parts every blueprint shares: placement, sun, air and companions. Cheap. */
+function commonOf(resolved: ReturnType<typeof resolveWorld>): Common {
   const body = resolved.body
   const ringRandom = seededRandom((resolved.world.seed ^ PLANET_RING_SALT) >>> 0)
   const rings: BlueprintRing[] = resolved.rings.length
@@ -817,7 +838,7 @@ export function createBlueprint(input: WorldDescription): Blueprint {
     const layout = moonLayout({ planetRadius: 1, random: moonRandom, index, ringed: rings.length > 0, ringOuter, size: resolved.moonSize })
     return { radius: layout.radius, orbit: layout.orbitRadius, phase: layout.phase, speed: layout.speed }
   })
-  const common: Common = {
+  return {
     format: BLUEPRINT_FORMAT,
     version: BLUEPRINT_VERSION,
     world: resolved.world,
@@ -830,9 +851,76 @@ export function createBlueprint(input: WorldDescription): Blueprint {
     rings,
     timings: {},
   }
+}
+
+/** True when two resolved worlds build the same surface, weather and bands; only placement, sun, air or companions differ. */
+function sameSurface(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
+  return JSON.stringify(a.body) === JSON.stringify(b.body) && a.style.look.storminess === b.style.look.storminess
+}
+
+/**
+ * The layers of a world as plain data, computed with the renderer's own
+ * resolver, generator and seeded streams. Deterministic: one description
+ * always gives the same blueprint.
+ *
+ * `reuse` is a blueprint of a world with the same surface (for example one
+ * that differs only in moons, rings, axis tilt, sun or air): its surface
+ * layers are taken over instead of recomputed, so the call takes
+ * milliseconds. The result then shares those typed arrays with `reuse`.
+ * Any other `reuse` is ignored.
+ */
+export function createBlueprint(input: WorldDescription, options: { reuse?: Blueprint } = {}): Blueprint {
+  const started = performance.now()
+  const resolved = resolveWorld(input)
+  const body = resolved.body
+  const common = commonOf(resolved)
+  const reuse = options.reuse
+  if (reuse && sameSurface(resolveWorld(reuse.world), resolved)) {
+    const blueprint = { ...reuse, ...common } as Blueprint
+    blueprint.timings.total = Math.round(performance.now() - started)
+    return blueprint
+  }
   const blueprint = isGasBody(body) ? gasBlueprint(common, body) : solidBlueprint(common, body, resolved.style.look.storminess)
   blueprint.timings.total = Math.round(performance.now() - started)
   return blueprint
+}
+
+/**
+ * A first look at a solid world in about a third of the time of
+ * `createBlueprint`: plates and climate exactly as the blueprint has them,
+ * the elevation only on their 256 x 128 grid (`height`), and no coastline,
+ * drainage or weather. Gas worlds are quick to build whole, so their preview
+ * is the full blueprint.
+ */
+export function createBlueprintPreview(input: WorldDescription): BlueprintPreview {
+  const started = performance.now()
+  const resolved = resolveWorld(input)
+  const body = resolved.body
+  const common = commonOf(resolved)
+  if (isGasBody(body)) {
+    const gas = gasBlueprint(common, body)
+    gas.timings.total = Math.round(performance.now() - started)
+    return gas
+  }
+  let mark = performance.now()
+  const lap = (name: string) => {
+    const now = performance.now()
+    common.timings[name] = Math.round(now - mark)
+    mark = now
+  }
+  const plan = terrainPlan(body)
+  lap('plan')
+  const layers = platesAndClimate(plan, body.terrain.sea, lap)
+  common.timings.total = Math.round(performance.now() - started)
+  return {
+    ...common,
+    body: 'solid',
+    preview: true,
+    seaLevel: body.terrain.sea,
+    height: layers.elevation,
+    plates: layers.plates,
+    climate: layers.climate,
+  }
 }
 
 /** Every typed array in a blueprint, to transfer it from a worker without copying. */

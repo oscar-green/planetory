@@ -32,6 +32,9 @@ function number(value: unknown, min: number, max: number, name: string, integer 
   return value
 }
 /** Strict version dispatch; an unknown generator is never silently replaced with current defaults. */
+/** The most storms a gas giant holds. */
+export const MAX_GAS_STORMS = 10
+
 export function parseGasGiant(value: unknown): GasGiantDefinition {
   const v = record(value)
   if (v.schema !== 1 || v.kind !== 'gas-giant' || v.generator !== GAS_GENERATOR)
@@ -39,7 +42,7 @@ export function parseGasGiant(value: unknown): GasGiantDefinition {
   if (typeof v.id !== 'string' || !v.id.trim() || v.id.length > 160) throw new Error('Invalid gas giant ID')
   if (!Array.isArray(v.palette) || v.palette.length !== 5 || !v.palette.every(c => typeof c === 'string' && /^#[\da-f]{6}$/i.test(c)))
     throw new Error('Gas giants need five valid palette colours')
-  if (!Array.isArray(v.storms) || v.storms.length > 10) throw new Error('Gas giants support at most ten storms')
+  if (!Array.isArray(v.storms) || v.storms.length > MAX_GAS_STORMS) throw new Error('Gas giants support at most ten storms')
   const storms = v.storms.map(value => {
     const s = record(value)
     return Object.freeze({
@@ -74,15 +77,17 @@ export function serializeGasGiant(definition: GasGiantDefinition): string {
   return JSON.stringify(parseGasGiant(definition))
 }
 
-export function createGasGiant(options: { id: string; seed: number; radius?: number; palette?: GasPalette }): GasGiantDefinition {
-  const seed = number(options.seed, 0, 0xffffffff, 'seed', true)
+/**
+ * A gas giant's storms from its seed: 4 to 8 by default, or `count` (0 to 10).
+ * Each storm's place and size depend only on the seed and its index, so a
+ * different count keeps the storms both lists share.
+ */
+export function seededGasStorms(seed: number, count?: number): GasStorm[] {
   const random = (name: string) => seedFor(seed, `gas-v1:${name}`) / 4294967296
-  const families = Object.keys(GAS_PALETTES) as GasPalette[]
-  const family = options.palette ?? families[Math.floor(random('palette') * families.length)]
-  if (!Object.hasOwn(GAS_PALETTES, family)) throw new Error('Unknown gas palette')
+  const total = count ?? 4 + Math.floor(random('storm-count') * 5)
+  if (!Number.isInteger(total) || total < 0 || total > MAX_GAS_STORMS) throw new Error('Gas giants support at most ten storms')
   const storms: GasStorm[] = []
-  const count = 4 + Math.floor(random('storm-count') * 5)
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < total; i++) {
     // One recognisable major vortex, with smaller systems in independent latitude belts.
     const major = i === 0
     storms.push({
@@ -93,6 +98,16 @@ export function createGasGiant(options: { id: string; seed: number; radius?: num
       twist: (random(`storm-${i}-spin`) < 0.5 ? -1 : 1) * (3.5 + random(`storm-${i}-twist`) * 3),
     })
   }
+  return storms
+}
+
+export function createGasGiant(options: { id: string; seed: number; radius?: number; palette?: GasPalette }): GasGiantDefinition {
+  const seed = number(options.seed, 0, 0xffffffff, 'seed', true)
+  const random = (name: string) => seedFor(seed, `gas-v1:${name}`) / 4294967296
+  const families = Object.keys(GAS_PALETTES) as GasPalette[]
+  const family = options.palette ?? families[Math.floor(random('palette') * families.length)]
+  if (!Object.hasOwn(GAS_PALETTES, family)) throw new Error('Unknown gas palette')
+  const storms = seededGasStorms(seed)
   return parseGasGiant({
     schema: 1,
     kind: 'gas-giant',

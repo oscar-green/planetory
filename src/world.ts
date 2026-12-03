@@ -1,3 +1,5 @@
+import { PLATE_COUNT_RANGE } from './generator/definition.js'
+import { MAX_GAS_STORMS } from './generator/gasDefinition.js'
 import { WORLD_KINDS, worldKind, type KindId, type WorldKind } from './kinds.js'
 
 /*
@@ -9,7 +11,7 @@ import { WORLD_KINDS, worldKind, type KindId, type WorldKind } from './kinds.js'
  *   {
  *     "format": "planetory-world", "version": 1,
  *     "kind": "islands", "style": "stormy", "seed": 42,
- *     "seaLevel": 0.6, "cloudCover": 0.3, "moons": 2,
+ *     "seaLevel": 0.6, "plates": 9, "cloudCover": 0.3, "moons": 2,
  *     "rings": [{ "inner": 1.4, "outer": 2.1, "opacity": 0.6, "color": "#c8b89a" }],
  *     "colors": { "ocean": "#13677e", "clouds": "#fff4e0" }
  *   }
@@ -104,6 +106,18 @@ export const NUMBER_FIELDS = [
     max: 3,
     step: 0.05,
     live: false,
+  },
+  {
+    key: 'plates',
+    label: 'Plates',
+    help: 'Number of tectonic plates; the seed decides where they lie.',
+    group: 'surface',
+    applies: 'solid',
+    min: PLATE_COUNT_RANGE[0],
+    max: PLATE_COUNT_RANGE[1],
+    step: 1,
+    live: false,
+    integer: true,
   },
   {
     key: 'ice',
@@ -237,6 +251,18 @@ export const NUMBER_FIELDS = [
     max: 1.5,
     step: 0.01,
     live: false,
+  },
+  {
+    key: 'stormCount',
+    label: 'Storms',
+    help: 'Number of long-lived storms; the seed decides where they sit.',
+    group: 'giant',
+    applies: 'gas',
+    min: 0,
+    max: MAX_GAS_STORMS,
+    step: 1,
+    live: false,
+    integer: true,
   },
   {
     key: 'streaks',

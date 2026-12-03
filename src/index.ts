@@ -38,12 +38,14 @@ export {
   blueprintBuffers,
   boundaryKind,
   createBlueprint,
+  createBlueprintPreview,
   sampleClimate,
   sampleGrid,
   traceContours,
   type BiomeName,
   type Blueprint,
   type BlueprintGrid,
+  type BlueprintPreview,
   type BlueprintMoon,
   type BlueprintRing,
   type BlueprintStorm,
@@ -51,6 +53,7 @@ export {
   type GasBlueprint,
   type Polylines,
   type SolidBlueprint,
+  type SolidPreview,
 } from './blueprint.js'
 export { LOOK_PARAMETERS, type LookParameter } from './surface/lookTuning.js'
 export type { PlanetFeature } from './surface/features.js'

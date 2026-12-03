@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { createPlanetBody, isGasBody, type PlanetBody } from './generator/body.js'
 import { parsePlanetDefinition, type PlanetDefinition } from './generator/definition.js'
-import { parseGasGiant, type GasGiantDefinition } from './generator/gasDefinition.js'
+import { parseGasGiant, seededGasStorms, type GasGiantDefinition } from './generator/gasDefinition.js'
+import { plateCount } from './generator/tectonic.js'
 import { seedFor } from './generator/noise.js'
 import { PLANET_PALETTES } from './config/planetClimates.js'
 import type { PlanetStyle } from './surface/style.js'
@@ -93,12 +94,13 @@ function applyBody(base: PlanetBody, world: WorldDescription): PlanetBody {
       bands: world.bands ?? base.bands,
       turbulence: world.turbulence ?? base.turbulence,
       contrast: world.contrast ?? base.contrast,
+      storms: world.stormCount === undefined ? base.storms : seededGasStorms(base.seed, world.stormCount),
       palette,
     })
   }
   return parsePlanetDefinition({
     ...base,
-    terrain: { ...base.terrain, sea: world.seaLevel ?? base.terrain.sea },
+    terrain: { ...base.terrain, sea: world.seaLevel ?? base.terrain.sea, ...(world.plates === undefined ? {} : { plates: world.plates }) },
     climate: { ...base.climate, warmth: world.warmth ?? base.climate.warmth, wetness: world.moisture ?? base.climate.wetness },
     clouds: { ...base.clouds, coverage: world.cloudCover ?? base.clouds.coverage },
     palette: Object.fromEntries(LAND_COLORS.map(key => [key, colors[key] ?? base.palette[key]])),
@@ -184,6 +186,8 @@ export function resolveWorld(input: WorldDescription): ResolvedWorld {
     bands: isGasBody(base) ? base.bands : 0,
     turbulence: isGasBody(base) ? base.turbulence : 0,
     contrast: isGasBody(base) ? base.contrast : 0,
+    plates: isGasBody(base) ? 0 : plateCount(base),
+    stormCount: isGasBody(base) ? base.storms.length : 0,
     streaks: plain.gas.turbulence,
     haze: plain.gas.ice,
     glow: plain.gas.thermal,

@@ -7,6 +7,8 @@ export const SURFACE_GENERATOR_VERSION = 'tectonic-v1' as const
 export const SURFACE_SAMPLING_VERSION = 'bspline-u8-v1' as const
 /** Fixed for this generator, NOT a graphics-quality choice. Larger budgets need a new version. */
 export const CANONICAL_SURFACE_HEIGHT = 512
+/** The range of an explicit tectonic plate count. Without one the seed decides (11 to 17, or 18 to 24 on island worlds). */
+export const PLATE_COUNT_RANGE = [4, 32] as const
 export type PlanetDefinition = Readonly<{
   schemaVersion: 1
   generatorVersion: typeof SURFACE_GENERATOR_VERSION
@@ -17,7 +19,8 @@ export type PlanetDefinition = Readonly<{
   family: PlanetFamily
   radius: number
   topology: Readonly<{ version: typeof TOPOLOGY_VERSION; frequency: number; style: GridStyle }>
-  terrain: Readonly<{ seed: number; scale: number; sea: number; warp: number; contrast: number }>
+  /** `plates` is an optional explicit plate count; absent, the seed decides it. */
+  terrain: Readonly<{ seed: number; scale: number; sea: number; warp: number; contrast: number; plates?: number }>
   climate: Readonly<{ seed: number; warmth: number; wetness: number; latitudeCooling: number; lapse: number }>
   clouds: Readonly<{ seed: number; coverage: number }>
   palette: BiomePalette
@@ -80,6 +83,7 @@ export function parsePlanetDefinition(value: unknown): PlanetDefinition {
       sea: number(terrain.sea, 0.05, 0.75, 'sea'),
       warp: number(terrain.warp, 0, 0.7, 'warp'),
       contrast: number(terrain.contrast, 0.7, 2.5, 'contrast'),
+      ...(terrain.plates === undefined ? {} : { plates: number(terrain.plates, ...PLATE_COUNT_RANGE, 'plate count', true) }),
     }),
     climate: Object.freeze({
       seed: uint(climate.seed, 'climate seed'),

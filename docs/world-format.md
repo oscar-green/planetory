@@ -24,6 +24,20 @@ versions, invalid colours, out-of-range values and fields that do not apply to a
 kind. Moons are whole counts; rings have an outer edge beyond the inner edge.
 A `WorldError` names the field and the violated rule. Text input is bounded.
 
+Two counts choose how many of the seed's features a world has:
+
+- `plates` (solid kinds, 4 to 32): tectonic plates. Without it the seed picks
+  11 to 17 plates, or 18 to 24 for ocean islands. The seed places plates in a
+  fixed order, so a count keeps the seed's first plates and adds or drops the
+  last ones. Continents are still chosen to cover the land the sea level leaves.
+- `stormCount` (gas kinds, 0 to 10): long-lived storms. Without it the seed
+  picks 4 to 8. As with plates, a count keeps the seed's storms in order and
+  adds or drops from the end.
+
+Setting a count to the seed's own number builds the same planet as leaving it
+out; `resolveWorld(world).defaults` reports the seed's numbers. A world without
+these fields builds exactly what it built before they existed.
+
 `worldToJson` and `worldToParams` normalize field order and lower-case colours,
 keeping overrides only. The first style is omitted. Address colours use
 `c.<name>=rrggbb`; rings use `inner:outer:opacity:rrggbb` separated by commas.

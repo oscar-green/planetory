@@ -106,10 +106,21 @@ function unitVector(seed: number, index: number, salt: number): [number, number,
 }
 const isIsland = (definition: PlanetDefinition) => definition.terrain.scale > 4.2
 
+const plateSeed = (definition: PlanetDefinition) => definition.terrain.seed ^ 0x2c1b3c6d
+/**
+ * How many plates a world has: its explicit count, or 11 to 17 from the seed
+ * (18 to 24 on island worlds). Plates are placed in the same seeded order
+ * whatever the count, so a smaller count keeps the first plates of a larger one.
+ */
+export function plateCount(definition: PlanetDefinition): number {
+  if (definition.terrain.plates !== undefined) return definition.terrain.plates
+  return (isIsland(definition) ? 18 : 11) + Math.floor(random(plateSeed(definition), 0, 1) * 7)
+}
+
 function createPlates(definition: PlanetDefinition, land: number): Plates {
-  const seed = definition.terrain.seed ^ 0x2c1b3c6d
+  const seed = plateSeed(definition)
   const island = isIsland(definition)
-  const count = (island ? 18 : 11) + Math.floor(random(seed, 0, 1) * 7)
+  const count = plateCount(definition)
   const centre = new Float64Array(count * 3),
     spin = new Float64Array(count * 3),
     continental = new Uint8Array(count),
