@@ -1,5 +1,13 @@
 import './wizard.css'
-import { kindBody, resolveWorld, WORLD_KINDS, worldKind, type WorldDescription } from 'planetory'
+import {
+  createBlueprint,
+  resolveWorld,
+  WORLD_KINDS,
+  worldKind,
+  type Blueprint,
+  type BlueprintPreview,
+  type WorldDescription,
+} from 'planetory'
 import { icon, type IconName } from '../icons.js'
 import {
   ACC,
@@ -23,17 +31,42 @@ import {
   sheetFrame,
   sheetLabelPoint,
   SheetMap,
+  type Lines,
   type Pose,
   type Prepared,
 } from './draw.js'
+import type { Fields } from './fields.js'
 import {
+  ALL_NEEDS,
+  blendCompanions,
+  Blender,
+  blendPose,
+  fingerprint,
+  MOON_KEYS,
+  Morpher,
+  RING_KEYS,
+  snapshot,
+  warmHatching,
+  warmMorph,
+  type MorphLines,
+  type MorphMoon,
+  type MorphRing,
+  type Needs,
+  type TracedLines,
+} from './morph.js'
+import {
+  countOf,
+  countRange,
   layersFor,
+  nearbyWorlds,
   optionsOf,
   selected,
   choose,
   stepsFor,
+  withCount,
   withSeed,
   wizardQuery,
+  type CountKey,
   type LayerId,
   type Step,
   type StepId,
@@ -231,28 +264,17 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const head = el(
     'header',
     { class: 'wz-head' },
-    el(
-      'div',
-      { class: 'wz-brand' },
-      icon('world'),
-      el('strong', { text: 'Planetory' }),
-      el('span', { class: 'wz-sub', text: 'How a planet is made' }),
-    ),
+    el('div', { class: 'wz-brand' }, icon('world'), el('strong', { text: 'Planetory' })),
     rail,
     el('div', { class: 'wz-actions' }, layersButton, skipButton),
   )
   const canvas = el('canvas', { class: 'wz-canvas', role: 'img' })
-  const busy = el(
-    'span',
-    { class: 'wz-busy', role: 'status', 'aria-live': 'polite', hidden: true },
-    el('span', { class: 'spinner', 'aria-hidden': 'true' }),
-    el('span', { text: 'Drawing…' }),
-  )
   const card = el('section', { class: 'wz-card', 'aria-live': 'polite' })
-  const stage = el('div', { class: 'wz-stage' }, canvas, busy, card)
+  const stage = el('div', { class: 'wz-stage' }, canvas, card)
   root.classList.add('wizard')
   root.replaceChildren(head, stage)
   const ctx = canvas.getContext('2d')!
+  warmHatching()
   const context = document.createElement('canvas')
   const cctx = context.getContext('2d')!
 
@@ -260,8 +282,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   let address: WizardAddress | undefined
   let steps: Step[] = [],
     layers: LayerId[] = []
+  /** The settled drawing of the address's world; a morph draws over it while a choice changes the world. */
   let shown: Prepared | undefined,
     shownKey = ''
+  let morph: Morph | undefined
   let stepStarted = 0,
     dataStarted = 0,
     viewStarted = 0,
@@ -272,76 +296,197 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   /** Smoothed globe radius on the plate (it shrinks to fit orbits). */
   let radius = 0
   const cache = new Map<string, Prepared>()
+  const previews = new Map<string, { fields: Fields; blueprint: BlueprintPreview }>()
+  const morpher = new Morpher()
+  /** Bodies whose morph code has run once (see warmMorph). */
+  const warmed = new Set<string>()
+  const refiner = new Blender()
+  type Change = {
+    change: string
+    prefetched: boolean
+    instant: boolean
+    firstFrameMs?: number
+    finalMs?: number
+    frameMs: number[]
+    drawMs: number[]
+  }
   const metrics: {
     firstGraticule?: number
     firstData?: number
-    redraws: number[]
     curl: number[]
     curlDraw: number[]
     blueprint: number[]
+    preview: number[]
+    cancelled: number
+    changes: Change[]
     opened: number
   } = {
-    redraws: [],
     curl: [],
     curlDraw: [],
     blueprint: [],
+    preview: [],
+    cancelled: 0,
+    changes: [],
     opened: 0,
   }
   ;(window as unknown as { planetoryWizard: unknown }).planetoryWizard = {
     metrics,
     state: () => ({
       step: address?.step,
-      shown: shownKey === worldKey(address?.world ?? ({} as WorldDescription)),
+      shown: !morph && shownKey === worldKey(address?.world ?? ({} as WorldDescription)),
+      morphing: Boolean(morph),
       revealing: Boolean(reveal),
+      cached: [...cache.keys()],
+      busyWorkers: slots.filter(s => s.job).length,
+      queued: queue.length,
     }),
+    /** Measurement switches: turn preparing ahead off or on, and forget every prepared world but the one on screen. */
+    prefetching(on: boolean) {
+      prefetchOn = on
+      if (!on) queue = queue.filter(j => j.now)
+    },
+    forget() {
+      for (const key of [...cache.keys()]) if (key !== shownKey) cache.delete(key)
+      previews.clear()
+    },
   }
-  let choiceAt = 0
+  let prefetchOn = true
 
-  /* ------------------------------------------------------------- worker --- */
-  let worker: Worker | undefined,
-    inFlight: { id: number; key: string } | undefined,
-    queued: WorldDescription | undefined,
-    requestId = 0
-  function request(world: WorldDescription) {
-    const key = worldKey(world)
-    const hit = cache.get(key)
-    if (hit) {
-      show(hit, key)
-      return
-    }
-    if (inFlight?.key === key) return
-    if (inFlight) {
-      queued = world
-      updateBusy()
-      return
-    }
-    worker ??= createWorker()
-    inFlight = { id: ++requestId, key }
-    worker.postMessage({ id: inFlight.id, world } satisfies WizardRequest)
-    updateBusy()
+  /* ------------------------------------------------------------ workers --- */
+  // A few workers build blueprints: the world the reader asked for first (with a quick
+  // preview), the step's other options on idle workers. Prefetch work that is in the way
+  // of a reader's request is cancelled.
+  const WORKERS = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2))
+  type Job = { key: string; world: WorldDescription; now: boolean; id?: number; started?: number }
+  type Slot = { worker: Worker; job?: Job }
+  const slots: Slot[] = []
+  let queue: Job[] = []
+  let jobId = 0
+  function spawn(slot?: Slot): Slot {
+    const s: Slot = slot ?? { worker: undefined as unknown as Worker }
+    s.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    s.worker.onmessage = (event: MessageEvent<WizardResult>) => receive(s, event.data)
+    if (!slot) slots.push(s)
+    return s
   }
-  function createWorker() {
-    const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-    w.onmessage = (event: MessageEvent<WizardResult>) => {
-      const result = event.data
-      if (!inFlight || result.id !== inFlight.id) return
-      const key = inFlight.key
-      inFlight = undefined
-      if ('error' in result) console.error('Blueprint failed', result.error)
-      else {
-        metrics.blueprint.push(result.timings.blueprint + result.timings.art)
-        const prepared = prepare(result.blueprint, result.art)
-        cache.set(key, prepared)
-        if (cache.size > 8) cache.delete(cache.keys().next().value!)
-      }
-      const next = queued
-      queued = undefined
-      if (next && worldKey(next) !== key) request(next)
-      const current = address && worldKey(address.world)
-      if (current && cache.has(current)) show(cache.get(current)!, current)
-      updateBusy()
+  function receive(slot: Slot, result: WizardResult) {
+    const job = slot.job
+    if (!job || result.id !== job.id) return
+    if (result.stage === 'preview') {
+      metrics.preview.push(result.ms)
+      previews.set(job.key, { fields: result.fields, blueprint: result.preview })
+      arrived(job.key)
+      return
     }
-    return w
+    slot.job = undefined
+    if (result.stage === 'error') console.error('Blueprint failed', result.error)
+    else {
+      metrics.blueprint.push(result.timings.blueprint + result.timings.art)
+      remember(job.key, prepare(result.blueprint, result.art, result.fields))
+      arrived(job.key)
+    }
+    pump()
+  }
+  function remember(key: string, prepared: Prepared) {
+    cache.delete(key)
+    cache.set(key, prepared)
+    while (cache.size > 16) {
+      const oldest = cache.keys().next().value!
+      cache.delete(oldest)
+      previews.delete(oldest)
+    }
+  }
+  /** A prepared world, freshly used (the cache forgets the least recently used). */
+  function recall(key: string) {
+    const hit = cache.get(key)
+    if (hit) remember(key, hit)
+    return hit
+  }
+  function pump() {
+    while (queue.length) {
+      const job = queue[0]
+      let slot = slots.find(s => !s.job)
+      if (!slot && slots.length < WORKERS) slot = spawn()
+      if (!slot && job.now) {
+        // A reader is waiting: stop a worker that is only preparing ahead.
+        const ahead = slots.find(s => s.job && !s.job.now)
+        if (ahead) {
+          ahead.worker.terminate()
+          ahead.job = undefined
+          spawn(ahead)
+          metrics.cancelled++
+          slot = ahead
+        }
+      }
+      if (!slot) return
+      queue.shift()
+      job.id = ++jobId
+      job.started = performance.now()
+      slot.job = job
+      slot.worker.postMessage({ id: job.id, world: job.world, preview: job.now } satisfies WizardRequest)
+    }
+  }
+  /** The reader asked for this world: first in line, with a preview. */
+  function want(world: WorldDescription) {
+    const key = worldKey(world)
+    if (cache.has(key)) return
+    const running = slots.find(s => s.job?.key === key)
+    if (running) {
+      running.job!.now = true
+      return
+    }
+    queue = [{ key, world, now: true }, ...queue.filter(j => !j.now && j.key !== key)]
+    pump()
+  }
+  /** Prepare these worlds while the step is read; queued work for other worlds is dropped. */
+  function prefetch(worlds: WorldDescription[]) {
+    queue = queue.filter(j => j.now)
+    for (const world of worlds) {
+      const key = worldKey(world)
+      if (cache.has(key) || slots.some(s => s.job?.key === key) || queue.some(j => j.key === key)) continue
+      if (instant(world)) continue
+      queue.push({ key, world, now: false })
+    }
+    pump()
+  }
+  function prefetchStep() {
+    if (address && prefetchOn) prefetch(nearbyWorlds(address.world, address.step))
+  }
+
+  /** Worlds with the same surface share their drawing; only placement, sun, air and companions are rebuilt, at once. */
+  const surfaces = new Map<string, string>()
+  function surfaceOf(world: WorldDescription) {
+    const key = worldKey(world)
+    let surface = surfaces.get(key)
+    if (surface === undefined) {
+      const r = resolveWorld(world)
+      surface = `${JSON.stringify(r.body)}|${r.style.look.storminess}`
+      surfaces.set(key, surface)
+      if (surfaces.size > 200) surfaces.delete(surfaces.keys().next().value!)
+    }
+    return surface
+  }
+  function instant(world: WorldDescription): Prepared | undefined {
+    const key = worldKey(world)
+    const hit = recall(key)
+    if (hit) return hit
+    const surface = surfaceOf(world)
+    for (const p of [shown, ...cache.values()])
+      if (p && surfaceOf(p.blueprint.world) === surface) {
+        const prepared: Prepared = { ...p, blueprint: createBlueprint(world, { reuse: p.blueprint }) }
+        remember(key, prepared)
+        return prepared
+      }
+    return undefined
+  }
+
+  /** New data for a world: a morph toward it picks it up on its next frame; a first drawing starts drawing in. */
+  function arrived(key: string) {
+    if (!address || key !== worldKey(address.world)) return
+    if (morph) return invalidate()
+    const full = cache.get(key)
+    if (!full) return
+    show(full, key)
   }
   function show(prepared: Prepared, key: string) {
     if (key === shownKey) return
@@ -349,20 +494,279 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     shown = prepared
     shownKey = key
     if (first) metrics.firstData ??= performance.now() - metrics.opened
-    if (choiceAt) {
-      // Measured at the next drawn frame.
-      const at = choiceAt
-      choiceAt = 0
-      requestAnimationFrame(() => metrics.redraws.push(performance.now() - at))
+    const body = prepared.fields?.body
+    if (body && !warmed.has(body)) {
+      warmed.add(body)
+      warmMorph(morpher, prepared.fields!, () => Boolean(morph))
     }
-    dataStarted = performance.now()
+    dataStarted = first ? performance.now() : 0
     contextKey = ''
-    updateBusy()
+    renderCard()
     invalidate()
   }
-  function updateBusy() {
-    const waiting = Boolean(address && worldKey(address.world) !== shownKey)
-    busy.hidden = !waiting || Boolean(reveal)
+
+  /* -------------------------------------------------------------- morph --- */
+  const RETRACT_MS = 360,
+    BLEND_MS = 620,
+    REFINE_MS = 360,
+    DRAW_MS = 520,
+    POSE_MS = 640,
+    XFADE_MS = 140,
+    SETTLE_MS = 240
+  type Companions = { moons: MorphMoon[]; rings: MorphRing[]; air: { scaleHeight: number; density: number } }
+  type Morph = {
+    start: number
+    to: WorldDescription
+    toKey: string
+    /** What was on screen at the click: the lines that retract, the fields that blend, the pose and companions. */
+    base?: Prepared
+    baseProg: number
+    fields?: Fields
+    pose: Pose
+    companions: Companions
+    toPose: Pose
+    /** The target's data, held here once it exists so the cache cannot drop it mid-morph. */
+    full?: Prepared
+    preview?: { fields: Fields; blueprint: BlueprintPreview }
+    previewAt?: number
+    fullAt?: number
+    companionsAt?: number
+    done?: number
+    changed?: Set<LayerId>
+    metric: Change
+    lastFrame?: number
+  }
+  type Frame = {
+    prepared?: Prepared
+    pose: Pose
+    /** Draw-in progress of the layers a choice changed; whole (traced) lines ignore it. */
+    prog: number
+    changed: (id: LayerId) => boolean
+    finished: boolean
+  }
+  const companionsOf = (p: Prepared | undefined): Companions =>
+    p
+      ? { moons: p.blueprint.moons, rings: p.blueprint.rings, air: p.blueprint.air }
+      : { moons: [], rings: [], air: { scaleHeight: 0, density: 0 } }
+  function poseOf(world: WorldDescription): Pose {
+    const r = resolveWorld(world)
+    return { axis: { tilt: r.axisTilt, longitude: r.axisLongitude, spinPhase: r.spinPhase }, sun: r.sunDirection }
+  }
+  /** Layers a change of world can touch, before the data says exactly. */
+  function touched(from: WorldDescription | undefined, to: WorldDescription): Set<LayerId> {
+    const all = new Set<LayerId>(layersFor(to).map(s => s.id as LayerId))
+    if (!from || from.kind !== to.kind || from.seed !== to.seed || from.style !== to.style) return all
+    const out = new Set<LayerId>()
+    const keys = new Set([...Object.keys(from), ...Object.keys(to)])
+    const map: Record<string, LayerId[]> = {
+      plates: ['plates', 'terrain', 'climate', 'water', 'light'],
+      seaLevel: ['plates', 'terrain', 'climate', 'water', 'light'],
+      warmth: ['climate', 'water'],
+      moisture: ['climate', 'water'],
+      cloudCover: ['weather'],
+      storms: ['weather'],
+      airDensity: ['air'],
+      moons: ['orbit'],
+      moonSize: ['orbit'],
+      rings: ['orbit'],
+      bands: ['bands', 'flow'],
+      contrast: ['bands'],
+      turbulence: ['bands', 'flow'],
+      stormCount: ['bands', 'flow', 'storms'],
+    }
+    for (const key of keys)
+      if (JSON.stringify((from as Record<string, unknown>)[key]) !== JSON.stringify((to as Record<string, unknown>)[key]))
+        for (const id of map[key] ?? []) out.add(id)
+    return out
+  }
+  /** The reader chose another world: morph from whatever is on screen now. */
+  function beginChange(world: WorldDescription) {
+    const key = worldKey(world)
+    const now = performance.now()
+    const cached = cache.has(key)
+    const ready = instant(world)
+    const metric: Change = {
+      change: describeChange(address?.world, world),
+      prefetched: cached,
+      instant: !cached && Boolean(ready),
+      frameMs: [],
+      drawMs: [],
+    }
+    if (!ready) want(world)
+    if (still() || (!shown && !morph)) {
+      // Reduced motion, or nothing drawn yet: cut to the new drawing as soon as it exists.
+      morph = undefined
+      if (ready) show(ready, key)
+      metric.firstFrameMs = 0
+      metrics.changes.push(metric)
+      return
+    }
+    // Start from the picture as it is, mid-morph or settled.
+    const current = morph ? morphFrame(now) : undefined
+    const from: Prepared | undefined = current ? current.prepared : shown
+    const fromFields = morph ? currentFields(now) : shown?.fields
+    morph = {
+      start: now,
+      to: world,
+      toKey: key,
+      base: from,
+      baseProg: current ? current.prog : 1,
+      fields: fromFields,
+      pose: current ? current.pose : pose(),
+      companions: companionsOf(from),
+      toPose: poseOf(world),
+      metric,
+    }
+    if (ready) {
+      morph.full = ready
+      morph.fullAt = now
+    }
+    contextKey = ''
+    invalidate()
+  }
+  function describeChange(from: WorldDescription | undefined, to: WorldDescription) {
+    if (!from) return 'open'
+    if (from.kind !== to.kind) return 'kind'
+    if (from.seed !== to.seed) return 'seed'
+    const keys = [...new Set([...Object.keys(from), ...Object.keys(to)])].filter(
+      k => JSON.stringify((from as Record<string, unknown>)[k]) !== JSON.stringify((to as Record<string, unknown>)[k]),
+    )
+    return keys.join('+') || 'same'
+  }
+  /** The fields on screen now, frozen, to start the next morph from. */
+  function currentFields(now: number): Fields | undefined {
+    const M = morph!
+    const target = targetFields(M, now)
+    if (!M.fields) return target
+    if (!target) return M.fields
+    return snapshot(M.fields, target, blendT(M, now))
+  }
+  function targetData(M: Morph) {
+    M.full ??= cache.get(M.toKey)
+    M.preview ??= previews.get(M.toKey)
+    return { full: M.full, preview: M.preview }
+  }
+  function targetFields(M: Morph, now: number): Fields | undefined {
+    const { full, preview } = targetData(M)
+    if (full?.fields) {
+      if (preview && M.previewAt !== undefined && M.fullAt !== undefined && M.previewAt < M.fullAt) {
+        const u = ease(clamp01((now - M.fullAt) / REFINE_MS))
+        if (u < 1) return refiner.blend(preview.fields, full.fields, u, ALL_NEEDS) ?? full.fields
+      }
+      return full.fields
+    }
+    return preview?.fields
+  }
+  function blendT(M: Morph, now: number) {
+    const at = Math.min(M.previewAt ?? Infinity, M.fullAt ?? Infinity)
+    return at === Infinity ? 0 : out((now - Math.max(M.start, at)) / BLEND_MS)
+  }
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  /** Morphs start fast and slow into place: a click shows on the very next frame. */
+  const out = (x: number) => 1 - (1 - clamp01(x)) ** 3
+  function needs(): Needs {
+    const reached = (id: LayerId) => {
+      const k = layers.indexOf(id)
+      return k >= 0 && k <= Math.max(0, layers.indexOf(address!.step as LayerId))
+    }
+    const first = address!.step === 'seed'
+    const sheets = mode() !== 'plate'
+    const from = morph?.base?.blueprint.world
+    return {
+      coast: first || sheets || reached('terrain') || reached('water'),
+      relief: first || sheets || reached('terrain'),
+      climate: sheets || reached('climate'),
+      bands: true,
+      plates:
+        (sheets || reached('plates')) &&
+        Boolean(from && morph && from.seed === morph.to.seed && from.kind === morph.to.kind && from.style === morph.to.style),
+    }
+  }
+  function morphFrame(now: number): Frame {
+    const M = morph!
+    const { full, preview } = targetData(M)
+    if (full && M.fullAt === undefined) M.fullAt = now
+    if (preview && M.previewAt === undefined) M.previewAt = now
+    // Lines no blend can carry draw back from the click and draw in once the new data is here.
+    const drawStart = full ? Math.max(M.start + RETRACT_MS * M.baseProg, M.fullAt!) : Infinity
+    const second = now >= drawStart
+    const base = second ? full : M.base
+    const prog = second ? ease(clamp01((now - drawStart) / DRAW_MS)) : M.baseProg * (1 - clamp01((now - M.start) / RETRACT_MS))
+    const fromWorld = M.base?.blueprint.world
+    if (full && !M.changed) {
+      M.changed = new Set(
+        layersFor(M.to)
+          .map(s => s.id as LayerId)
+          .filter(id => !M.base || fingerprint(M.base, id) !== fingerprint(full, id)),
+      )
+    }
+    const changed = M.changed ?? touched(fromWorld, M.to)
+    // Numbers move from the click: the pose at once, companions and air as soon as the target's are known.
+    const pose = blendPose(M.pose, M.toPose, out((now - M.start) / POSE_MS))
+    const targetBlueprint = full?.blueprint ?? preview?.blueprint
+    if (targetBlueprint && M.companionsAt === undefined) M.companionsAt = now
+    const ce = targetBlueprint ? out((now - Math.max(M.start, M.companionsAt!)) / BLEND_MS) : 0
+    const toCompanions = targetBlueprint ? companionsOf({ blueprint: targetBlueprint } as Prepared) : M.companions
+    const moons = blendCompanions(M.companions.moons, toCompanions.moons, ce, MOON_KEYS)
+    const rings = blendCompanions(M.companions.rings, toCompanions.rings, ce, RING_KEYS)
+    const air = {
+      scaleHeight: lerp(M.companions.air.scaleHeight || toCompanions.air.scaleHeight, toCompanions.air.scaleHeight, ce),
+      density: lerp(M.companions.air.density || toCompanions.air.density, toCompanions.air.density, ce),
+    }
+    // Fields blend from the click toward the preview, then the full data.
+    const target = targetFields(M, now)
+    const e = blendT(M, now)
+    let traced: TracedLines = {}
+    const blended = M.fields && target ? morpher.blender.blend(M.fields, target, e, needs()) : undefined
+    if (blended) traced = morpher.trace(blended, needs())
+    const refined =
+      !preview || M.previewAt === undefined || M.fullAt === undefined || M.previewAt >= M.fullAt || now - M.fullAt >= REFINE_MS
+    const settled =
+      Boolean(full) && (!blended || e >= 1) && refined && (!second || prog >= 1) && second && ce >= 1 && now - M.start >= POSE_MS
+    if (settled && M.done === undefined) M.done = now
+    const s = M.done === undefined ? 0 : clamp01((now - M.done) / SETTLE_MS)
+    // Traced lines fade in over the lines they replace at the click, and out into the full art as they settle.
+    const intro = clamp01((now - M.start) / XFADE_MS)
+    const dress = (name: keyof TracedLines & string, lines: MorphLines | undefined, settledLines?: Lines, startLines?: Lines) => {
+      if (!lines) return undefined
+      if (intro < 1 && startLines) return { ...lines, twin: startLines, fade: intro }
+      if (s > 0 && settledLines) return { ...lines, twin: settledLines, fade: 1 - s }
+      void name
+      return lines
+    }
+    let prepared: Prepared | undefined
+    const source = base
+    if (source) {
+      const settledP = full,
+        startP = M.base
+      const lines = { ...source.lines }
+      for (const name of ['coast', 'contours', 'bathymetry', 'isotherms', 'bandEdges', 'plates'] as const) {
+        const l = dress(name, traced[name], settledP?.lines[name], startP?.lines[name])
+        if (l) lines[name] = l
+      }
+      let hatches = source.hatches
+      if (traced.hatches) {
+        hatches = {}
+        for (const [name, l] of Object.entries(traced.hatches))
+          hatches[name] = dress('hatches', l, settledP?.hatches[name], startP?.hatches[name])!
+      }
+      const b = source.blueprint
+      const fromB = M.base?.blueprint
+      const toB = full?.blueprint
+      const blueprint = { ...b, axis: { ...b.axis, ...pose.axis }, sun: pose.sun as Blueprint['sun'], moons, rings, air } as Blueprint
+      // The legend's numbers count toward the new world's.
+      if (blueprint.body === 'solid' && fromB?.body === 'solid' && toB?.body === 'solid') {
+        blueprint.seaLevel = lerp(fromB.seaLevel, toB.seaLevel, e)
+        blueprint.landShare = lerp(fromB.landShare, toB.landShare, e)
+        blueprint.weather = {
+          ...blueprint.weather,
+          cloudCover: lerp(fromB.weather.cloudCover, toB.weather.cloudCover, e),
+          storminess: lerp(fromB.weather.storminess, toB.weather.storminess, e),
+        }
+      }
+      prepared = { ...source, blueprint, lines, hatches }
+    }
+    return { prepared, pose, prog, changed: id => changed.has(id), finished: s >= 1 }
   }
 
   /* --------------------------------------------------------- navigation --- */
@@ -380,8 +784,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     enter(previous)
   }
   function setWorld(world: WorldDescription) {
-    if (!address) return
-    choiceAt = performance.now()
+    if (!address || worldKey(world) === worldKey(address.world)) return
+    beginChange(world)
     const kindChanged = world.kind !== address.world.kind
     address = { ...address, world }
     history.replaceState(null, '', url(address))
@@ -389,10 +793,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       steps = stepsFor(world)
       layers = layersFor(world).map(s => s.id as LayerId)
     }
-    request(world)
     maybePrepare()
     renderCard()
     renderRail()
+    prefetchStep()
     invalidate()
   }
   /** The editor prepares the real planet while the last steps are read. */
@@ -410,7 +814,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     maybePrepare()
     renderCard()
     renderRail()
-    updateBusy()
+    prefetchStep()
     invalidate()
   }
   function leave() {
@@ -452,6 +856,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (step.id === 'seed') card.append(el('h1', { class: 'wz-hero', text: SEED_LINE }))
     card.append(el('h2', { text: step.title }), el('p', { class: 'wz-text', text: step.text }))
     for (const choice of step.choices) {
+      if ('count' in choice) {
+        card.append(countControl(choice.count, choice.label, choice.noun, world))
+        continue
+      }
       if ('seed' in choice) {
         const input = el('input', {
           type: 'number',
@@ -510,11 +918,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (next)
       nav.append(
         button(
-          step.id === 'seed'
-            ? `Start with ${next.short.toLowerCase()}`
-            : next.id === 'reveal'
-              ? 'Roll up the planet'
-              : `Next: ${next.short}`,
+          step.id === 'seed' ? 'Next' : next.id === 'reveal' ? 'Roll up the planet' : `Next: ${next.short}`,
           'next',
           () => go(next.id),
           {
@@ -526,6 +930,37 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     canvas.setAttribute(
       'aria-label',
       `${step.title}: ${layerNumbers(layers[Math.min(k, layers.length - 1)] ?? 'seed', shown, world).join(', ')}`,
+    )
+  }
+  /** A whole-number choice: step it, type it, or go back to the seed's own count. */
+  function countControl(key: CountKey, labelText: string, noun: string, world: WorldDescription) {
+    const { value, seeded } = countOf(world, key)
+    const [min, max] = countRange(key)
+    const id = `wz-count-${key}`
+    const input = el('input', { type: 'number', min, max, step: 1, value, id, 'aria-label': labelText })
+    input.onchange = () => {
+      const n = Number(input.value)
+      if (Number.isFinite(n)) setWorld(withCount(world, key, n))
+    }
+    const less = button('', 'minus', () => setWorld(withCount(world, key, value - 1)), { title: `Fewer ${noun}`, class: 'wz-step' })
+    const more = button('', 'plus', () => setWorld(withCount(world, key, value + 1)), { title: `More ${noun}`, class: 'wz-step' })
+    less.disabled = value <= min
+    more.disabled = value >= max
+    const note =
+      value === seeded
+        ? el('p', { class: 'wz-note', text: `The seed's own count (${min} to ${max} possible).` })
+        : el(
+            'p',
+            { class: 'wz-note' },
+            `The seed gives ${seeded}. `,
+            button(`Use ${seeded}`, undefined, () => setWorld(withCount(world, key, seeded)), { class: 'wz-link' }),
+          )
+    return el(
+      'div',
+      { class: 'wz-choice' },
+      el('label', { for: id, text: labelText }),
+      el('div', { class: 'wz-count' }, less, input, more),
+      note,
     )
   }
 
@@ -556,13 +991,15 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   }
   /** On the orbit step the globe shrinks until the outermost moon fits. */
   function plateRadius(base: { cx: number; r: number; legendX: number; phone: boolean }, g: ReturnType<typeof geometry>) {
-    if (address?.step !== 'orbit' || !shown) return base.r
-    const b = shown.blueprint
+    const drawn = current?.prepared ?? shown
+    if (address?.step !== 'orbit' || !drawn) return base.r
+    const b = drawn.blueprint
     const outer = Math.max(1.15, ...b.moons.map(m => m.orbit + m.radius * 2), ...b.rings.map(r => r.outer))
     const half = base.phone ? g.free.w / 2 - 14 : Math.min(base.cx - g.free.x, base.legendX - base.cx) - 24
     return Math.min(base.r, half / outer)
   }
   function pose(): Pose {
+    if (current) return current.pose
     if (shown) return shown.blueprint
     const r = resolveWorld(address!.world)
     return { axis: { tilt: r.axisTilt, longitude: r.axisLongitude, spinPhase: r.spinPhase }, sun: r.sunDirection }
@@ -583,9 +1020,33 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     }
     return dpr
   }
+  /** This frame's morph state, while a choice is changing the world. */
+  let current: Frame | undefined
   function frame(now: number) {
     raf = 0
     if (!isOpen || !address) return
+    const started = performance.now()
+    now = started
+    current = morph ? morphFrame(now) : undefined
+    if (morph && current) {
+      const M = morph
+      M.metric.firstFrameMs ??= started - M.start
+      if (M.lastFrame !== undefined) M.metric.frameMs.push(started - M.lastFrame)
+      M.lastFrame = started
+      if (current.finished) {
+        // Settled: the full drawing takes over exactly as the morph left it.
+        const full = M.full!
+        remember(M.toKey, full)
+        M.metric.finalMs = started - M.start
+        metrics.changes.push(M.metric)
+        morph = undefined
+        current = undefined
+        shown = full
+        shownKey = M.toKey
+        contextKey = ''
+        renderCard()
+      }
+    }
     const dpr = resize()
     const g = geometry()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -601,8 +1062,9 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       animating = drawReveal(now, g)
       if (reveal && animating) metrics.curlDraw.push(performance.now() - started)
     }
-    if (fade < 1) animating = true
+    if (fade < 1 || morph) animating = true
     if (metrics.firstGraticule === undefined) metrics.firstGraticule = performance.now() - metrics.opened
+    if (morph) morph.metric.drawMs.push(performance.now() - started)
     if (animating) invalidate()
   }
 
@@ -616,16 +1078,33 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     const active = Math.max(0, layers.indexOf(address!.step as LayerId))
     const activeId = layers[active]
     const drawIn = still() ? 1 : ease(clamp01((now - stepStarted) / DRAW_IN_MS))
-    const refresh = still() ? 1 : ease(clamp01((now - dataStarted) / 500))
+    // A first drawing draws in; a new world arrives through a morph instead.
+    const refresh = still() || !dataStarted ? 1 : ease(clamp01((now - dataStarted) / 500))
     const focusProgress = Math.min(drawIn, Math.max(refresh, drawIn < 1 ? 0 : 1))
     const t = still() ? 0 : now / 1000
     const options = {
       layers,
       active,
-      progress: (k: number) => (k === active ? focusProgress : 1),
+      progress: (k: number) =>
+        layers[k] !== 'seed' && current?.changed(layers[k])
+          ? Math.min(current.prog, k === active ? focusProgress : 1)
+          : k === active
+            ? focusProgress
+            : 1,
+      ghost: current?.changed('seed') ? current.prog : undefined,
       t,
       alpha: fade,
       section: !g.phone || g.H > 560,
+    }
+    const drawn = current ? current.prepared : shown
+    if (current) {
+      // While the world changes, everything is drawn afresh each frame.
+      contextKey = ''
+      drawGlobe(ctx, drawn, map, { ...options, part: 'context' })
+      drawAxis(ctx, map, fade, base.phone ? g.W - 12 : base.legendX - 24)
+      drawPlateText(ctx, map, base, g, active, fade, drawn)
+      drawGlobe(ctx, drawn, map, { ...options, part: 'focus' })
+      return true
     }
     const key = [shownKey, address!.step, g.W, g.H, radius.toFixed(2), dpr, fade.toFixed(3)].join()
     if (key !== contextKey) {
@@ -634,7 +1113,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       cctx.clearRect(0, 0, g.W, g.H)
       drawGlobe(cctx, shown, map, { ...options, part: 'context' })
       drawAxis(cctx, map, fade, base.phone ? g.W - 12 : base.legendX - 24)
-      drawPlateText(cctx, map, base, g, active, fade)
+      drawPlateText(cctx, map, base, g, active, fade, shown)
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.drawImage(context, 0, 0)
@@ -652,17 +1131,18 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     g: ReturnType<typeof geometry>,
     active: number,
     alpha: number,
+    drawn: Prepared | undefined,
   ) {
     const world = address!.world
     if (base.phone) {
       // One callout: the active layer, labelled across the top.
       const id = layers[active]
-      const numbers = layerNumbers(id, shown, world)
+      const numbers = layerNumbers(id, drawn, world)
       const y = g.free.y + 18
       badge(c, 22, y, active + 1, ACC, alpha)
       label(c, LONG_TITLES[id].toUpperCase(), 36, y, ACC, alpha, 'left', '600 11px ui-monospace, "SF Mono", Menlo, monospace')
       label(c, numbers.join(' · '), 36, y + 17, INK, alpha * 0.72, 'left', '10px ui-monospace, "SF Mono", Menlo, monospace')
-      const [leader] = placeLeaders([{ index: active, id, y: y + 30, x: Math.min(g.W - 30, base.cx) }], shown, map, 0)
+      const [leader] = placeLeaders([{ index: active, id, y: y + 30, x: Math.min(g.W - 30, base.cx) }], drawn, map, 0)
       if (leader) drawLeader(c, leader, ACC, alpha)
       return
     }
@@ -676,7 +1156,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     c.moveTo(base.legendX, top - 10)
     c.lineTo(base.legendX + base.legendW, top - 10)
     c.stroke()
-    const leaders = placeLeaders(rows.filter(r => r.index <= active).reverse(), shown, map, base.legendX)
+    const leaders = placeLeaders(rows.filter(r => r.index <= active).reverse(), drawn, map, base.legendX)
     for (const leader of leaders) drawLeader(c, leader, leader.index === active ? ACC : INK, alpha * (leader.index === active ? 1 : 0.55))
     for (const row of rows) {
       const k = row.index,
@@ -687,7 +1167,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       badge(c, base.legendX + 9, row.y, k + 1, colour, a)
       label(c, LONG_TITLES[row.id], base.legendX + 26, row.y, colour, a, 'left', `${on ? 600 : 500} 13px system-ui, sans-serif`)
       if (!reached) continue
-      layerNumbers(row.id, shown, world).forEach((line, j) =>
+      layerNumbers(row.id, drawn, world).forEach((line, j) =>
         label(c, line, base.legendX + 26, row.y + 17 + j * 14, INK, a * 0.75, 'left', '10.5px ui-monospace, "SF Mono", Menlo, monospace'),
       )
     }
@@ -789,7 +1269,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   }
   function sheetLabel(c: CanvasRenderingContext2D, m: SheetMap, k: number, id: LayerId, g: ReturnType<typeof geometry>, a: number) {
     const [x, y] = sheetLabelPoint(m)
-    const numbers = layerNumbers(id, shown, address!.world)
+    const numbers = layerNumbers(id, current?.prepared ?? shown, address!.world)
     const mono = g.phone ? '9.5px ui-monospace, "SF Mono", Menlo, monospace' : '11px ui-monospace, "SF Mono", Menlo, monospace'
     const n = String(k + 1).padStart(2, '0')
     if (g.phone) {
@@ -818,10 +1298,18 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       m.lift -= (1 - rise) * 0.6
       const a = fade * delay
       sheetFrame(ctx, m, INK, a, 0.92 * a)
-      drawSheetLayer(ctx, id, shown, m, { c: INK, a: a * 0.95, prog: 1, t, focus: true, age: 0, sheet: true })
+      drawSheetLayer(ctx, id, current?.prepared ?? shown, m, {
+        c: INK,
+        a: a * 0.95,
+        prog: current?.changed(id) ? current.prog : 1,
+        t,
+        focus: true,
+        age: 0,
+        sheet: true,
+      })
       sheetLabel(ctx, m, k, id, g, a)
     })
-    if (layers.some(id => id === 'weather' || id === 'flow') && !still()) animating = true
+    if ((layers.some(id => id === 'weather' || id === 'flow') && !still()) || current) animating = true
     return animating
   }
 
@@ -834,11 +1322,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   let lastRevealFrame = 0
   function drawReveal(now: number, g: ReturnType<typeof geometry>) {
     if (!reveal || !address) return false
-    const dataReady = shownKey === worldKey(address.world)
+    const dataReady = !morph && shownKey === worldKey(address.world)
     if (!dataReady) {
-      // The data is still coming: hold the stack (or the graticule) with the spinner.
+      // The data is still coming: hold the stack (or the graticule) until it is here.
       reveal.start = now
-      busy.hidden = false
       drawSheets(now, g, 1)
       return true
     }
@@ -911,7 +1398,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (T < 1) return true
     // Hold on the globe until the editor shows the planet, then cross-fade to it.
     const ready = editor.ready(address.world)
-    busy.hidden = ready
     if (ready && !reveal.left) {
       reveal.left = true
       root.classList.add('leaving')
@@ -949,6 +1435,16 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       root.hidden = false
       root.classList.remove('leaving')
       document.body.dataset.wizard = 'open'
+      const key = worldKey(next.world)
+      // Another world (Back, Forward or New planet): morph to it from what is drawn, or start its first drawing.
+      if (key !== (morph?.toKey ?? shownKey)) {
+        if (shown || morph) beginChange(next.world)
+        else {
+          const ready = instant(next.world)
+          if (ready) show(ready, key)
+          else want(next.world)
+        }
+      }
       const kindChanged = !address || address.world.kind !== next.world.kind
       address = next
       if (kindChanged || !steps.length) {
@@ -956,15 +1452,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         layers = layersFor(next.world).map(s => s.id as LayerId)
       }
       if (push) history.pushState(null, '', url(next))
-      if (!shown || shownKey !== worldKey(next.world)) {
-        const hit = cache.get(worldKey(next.world))
-        // A drawing of the other body (solid or gas) would mislead: start from the bare graticule.
-        if (!hit && shown && kindBody(shown.blueprint.world.kind) !== kindBody(next.world.kind)) {
-          shown = undefined
-          shownKey = ''
-        }
-        request(next.world)
-      }
       enter(previous)
       if (reveal && previous === 'reveal') reveal = { start: performance.now() }
     },

@@ -47,6 +47,7 @@ const PATHS = {
   play: 'M6 4l10 6l-10 6z',
   pause: 'M6.5 4v12M13.5 4v12',
   plus: 'M10 4v12M4 10h12',
+  minus: 'M4 10h12',
   remove: 'M5 5l10 10M15 5L5 15',
   on: 'M4 10.5l4 4l8-9',
   off: 'M4 10h12',

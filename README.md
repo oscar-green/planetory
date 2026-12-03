@@ -5,7 +5,7 @@ with TypeScript declarations. The generator also runs in plain Node.
 
 ## Install and draw
 
-Install a packed release with `npm install ./planetory-0.1.2.tgz three`.
+Install a packed release with `npm install ./planetory-0.1.3.tgz three`.
 The host supplies one shared copy of three.js.
 
 ```js
@@ -40,7 +40,7 @@ otherwise prepare a replacement system and retain the current picture until read
 ## Entries
 
 - `planetory`: world format, validation, kinds, resolution, features, look parameters,
-  host configuration, `createPlanetSystem` and `createBlueprint` (plus its sampling,
+  host configuration, `createPlanetSystem`, `createBlueprint` and `createBlueprintPreview` (plus sampling,
   contour and transferable-buffer helpers).
 - `planetory/generator`: bodies, definitions, climates, palettes, seeds, noise,
   topology, sizing, terrain, region sampling, gas weather and habitable-world factory.

@@ -1,36 +1,57 @@
-import { blueprintBuffers, createBlueprint, type WorldDescription } from 'planetory'
+import { blueprintBuffers, createBlueprint, createBlueprintPreview, type BlueprintPreview, type WorldDescription } from 'planetory'
 import { createArt, type Art } from './art.js'
+import { fieldBuffers, fieldsOf, type Fields } from './fields.js'
 
 /*
- * Builds a world's blueprint and its line art off the page, so the drawing on
- * screen stays up and responsive while a choice regenerates the data.
+ * Builds a world's blueprint, its line art and its morph fields off the page,
+ * so the drawing on screen keeps moving while a choice regenerates the data.
+ * Asked for a preview, it first answers with the quick coarse pass (plates,
+ * climate and a coarse terrain), then with the whole blueprint.
  */
-export type WizardRequest = { id: number; world: WorldDescription }
+export type WizardRequest = { id: number; world: WorldDescription; preview: boolean }
 export type WizardResult =
-  | { id: number; blueprint: ReturnType<typeof createBlueprint>; art: Art; timings: { blueprint: number; art: number } }
-  | { id: number; error: string }
+  | { id: number; stage: 'preview'; preview: BlueprintPreview; fields: Fields; ms: number }
+  | {
+      id: number
+      stage: 'full'
+      blueprint: ReturnType<typeof createBlueprint>
+      art: Art
+      fields: Fields
+      timings: { preview: number; blueprint: number; art: number }
+    }
+  | { id: number; stage: 'error'; error: string }
 
-function artBuffers(art: Art): ArrayBuffer[] {
+function buffersOf(value: unknown): ArrayBuffer[] {
   const buffers = new Set<ArrayBuffer>()
-  const visit = (value: unknown) => {
-    if (ArrayBuffer.isView(value)) buffers.add(value.buffer as ArrayBuffer)
-    else if (value && typeof value === 'object') Object.values(value).forEach(visit)
+  const visit = (v: unknown) => {
+    if (ArrayBuffer.isView(v)) buffers.add(v.buffer as ArrayBuffer)
+    else if (v && typeof v === 'object') Object.values(v).forEach(visit)
   }
-  visit(art)
+  visit(value)
   return [...buffers]
 }
 
 self.onmessage = (event: MessageEvent<WizardRequest>) => {
-  const { id, world } = event.data
+  const { id, world, preview } = event.data
   try {
     const started = performance.now()
+    let previewMs = 0
+    if (preview) {
+      const first = createBlueprintPreview(world)
+      const fields = fieldsOf(first)
+      previewMs = performance.now() - started
+      const message: WizardResult = { id, stage: 'preview', preview: first, fields, ms: previewMs }
+      self.postMessage(message, { transfer: [...new Set([...buffersOf(first), ...fieldBuffers(fields)])] })
+    }
+    const begun = performance.now()
     const blueprint = createBlueprint(world)
     const built = performance.now()
     const art = createArt(blueprint)
-    const timings = { blueprint: built - started, art: performance.now() - built }
-    const result: WizardResult = { id, blueprint, art, timings }
-    self.postMessage(result, { transfer: [...new Set([...blueprintBuffers(blueprint), ...artBuffers(art)])] })
+    const fields = fieldsOf(blueprint)
+    const timings = { preview: previewMs, blueprint: built - begun, art: performance.now() - built }
+    const result: WizardResult = { id, stage: 'full', blueprint, art, fields, timings }
+    self.postMessage(result, { transfer: [...new Set([...blueprintBuffers(blueprint), ...buffersOf(art), ...fieldBuffers(fields)])] })
   } catch (error) {
-    self.postMessage({ id, error: error instanceof Error ? error.message : String(error) } satisfies WizardResult)
+    self.postMessage({ id, stage: 'error', error: error instanceof Error ? error.message : String(error) } satisfies WizardResult)
   }
 }

@@ -2,6 +2,7 @@ import {
   changeKind,
   kindBody,
   newWorld,
+  NUMBER_FIELDS,
   parseWorld,
   resolveWorld,
   WORLD_KINDS,
@@ -26,7 +27,12 @@ export type LayerId =
 export type StepId = LayerId | 'layers' | 'reveal'
 
 export type Option = { id: string; label: string }
-export type Choice = { id: string; label: string; options: Option[] } | { id: 'seed'; label: string; seed: true }
+/** Pick one option, step through seeds, or set a count (a whole-number field of the world). */
+export type Choice =
+  | { id: string; label: string; options: Option[] }
+  | { id: 'seed'; label: string; seed: true }
+  | { id: CountKey; label: string; count: CountKey; noun: string }
+export type CountKey = 'plates' | 'stormCount'
 export type Step = { id: StepId; title: string; short: string; text: string; choices: Choice[] }
 
 const relative = (lower: string, higher: string): Option[] => [
@@ -60,7 +66,7 @@ const SOLID: Step[] = [
     title: 'Tectonic plates',
     short: 'Plates',
     text: 'The crust breaks into plates that drift. Where they collide, ranges and island arcs rise; where they part, rifts open.',
-    choices: [{ ...SEED, label: 'Plates' }],
+    choices: [{ id: 'plates', label: 'Plates', count: 'plates', noun: 'plates' }],
   },
   {
     id: 'terrain',
@@ -172,7 +178,7 @@ const GAS: Step[] = [
     title: 'Storms',
     short: 'Storms',
     text: 'Long-lived storms sit between the jets and turn the bands around them.',
-    choices: [{ ...SEED, label: 'Storms' }],
+    choices: [{ id: 'stormCount', label: 'Storms', count: 'stormCount', noun: 'storms' }],
   },
   { ...SOLID[8], choices: [MOONS, RINGS, TILT] },
 ]
@@ -255,7 +261,7 @@ function clampField(world: WorldDescription, key: NumberKey, value: number) {
 
 /** Options of the kind and style choices for this world. */
 export function optionsOf(world: WorldDescription, choice: Choice): Option[] {
-  if ('seed' in choice) return []
+  if (!('options' in choice)) return []
   if (choice.id === 'kind') return WORLD_KINDS.map(k => ({ id: k.id, label: k.label }))
   if (choice.id === 'style') return worldKind(world.kind)!.styles.map(s => ({ id: s.id, label: s.label }))
   return choice.options
@@ -337,6 +343,54 @@ function changeKindKeepingSeed(world: WorldDescription, kind: KindId) {
 
 export function withSeed(world: WorldDescription, seed: number): WorldDescription {
   return parseWorld({ ...world, seed: seed >>> 0 })
+}
+
+/* -------------------------------------------------------------- counts --- */
+
+/** The count's range in the world format. */
+export function countRange(key: CountKey): [number, number] {
+  const field = NUMBER_FIELDS.find(f => f.key === key)!
+  return [field.min, field.max]
+}
+/** The world's count, and the count its seed gives when nothing overrides it. */
+export function countOf(world: WorldDescription, key: CountKey) {
+  const seeded = resolveWorld({ ...world, [key]: undefined }).defaults[key]
+  return { value: world[key] ?? seeded, seeded }
+}
+/** The world with a count set; the seed's own count removes the override, so such a world stays a default world. */
+export function withCount(world: WorldDescription, key: CountKey, value: number): WorldDescription {
+  const [min, max] = countRange(key)
+  const n = Math.round(Math.min(max, Math.max(min, value)))
+  const next = structuredClone(world) as Record<string, unknown>
+  if (n === countOf(world, key).seeded) delete next[key]
+  else next[key] = n
+  return parseWorld(next)
+}
+
+/**
+ * Worlds a reader of this step may ask for next, likeliest first: the other
+ * options of its choices, neighbouring counts and seeds, then other kinds
+ * and styles. The wizard prepares them while the step is read.
+ */
+export function nearbyWorlds(world: WorldDescription, stepId: StepId): WorldDescription[] {
+  const step = stepsFor(world).find(s => s.id === stepId)
+  if (!step) return []
+  const near: WorldDescription[] = [],
+    later: WorldDescription[] = []
+  for (const choice of step.choices) {
+    if ('seed' in choice) near.push(withSeed(world, world.seed + 1), withSeed(world, world.seed - 1))
+    else if ('count' in choice) {
+      const { value } = countOf(world, choice.count)
+      for (const by of [1, -1, 2, -2]) near.push(withCount(world, choice.count, value + by))
+    } else {
+      const current = selected(world, choice.id)
+      for (const option of optionsOf(world, choice))
+        if (option.id !== current) (choice.id === 'kind' ? later : near).push(choose(world, choice.id, option.id))
+    }
+  }
+  const key = (w: WorldDescription) => JSON.stringify(w)
+  const seen = new Set([key(world)])
+  return [...near, ...later].filter(w => !seen.has(key(w)) && seen.add(key(w)))
 }
 
 /* ------------------------------------------------------------- address --- */

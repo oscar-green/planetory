@@ -8,6 +8,7 @@ import {
   type Polylines,
   type SolidBlueprint,
 } from 'planetory'
+import { blur } from './fields.js'
 
 /*
  * Line art derived from a blueprint, in the worker: isolines, hatching,
@@ -102,37 +103,18 @@ const direction = (lon: number, lat: number): V3 => [Math.cos(lat) * Math.cos(lo
 const lonOf = (x: number, width: number) => ((x + 0.5) / width - 0.5) * TAU
 const latOf = (y: number, height: number) => ((y + 0.5) / height - 0.5) * Math.PI
 
-function blur(source: BlueprintGrid, passes: number): BlueprintGrid {
-  const { width: w, height: h } = source
-  let a = Float32Array.from(source.data)
-  const b = new Float32Array(a.length)
-  for (let p = 0; p < passes; p++) {
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        let sum = 0,
-          n = 0
-        for (let dy = -1; dy <= 1; dy++) {
-          const yy = y + dy
-          if (yy < 0 || yy >= h) continue
-          for (let dx = -1; dx <= 1; dx++) {
-            sum += a[yy * w + ((x + dx + w) % w)]
-            n++
-          }
-        }
-        b[y * w + x] = sum / n
-      }
-    a = b.slice()
-  }
-  return { width: w, height: h, channels: 1, data: a }
-}
 function merge(parts: Polylines[]) {
   const all = new LineSet()
   parts.forEach(part => all.append(part))
   return all.build()
 }
 
-/** Hatching: small circles about `pole` every `spacing` radians, kept where `inside` holds. */
-function hatch(out: LineSet, pole: V3, spacing: number, inside: (v: V3) => boolean, dash = 0) {
+/**
+ * The samples of a hatching: small circles about `pole` every `spacing`
+ * radians, a sample every 0.006 radians, dashed every `dash` samples.
+ * `start` marks the first sample of a circle or after a dash gap.
+ */
+export function hatchSamples(pole: V3, spacing: number, dash: number, visit: (q: V3, start: boolean) => void) {
   const p = norm(pole)
   const u = norm(cross(p, Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
     v = cross(p, u)
@@ -140,28 +122,46 @@ function hatch(out: LineSet, pole: V3, spacing: number, inside: (v: V3) => boole
     const r = Math.cos(a),
       z = Math.sin(a)
     const steps = Math.max(8, Math.ceil((TAU * r) / 0.006))
-    let open = false,
+    let start = true,
       run = 0
     for (let s = 0; s <= steps; s++) {
       const t = (s / steps) * TAU
-      const q: V3 = [
-        p[0] * z + (u[0] * Math.cos(t) + v[0] * Math.sin(t)) * r,
-        p[1] * z + (u[1] * Math.cos(t) + v[1] * Math.sin(t)) * r,
-        p[2] * z + (u[2] * Math.cos(t) + v[2] * Math.sin(t)) * r,
-      ]
-      let keep = inside(q)
-      if (dash && keep) keep = Math.floor(run / dash) % 2 === 0
+      const on = !dash || Math.floor(run / dash) % 2 === 0
       run++
-      if (keep) {
-        out.addDirection(q)
-        open = true
-      } else if (open) {
-        out.end()
-        open = false
+      if (!on) {
+        start = true
+        continue
       }
+      visit(
+        [
+          p[0] * z + (u[0] * Math.cos(t) + v[0] * Math.sin(t)) * r,
+          p[1] * z + (u[1] * Math.cos(t) + v[1] * Math.sin(t)) * r,
+          p[2] * z + (u[2] * Math.cos(t) + v[2] * Math.sin(t)) * r,
+        ],
+        start,
+      )
+      start = false
     }
-    if (open) out.end()
   }
+}
+
+/** Hatching kept where `inside` holds. */
+function hatch(out: LineSet, pole: V3, spacing: number, inside: (v: V3) => boolean, dash = 0) {
+  let open = false
+  hatchSamples(pole, spacing, dash, (q, start) => {
+    if (start && open) {
+      out.end()
+      open = false
+    }
+    if (inside(q)) {
+      out.addDirection(q)
+      open = true
+    } else if (open) {
+      out.end()
+      open = false
+    }
+  })
+  if (open) out.end()
 }
 
 /** Evenly spaced streamlines on the sphere: Fibonacci seeds, an occupancy grid, midpoint steps. */
@@ -264,7 +264,7 @@ function ellipse(out: LineSet, centre: V3, r: number, squash: number, tag: numbe
 
 /* --------------------------------------------------------------- solid --- */
 
-const HATCH: Record<string, { pole: V3; spacing: number; dash?: number; cross?: V3 }> = {
+export const HATCH: Record<string, { pole: V3; spacing: number; dash?: number; cross?: V3 }> = {
   desert: { pole: [0, 1, 0], spacing: 0.05, dash: 2 },
   grass: { pole: [0, 1, 0], spacing: 0.034, dash: 4 },
   forest: { pole: [0.7, 0.7, 0], spacing: 0.026 },

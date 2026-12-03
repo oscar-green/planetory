@@ -914,6 +914,9 @@ window.addEventListener('message', event => {
     visible = preview
     preparing = undefined
     visible.element.style.opacity = '1'
+    // The first planet of the page rises out of the dark stage; later swaps stay instant (same picture, new frame).
+    if (!old && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      visible.element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' })
     visible.element.title = 'Planet renderer'
     visible.element.dataset.visible = 'true'
     disc = visible.disc
@@ -1072,4 +1075,7 @@ else {
   changed()
   rebuild()
 }
+// The page is up: drop the inline first frame (planet-viewer.html) in the same frame the live page appears.
+document.documentElement.classList.add('live')
+document.getElementById('boot')?.remove()
 requestAnimationFrame(tick)

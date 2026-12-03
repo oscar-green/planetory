@@ -4,7 +4,7 @@ import { assertNoErrors, muted, watchPage } from './review.mjs'
 
 export const manifest = {
   description:
-    'Planetory wizard: the front door, every step for a solid and a gas world, a choice, all layers, the reveal into the editor, New planet, shared links, phones and reduced motion',
+    'Planetory wizard: the front door, every step for a solid and a gas world, a choice and a count answered on the next frame with no loading text, all layers, the reveal into the editor, New planet, shared links, phones and reduced motion',
   needs: 'client',
 }
 
@@ -71,6 +71,53 @@ export async function run({ browser, origin, artifacts }) {
     await page.waitForTimeout(1300)
   }
   const step = page => new URL(page.url()).searchParams.get('wizard')
+  /**
+   * Clicks `locator` inside one page task and reports whether the wizard's
+   * drawing differs two frames later. The same two-frame wait without a
+   * click first must leave it unchanged, so the change is the click's.
+   */
+  const answersNextFrame = async (page, locator) => {
+    await locator.evaluate(e => e.setAttribute('data-probe', ''))
+    return page.evaluate(async () => {
+      const canvas = document.querySelector('.wz-canvas')
+      const small = new OffscreenCanvas(240, 150),
+        ctx = small.getContext('2d', { willReadFrequently: true })
+      const sample = () => {
+        ctx.clearRect(0, 0, 240, 150)
+        ctx.drawImage(canvas, 0, 0, 240, 150)
+        const data = ctx.getImageData(0, 0, 240, 150).data
+        let hash = 0
+        for (let i = 0; i < data.length; i++) hash = (Math.imul(hash, 31) + data[i]) | 0
+        return hash
+      }
+      const twoFrames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+      const target = document.querySelector('[data-probe]')
+      target.removeAttribute('data-probe')
+      const idle = sample()
+      await twoFrames()
+      const still = sample() === idle
+      const before = sample()
+      target.click()
+      await twoFrames()
+      return { still, changed: sample() !== before }
+    })
+  }
+  /** While the wizard morphs, the page never says it is loading or drawing and shows no spinner. */
+  const quietWhileChanging = page =>
+    page.evaluate(async () => {
+      const seen = new Set()
+      let samples = 0
+      const until = performance.now() + 2500
+      while (performance.now() < until) {
+        const text = document.body.innerText
+        for (const word of ['Loading', 'Drawing', 'loading']) if (text.includes(word)) seen.add(word)
+        for (const spinner of document.querySelectorAll('.spinner'))
+          if (spinner.checkVisibility() && document.getElementById('wizard').contains(spinner)) seen.add('spinner')
+        samples++
+        await new Promise(done => setTimeout(done, 40))
+      }
+      return { samples, seen: [...seen] }
+    })
   const checkBrand = async page => {
     const text = await page.evaluate(
       () => `${document.title} ${document.body.innerText} ${document.querySelector('.wz-canvas')?.getAttribute('aria-label') ?? ''}`,
@@ -84,7 +131,7 @@ export async function run({ browser, origin, artifacts }) {
     await page.goto(muted('/lab/planet-viewer.html', origin))
     await expect(page.locator('#wizard')).toBeVisible()
     await expect(page.locator('.wz-hero')).toContainText('Planetory builds whole planets')
-    await expect(page.getByRole('button', { name: /Start with plates/ })).toBeVisible()
+    await expect(page.locator('.wz-next')).toHaveText('Next')
     await expect.poll(() => lit(page), { timeout: 2000 }).toBeGreaterThan(0.02)
     await settled(page)
     await checkBrand(page)
@@ -105,7 +152,34 @@ export async function run({ browser, origin, artifacts }) {
     await page.goForward()
     await expect.poll(() => step(page)).toBe('layers')
 
-    // A choice regenerates the data; the old drawing stays up with the spinner meanwhile.
+    // The plates step asks for a number of plates, seeded until the reader sets one.
+    await page
+      .locator('.wz-rail')
+      .getByRole('button', { name: /Plates/ })
+      .click()
+    await expect.poll(() => step(page)).toBe('plates')
+    await settled(page)
+    const plates = page.locator('#wizard input[type=number]')
+    const seededPlates = Number(await plates.inputValue())
+    expect(seededPlates).toBeGreaterThanOrEqual(11)
+    expect(seededPlates).toBeLessThanOrEqual(17)
+    const more = page.locator('#wizard').getByRole('button', { name: 'More plates' })
+    const plateAnswer = await answersNextFrame(page, more)
+    expect(plateAnswer.still, 'the settled drawing holds still').toBe(true)
+    expect(plateAnswer.changed, 'a plate more shows on the next frame').toBe(true)
+    expect((await quietWhileChanging(page)).seen).toEqual([])
+    expect(new URL(page.url()).searchParams.get('plates')).toBe(String(seededPlates + 1))
+    await expect(plates).toHaveValue(String(seededPlates + 1))
+    await settled(page)
+    await capture(page, 'solid-plates-one-more')
+    await page
+      .locator('#wizard')
+      .getByRole('button', { name: `Use ${seededPlates}` })
+      .click()
+    await expect.poll(() => new URL(page.url()).searchParams.has('plates')).toBe(false)
+    await settled(page)
+
+    // A choice changes the drawing on the next frame, with no loading text or spinner while the data follows.
     await page
       .locator('.wz-rail')
       .getByRole('button', { name: /Terrain/ })
@@ -113,11 +187,11 @@ export async function run({ browser, origin, artifacts }) {
     await expect.poll(() => step(page)).toBe('terrain')
     await settled(page)
     const before = page.url()
-    await page.locator('#wizard').getByRole('radio', { name: 'More', exact: true }).click()
-    await expect(page.locator('.wz-busy')).toBeVisible()
-    await expect(page.locator('.wz-busy .spinner')).toBeVisible()
-    expect(await lit(page), 'old drawing stays up').toBeGreaterThan(0.02)
-    await capture(page, 'solid-choice-spinner')
+    const landAnswer = await answersNextFrame(page, page.locator('#wizard').getByRole('radio', { name: 'More', exact: true }))
+    expect(landAnswer.still, 'the settled drawing holds still').toBe(true)
+    expect(landAnswer.changed, 'more land shows on the next frame').toBe(true)
+    await capture(page, 'solid-choice-morphing')
+    expect((await quietWhileChanging(page)).seen).toEqual([])
     await settled(page)
     expect(new URL(page.url()).searchParams.get('seaLevel')).not.toBeNull()
     expect(worldOf(page.url())).not.toBe(worldOf(before))
@@ -185,6 +259,23 @@ export async function run({ browser, origin, artifacts }) {
       await checkBrand(page)
       await capture(page, id === 'layers' ? 'gas-all-layers' : `gas-${String(index + 1).padStart(2, '0')}-${id}`)
     }
+    // A new seed, cold (nothing prepared for it), still answers on the next frame.
+    await page.evaluate(() => {
+      window.planetoryWizard.prefetching(false)
+      window.planetoryWizard.forget()
+    })
+    await page.locator('.wz-rail').getByRole('button', { name: /Seed/ }).click()
+    await expect.poll(() => step(page)).toBe('seed')
+    await settled(page)
+    const seedAnswer = await answersNextFrame(page, page.locator('#wizard').getByRole('button', { name: 'Next seed' }))
+    expect(seedAnswer.still, 'the settled drawing holds still').toBe(true)
+    expect(seedAnswer.changed, 'a cold new seed shows on the next frame').toBe(true)
+    expect((await quietWhileChanging(page)).seen).toEqual([])
+    await page.evaluate(() => window.planetoryWizard.prefetching(true))
+    await settled(page)
+    await page.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
+    await expect.poll(() => step(page)).toBe('layers')
+    await settled(page)
     const gasWorld = worldOf(page.url())
     await page.waitForTimeout(4000)
     await page.locator('.wz-next').click()

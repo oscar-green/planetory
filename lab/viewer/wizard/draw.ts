@@ -1,5 +1,7 @@
 import { BIOMES, sampleGrid, type Blueprint, type Polylines, type SolidBlueprint } from 'planetory'
 import type { Art, SolidArt } from './art.js'
+import type { Fields } from './fields.js'
+import type { MorphMoon, MorphRing } from './morph.js'
 import type { LayerId } from './steps.js'
 
 /*
@@ -48,7 +50,12 @@ const applyT = (m: M3, v: V3): V3 => [
 
 /* --------------------------------------------------------------- lines --- */
 
-export type Lines = Polylines & { xyz: Float32Array; count: number }
+/**
+ * Polylines with their directions. Morph frames trace lines that are drawn
+ * `whole` (draw-in progress does not apply), cross-faded with a settled
+ * `twin` by `fade` (1 shows only these lines).
+ */
+export type Lines = Polylines & { xyz: Float32Array; count: number; whole?: boolean; fade?: number; twin?: Lines }
 export function prep(l: Polylines): Lines {
   const n = l.values.length,
     xyz = new Float32Array(n * 3)
@@ -332,8 +339,13 @@ const LIT_ALPHA = [1, 0.62, 0.38]
 
 export function stroke(ctx: CanvasRenderingContext2D, m: Mapper, l: Lines | undefined, o: StrokeOptions) {
   if (!l || o.a <= 0.002) return
+  if (l.twin && l.fade !== undefined && l.fade < 1) {
+    stroke(ctx, m, l.twin, { ...o, a: o.a * (1 - l.fade) })
+    o = { ...o, a: o.a * l.fade }
+    if (o.a <= 0.002) return
+  }
   const h = o.h ?? 0,
-    prog = o.prog ?? 1
+    prog = l.whole ? 1 : (o.prog ?? 1)
   const buckets = o.widths?.length ?? 1,
     lit = LIT,
     shades = lit ? 3 : 1,
@@ -396,12 +408,14 @@ export function stroke(ctx: CanvasRenderingContext2D, m: Mapper, l: Lines | unde
 export type Prepared = {
   blueprint: Blueprint
   art: Art
+  /** The fields its lines are traced from, for morphs. */
+  fields?: Fields
   lines: Record<string, Lines>
   hatches: Record<string, Lines>
   /** Sorted summits, highest first: longitude, latitude, altitude. */
   summits: number[][]
 }
-export function prepare(blueprint: Blueprint, art: Art): Prepared {
+export function prepare(blueprint: Blueprint, art: Art, fields?: Fields): Prepared {
   const lines: Record<string, Lines> = {}
   const hatches: Record<string, Lines> = {}
   let summits: number[][] = []
@@ -425,11 +439,12 @@ export function prepare(blueprint: Blueprint, art: Art): Prepared {
   } else if (art.body === 'gas') {
     Object.assign(lines, { bandEdges: prep(art.bandEdges), belts: prep(art.belts), flow: prep(art.flow), storms: prep(art.storms) })
   }
-  return { blueprint, art, lines, hatches, summits }
+  return { blueprint, art, fields, lines, hatches, summits }
 }
 
 /** How a layer is drawn now: colour, alpha, draw-in progress, clock, and whether it is the focus or only context. */
-export type Look = { c: string; a: number; prog: number; t: number; focus: boolean; age: number; sheet?: boolean }
+/** `ghost` is the first step's ghost's own progress, while a new world morphs in under a still graticule. */
+export type Look = { c: string; a: number; prog: number; t: number; focus: boolean; age: number; sheet?: boolean; ghost?: number }
 
 const solid = (p: Prepared) => p.blueprint as SolidBlueprint
 const solidArt = (p: Prepared) => p.art as SolidArt
@@ -454,28 +469,34 @@ const rotate = (v: V3, axis: V3, angle: number): V3 => {
 }
 
 /** Plate outlines inset a hair toward their own centre, convergent stretches toothed, drift arrows from the Euler poles. */
-function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look) {
+function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look, l = p.lines.plates) {
+  if (l.twin && l.fade !== undefined && l.fade < 1) {
+    drawPlates(ctx, p, m, { ...look, a: look.a * (1 - l.fade) }, l.twin)
+    look = { ...look, a: look.a * l.fade }
+  }
   const b = solid(p),
-    l = p.lines.plates,
     plates = b.plates
-  const drift = look.focus && !look.sheet ? (1 - ease(look.prog)) * 0.3 : 0
+  const drift = look.focus && !look.sheet && !l.whole ? (1 - ease(look.prog)) * 0.3 : 0
   const front = new Path2D(),
     hidden = new Path2D(),
     teeth = new Path2D(),
     rift = new Path2D()
   const centre = (k: number): V3 => [plates.centre[k * 3], plates.centre[k * 3 + 1], plates.centre[k * 3 + 2]]
   for (let i = 0; i < l.count; i++) {
-    const k = l.tags[i],
-      c = centre(k)
-    const spin: V3 = [plates.spin[k * 3], plates.spin[k * 3 + 1], plates.spin[k * 3 + 2]]
+    const k = l.tags[i]
+    // A plate growing in during a morph may not be in this blueprint yet: no inset, drift or teeth for it.
+    const known = k < plates.count
+    const first: V3 = [l.xyz[l.starts[i] * 3], l.xyz[l.starts[i] * 3 + 1], l.xyz[l.starts[i] * 3 + 2]]
+    const c = known ? centre(k) : first
+    const spin: V3 = known ? [plates.spin[k * 3], plates.spin[k * 3 + 1], plates.spin[k * 3 + 2]] : [0, 1, 0]
     const speed = Math.hypot(...spin) || 1,
       axis = norm(spin)
     let previousLam = 0,
       previousVisible = -1
     for (let j = l.starts[i]; j < l.starts[i + 1]; j++) {
       let v: V3 = [l.xyz[j * 3], l.xyz[j * 3 + 1], l.xyz[j * 3 + 2]]
-      v = norm([v[0] + (c[0] - v[0]) * 0.012, v[1] + (c[1] - v[1]) * 0.012, v[2] + (c[2] - v[2]) * 0.012])
-      if (drift) v = rotate(v, axis, -drift * speed)
+      if (known) v = norm([v[0] + (c[0] - v[0]) * 0.012, v[1] + (c[1] - v[1]) * 0.012, v[2] + (c[2] - v[2]) * 0.012])
+      if (drift && known) v = rotate(v, axis, -drift * speed)
       m.at(v[0], v[1], v[2], 0)
       const visible = PF > 0 ? 1 : 0
       const target = visible ? front : hidden
@@ -484,7 +505,7 @@ function drawPlates(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
       else target.lineTo(PX, PY)
       previousLam = PL
       previousVisible = visible
-      if (!look.focus && look.age > 0) continue
+      if ((!look.focus && look.age > 0) || !known) continue
       const value = l.values[j],
         every = look.sheet ? 4 : 3
       if (visible && (j - l.starts[i]) % every === 0 && value > 0.06) {
@@ -924,11 +945,15 @@ function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
       previous = visible
     }
   }
-  for (const ring of b.rings) {
+  for (const ring of b.rings as MorphRing[]) {
+    // A band on its way in grows out from its inner edge.
+    const appear = ring.appear ?? 1
+    if (appear < 0.02) continue
     const span = ring.outer - ring.inner
     const lines = Math.max(4, Math.round(span * 26))
     for (let k = 0; k <= lines; k++) {
       const across = k / lines
+      if (across > appear + 1e-6) break
       if (ring.gaps.some(g => Math.abs(across - g.centre) < g.width * 0.6 && g.depth > 0.5)) continue
       circle(ring.inner + span * across, grow)
     }
@@ -948,11 +973,12 @@ function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
     ctx.strokeStyle = rgba(look.c, look.a * 0.55 * ringAlpha)
     ctx.stroke(front)
   }
-  b.moons.forEach(moon => {
+  ;(b.moons as MorphMoon[]).forEach(moon => {
+    const appear = moon.appear ?? 1
     const orbitFront = new Path2D(),
       orbitBack = new Path2D()
     let previous = -1
-    for (let s = 0; s <= 180 * grow; s++) {
+    for (let s = 0; s <= 180 * grow * appear; s++) {
       const a = (s / 180) * TAU
       m.equator(Math.cos(a) * moon.orbit, 0, Math.sin(a) * moon.orbit)
       const visible = PF > 0 ? 1 : 0
@@ -966,7 +992,7 @@ function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
     ctx.strokeStyle = rgba(look.c, look.a * (part === 'front' ? 0.5 : 0.14))
     ctx.stroke(part === 'front' ? orbitFront : orbitBack)
     ctx.setLineDash([])
-    if (grow < 0.98) return
+    if (grow < 0.98 || appear < 0.35) return
     // three.js places a moon at (cos a, 0, sin a) · orbit in the equator frame.
     const a = moon.phase + time * moon.speed
     m.equator(Math.cos(a) * moon.orbit, 0, Math.sin(a) * moon.orbit)
@@ -974,7 +1000,7 @@ function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
     const x = PX,
       y = PY
     m.equator(Math.cos(a) * moon.orbit + moon.radius, 0, Math.sin(a) * moon.orbit)
-    const r = Math.max(3.5, Math.hypot(PX - x, PY - y) || 0)
+    const r = Math.max(3.5, Math.hypot(PX - x, PY - y) || 0) * clamp01((appear - 0.35) / 0.65)
     ctx.beginPath()
     ctx.arc(x, y, r, 0, TAU)
     ctx.fillStyle = rgba(BG, 1)
@@ -991,8 +1017,64 @@ function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
   })
 }
 
+/**
+ * The first step's globe answers kind and seed: a faint ghost of the world to
+ * come (its coast, or a giant's band edges) and the sense of its spin.
+ */
+function drawGhost(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look) {
+  const L = p.lines
+  look = { ...look, prog: look.ghost ?? look.prog }
+  if (p.blueprint.body === 'solid') {
+    stroke(ctx, m, L.coast, { a: look.a * 0.5, w: 0.85, c: INK, prog: look.prog })
+    stroke(ctx, m, L.contours, { a: look.a * 0.22, w: 0.6, c: INK, prog: look.prog, tag: t => t === 3 || t === 5 })
+  } else stroke(ctx, m, L.bandEdges, { a: look.a * 0.4, w: 0.7, c: INK, prog: look.prog, tag: t => t === 2 || t === 3 })
+}
+/** An arrow along the northern latitudes, the way the surface turns (longitude falls as the spin angle grows). */
+function drawSpin(ctx: CanvasRenderingContext2D, m: GlobeMap, look: Look) {
+  const view = applyT(m.m, [0, 0, 1])
+  const centre = Math.atan2(view[2], view[0]),
+    lat = 0.95
+  const a = look.a * ease(look.prog)
+  ctx.beginPath()
+  let x0 = 0,
+    y0 = 0,
+    x1 = 0,
+    y1 = 0,
+    drawn = 0
+  for (let s = 0; s <= 40; s++) {
+    m.at(...dirOf(centre + 0.75 - (s / 40) * 1.5, lat), 0.02)
+    if (PF <= 0) continue
+    if (!drawn) ctx.moveTo(PX, PY)
+    else ctx.lineTo(PX, PY)
+    drawn++
+    x0 = x1
+    y0 = y1
+    x1 = PX
+    y1 = PY
+  }
+  if (drawn < 3) return
+  ctx.strokeStyle = rgba(look.c, a * 0.9)
+  ctx.lineWidth = 1.1
+  ctx.stroke()
+  const dx = x1 - x0,
+    dy = y1 - y0,
+    dl = Math.hypot(dx, dy) || 1
+  ctx.beginPath()
+  ctx.moveTo(x1 + (dx / dl) * 4, y1 + (dy / dl) * 4)
+  ctx.lineTo(x1 - (dx / dl) * 4 - (dy / dl) * 3.5, y1 - (dy / dl) * 4 + (dx / dl) * 3.5)
+  ctx.lineTo(x1 - (dx / dl) * 4 + (dy / dl) * 3.5, y1 - (dy / dl) * 4 - (dx / dl) * 3.5)
+  ctx.closePath()
+  ctx.fillStyle = rgba(look.c, a * 0.9)
+  ctx.fill()
+}
+
 export function drawLayer(ctx: CanvasRenderingContext2D, id: LayerId, p: Prepared | undefined, m: Mapper, look: Look) {
-  if (id === 'seed') return drawGraticule(ctx, m, look)
+  if (id === 'seed') {
+    drawGraticule(ctx, m, look)
+    if (look.focus && !look.sheet && p) drawGhost(ctx, p, m, look)
+    if (look.focus && m instanceof GlobeMap) drawSpin(ctx, m, look)
+    return
+  }
   if (!p) return
   if (p.blueprint.body === 'solid')
     switch (id) {
@@ -1042,6 +1124,8 @@ export type PlateOptions = {
   neutral?: boolean
   /** Screen angle of the limb section's middle (radians, y down). */
   sectionAngle?: number
+  /** Progress of the first step's ghost while a new world morphs in. */
+  ghost?: number
 }
 
 /** The whole stack on one globe: earlier layers grey and lighter with age, the active one in the accent. */
@@ -1065,7 +1149,15 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
     const focus = age === 0 && !o.neutral
     const weight = o.neutral ? 0.7 : focus ? 1 : age === 1 ? 0.62 : age === 2 ? 0.46 : 0.36
     const base = id === 'seed' ? 0.55 : 1
-    return { c: focus ? ACC : INK, a: o.alpha * weight * base, prog: o.progress(k), t: o.t, focus, age: o.neutral ? 3 : age }
+    return {
+      c: focus ? ACC : INK,
+      a: o.alpha * weight * base,
+      prog: o.progress(k),
+      t: o.t,
+      focus,
+      age: o.neutral ? 3 : age,
+      ghost: o.ghost,
+    }
   }
   const lightOn = reached('light') && p?.blueprint.body === 'solid'
   if (wanted('orbit') && p) drawOrbits(ctx, p, m, lookOf('orbit'), 'back')

@@ -9,10 +9,38 @@ chooses a new seed. **All layers** and **Skip to editor** remain available.
 
 Solid steps cover seed, plates, terrain, climate, water, light, air, weather,
 companions and all layers. Gas steps cover seed, bands, flow, storms, companions
-and all layers. Choices edit the world description. The layer drawings and their
-numbers come from a blueprint and line art computed in a worker. While a new world
-is computed, the previous drawing remains visible with a spinner. Results are
-cached per world for navigation.
+and all layers. Only the first step offers the seed. Choices edit the world
+description. The plates step asks for a number of plates and the storms step for
+a number of storms (`plates` and `stormCount`, see the world format); until the
+reader picks one the seed's own number is shown, with a link back to it.
+
+The layer drawings and their numbers come from a blueprint and line art computed
+in workers. The wizard never shows loading text or a spinner: the drawing answers
+a click on the next frame and moves to the new world while the data follows.
+
+- Fields on fixed grids (height above sea, relief, temperature, biome weights,
+  sea ice, plate regions, gas brightness) are blended texel by texel and the
+  lines are retraced from the blend every frame, so a coast, contour, isotherm
+  or band edge flows to its new place instead of cross-fading.
+- A new seed, kind or plate count blends the same way; plate outlines blend when
+  the seed and kind match, and plates only one side has grow in or shrink away.
+  Other line layers that cannot blend (rivers, wind, storms) draw back out and
+  draw in again on the new data.
+- The globe's turn, axis and sun, moons (by orbit, size and phase) and rings
+  (by edges and opacity) are interpolated at once, from the resolved world.
+- Until the full blueprint arrives the blend heads for a quick preview
+  (`createBlueprintPreview`: plates and climate exact, elevation at half
+  resolution), then settles on the full data and its line art without a pop.
+- Changes that keep the surface (moons, rings, tilt, sun, air) reuse the shown
+  blueprint (`createBlueprint(world, { reuse })`) and need no worker.
+
+While a step is read, idle workers prepare its other options, the neighbouring
+counts and seeds, then other kinds; work for worlds nobody asks for any more is
+cancelled, and results are kept per world (the last 16). Reduced motion cuts
+straight to the new drawing, still without text.
+
+The page's first frame is in the HTML itself: the dark background and the
+header bar paint before any script, so a refresh never flashes white.
 
 The final sheets curl into the globe and fade into the editor with the exact same
 world, globe framing and clock zero, paused. The editor prepares underneath the
@@ -21,9 +49,9 @@ layers step. Reduced motion disables drawing animations, sliding and curling;
 the reveal cuts to the prepared editor. At phone width the drawing sits above a
 card with a sticky Next action.
 
-## `createBlueprint(world)`
+## `createBlueprint(world, options?)`
 
-The main `planetory` entry exports `createBlueprint`, `BIOMES`,
+The main `planetory` entry exports `createBlueprint`, `createBlueprintPreview`, `BIOMES`,
 `BLUEPRINT_FORMAT`, `BLUEPRINT_VERSION`, `boundaryKind`, `sampleClimate`,
 `sampleGrid`, `traceContours`, `blueprintBuffers`, and the corresponding types.
 The result is plain data with transferable typed arrays. Solid blueprints take
@@ -35,6 +63,14 @@ The axis matrix is Rz(longitude) · Rx(tilt) · Ry(spin phase + time × rate).
 Directions use the planet frame, with north on +y. Equirectangular grids sample
 texel centres: longitude ((x + 0.5) / width − 0.5) × 2π and latitude
 ((y + 0.5) / height − 0.5) × π. Row zero is south.
+
+`createBlueprint(world, { reuse })` takes over the surface layers of `reuse`
+when both worlds resolve to the same body and storminess (they differ only in
+moons, rings, axis, sun or air) and recomputes only the common data; any other
+`reuse` is ignored. The result shares typed arrays with `reuse`.
+`createBlueprintPreview(world)` returns a solid world's plates and climate exactly
+as the blueprint has them, plus the elevation on their 256 × 128 grid, in about a
+third of the time; a gas world's preview is its full blueprint.
 
 Solid blueprints include height, sea level and land share; plate centres, poles,
 ownership and boundaries; temperature, moisture, biome weights and ice; coasts,
@@ -64,10 +100,12 @@ transferring them relinquishes ownership in the sending realm.
 
 ## Verification
 
-`npm run test:browser` checks the wizard's solid and gas walks, choices, history,
+`npm run test:browser` checks the wizard's solid and gas walks, choices and
+counts that change the drawing on the next frame with no loading text, history,
 shared links, reveal world identity, phone width, reduced motion and continuously
 visible stage, then the editor and zoom/seam checks in real Chrome.
 `npm run test:browser -- --only zoom --repeat 3` repeats the unchanged seam limit
 three times. Measurements and failure records are written to `.artifacts/browser`.
 The unit tests compare blueprint data and seeded layouts with the renderer,
-coast alignment, axis transforms, every choice and address round trips.
+coast alignment, axis transforms, every choice and count and address round trips,
+the preview against the blueprint and reuse against a fresh build.

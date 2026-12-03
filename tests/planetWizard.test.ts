@@ -3,6 +3,7 @@ import { test } from 'vitest'
 import { Object3D, Vector3 } from 'three'
 import {
   createBlueprint,
+  createBlueprintPreview,
   kindBody,
   newWorld,
   resolveWorld,
@@ -14,7 +15,20 @@ import {
 import { createBandedRing, createMoon, createVicinityShadows, PLANET_MOON_SALT, PLANET_RING_SALT, seededRandom } from '../src/companions.js'
 import { defaults, readSettings, settingsQuery } from '../lab/viewer/settings.js'
 import { GlobeMap } from '../lab/viewer/wizard/draw.js'
-import { choose, FIRST_WORLD, optionsOf, readWizard, selected, stepsFor, wizardQuery, withSeed } from '../lab/viewer/wizard/steps.js'
+import {
+  choose,
+  countOf,
+  countRange,
+  FIRST_WORLD,
+  nearbyWorlds,
+  optionsOf,
+  readWizard,
+  selected,
+  stepsFor,
+  withCount,
+  wizardQuery,
+  withSeed,
+} from '../lab/viewer/wizard/steps.js'
 
 const solid = newWorld('continents', 7)
 const gas = newWorld('giant', 5)
@@ -168,6 +182,16 @@ test('every option of every choice changes what the renderer builds and survives
           assert.deepEqual(readWizard(`?${wizardQuery({ step: step.id, world: next })}`), { step: step.id, world: next })
           continue
         }
+        if ('count' in choice) {
+          const { value } = countOf(world, choice.count)
+          for (const by of [1, -1]) {
+            const next = withCount(world, choice.count, value + by)
+            assert.notEqual(rendered(next), rendered(world), `${world.kind}: ${choice.count} ${value + by} changes the world`)
+            assert.equal(countOf(next, choice.count).value, value + by)
+            assert.deepEqual(readWizard(`?${wizardQuery({ step: step.id, world: next })}`), { step: step.id, world: next })
+          }
+          continue
+        }
         for (const option of optionsOf(world, choice)) {
           if (option.id === selected(world, choice.id)) continue
           const next = choose(world, choice.id, option.id)
@@ -181,6 +205,76 @@ test('every option of every choice changes what the renderer builds and survives
       }
     }
   }
+})
+
+test('a count step asks for a number: the seed’s own count stays a default world, others are clamped to the range', () => {
+  const plates = countOf(solid, 'plates')
+  assert.equal(plates.value, plates.seeded)
+  assert.deepEqual(withCount(solid, 'plates', plates.seeded), solid)
+  assert.equal(withCount(solid, 'plates', 9).plates, 9)
+  // Back to the seed's count removes the override again.
+  assert.deepEqual(withCount(withCount(solid, 'plates', 9), 'plates', plates.seeded), solid)
+  const [min, max] = countRange('plates')
+  assert.equal(withCount(solid, 'plates', min - 5).plates, min)
+  assert.equal(withCount(solid, 'plates', max + 5).plates, max)
+  assert.equal(withCount(solid, 'plates', 9.4).plates, 9)
+  // A new seed keeps an explicit count and follows the seed otherwise.
+  assert.equal(withSeed(withCount(solid, 'plates', 9), 8).plates, 9)
+  assert.equal(countOf(withSeed(solid, 8), 'plates').value, countOf(withSeed(solid, 8), 'plates').seeded)
+  const storms = countOf(gas, 'stormCount')
+  assert.equal(withCount(gas, 'stormCount', storms.seeded + 1).stormCount, storms.seeded + 1)
+  assert.equal(withCount(gas, 'stormCount', -3).stormCount, 0)
+})
+
+test('the worlds prepared while a step is read are the ones its controls lead to, nearest first', () => {
+  const seedStep = nearbyWorlds(solid, 'seed')
+  // The other style and the neighbouring seeds first, then every other kind.
+  const sameKind = seedStep.filter(w => w.kind === solid.kind)
+  assert.deepEqual(sameKind, [choose(solid, 'style', 'lit'), withSeed(solid, solid.seed + 1), withSeed(solid, solid.seed - 1)])
+  assert.deepEqual(seedStep.slice(0, sameKind.length), sameKind)
+  assert.equal(seedStep.length, sameKind.length + WORLD_KINDS.length - 1)
+  for (const stepId of ['seed', 'plates', 'terrain', 'orbit'] as const) {
+    const near = nearbyWorlds(solid, stepId)
+    const keys = near.map(w => JSON.stringify(w))
+    assert.equal(new Set(keys).size, keys.length, `${stepId}: no world twice`)
+    assert.ok(!keys.includes(JSON.stringify(solid)), `${stepId}: not the world itself`)
+  }
+  const { value } = countOf(solid, 'plates')
+  assert.deepEqual(
+    nearbyWorlds(solid, 'plates')
+      .slice(0, 4)
+      .map(w => countOf(w, 'plates').value),
+    [value + 1, value - 1, value + 2, value - 2],
+  )
+  assert.deepEqual(nearbyWorlds(solid, 'layers'), [])
+})
+
+test('the preview has the blueprint’s plates and climate, and a blueprint reused for a same-surface world equals a fresh one', () => {
+  for (const world of [solid, newWorld('islands', 42)]) {
+    const full = createBlueprint(world),
+      preview = createBlueprintPreview(world)
+    assert.ok(full.body === 'solid' && preview.body === 'solid' && 'preview' in preview)
+    if (full.body !== 'solid' || preview.body !== 'solid') continue
+    assert.deepEqual(preview.plates, full.plates)
+    assert.deepEqual(preview.climate, full.climate)
+    assert.equal(preview.seaLevel, full.seaLevel)
+    assert.equal(preview.height.width * 2, full.height.width)
+  }
+  const gasPreview = createBlueprintPreview(gas)
+  assert.deepEqual(
+    gasPreview.body === 'gas' && gasPreview.brightness.data,
+    (createBlueprint(gas) as { brightness: { data: Float32Array } }).brightness.data,
+  )
+
+  const base = createBlueprint(solid)
+  const strip = (b: ReturnType<typeof createBlueprint>) => ({ ...b, timings: undefined })
+  for (const changed of [choose(solid, 'moons', '3'), { ...solid, axisTilt: 40 }, choose(solid, 'sun', 'left')]) {
+    const reused = createBlueprint(changed, { reuse: base })
+    assert.deepEqual(strip(reused), strip(createBlueprint(changed)))
+  }
+  // A different surface ignores the offer and builds its own.
+  const other = withSeed(solid, 8)
+  assert.deepEqual(strip(createBlueprint(other, { reuse: base })), strip(createBlueprint(other)))
 })
 
 test('the front door: no world starts the wizard, a world opens the editor with the wizard’s final world', () => {
