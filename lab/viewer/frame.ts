@@ -205,3 +205,9 @@ function dispose() {
 }
 window.addEventListener('pagehide', dispose, { once: true })
 window.addEventListener('planet-viewer-dispose', dispose, { once: true })
+
+/** Lab diagnostics can inspect one rendered frame without advancing its camera or clock. */
+export function inspectFrame() {
+  if (!ready || !system || !live) throw new Error('Viewer is not ready')
+  return { renderer, camera, system, zoom: live.zoom, time: live.time }
+}

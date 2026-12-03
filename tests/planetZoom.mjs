@@ -1,5 +1,5 @@
 import { expect } from 'playwright/test'
-import { centreSeam } from './planetViewerMotion.mjs'
+import { writeFileSync } from 'node:fs'
 import { muted, watchPage, assertNoErrors } from './review.mjs'
 export async function checkViewerZoom({ browser, origin, artifacts }) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 })
@@ -8,13 +8,24 @@ export async function checkViewerZoom({ browser, origin, artifacts }) {
     seams = []
   watchPage(page, { errors })
   const ready = () => expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
+  const capture = async name => {
+    const frame = page.frames().find(frame => frame.url().includes('/lab/planet-viewer-frame.html'))
+    const { actual, reference, ...sample } = await frame.evaluate(async () => {
+      const { captureZoomFrame } = await import('/tests/planetZoomCapture.ts')
+      return captureZoomFrame()
+    })
+    for (const [suffix, png] of [
+      ['', actual],
+      ['-whole', reference],
+    ])
+      writeFileSync(artifacts.file(`${name}${suffix}.png`), Buffer.from(png.split(',')[1], 'base64'))
+    return sample
+  }
   try {
     for (const speed of [3, 14, 35])
       for (const direction of [-1, 1]) {
         await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=3', origin))
         await ready()
-        const box = await page.locator('#gesture').boundingBox()
-        const clip = { x: box.x + box.width / 2 - 240, y: box.y + box.height / 2 - 200, width: 480, height: 400 }
         await page.evaluate(
           ({ speed, direction }) => {
             const run = () => {
@@ -25,18 +36,32 @@ export async function checkViewerZoom({ browser, origin, artifacts }) {
           },
           { speed, direction },
         )
+        const moving = []
         try {
           for (let i = 0; i < 5; i++) {
-            const png = await page.screenshot({ clip, path: artifacts.file(`zoom-${speed}-${direction}-${i}.png`) })
-            const sample = { speed, direction, ...(await centreSeam(page, png)) }
+            const sample = { speed, direction, ...(await capture(`zoom-${speed}-${direction}-${i}`)) }
             seams.push(sample)
             expect(sample.ratio, JSON.stringify(sample)).toBeLessThan(2.5)
+            if (sample.scale === 0.375) {
+              moving.push(sample)
+              expect(sample.half, JSON.stringify(sample)).toBe(false)
+            }
           }
+          expect(moving.length, `No moving-density frame at speed ${speed}, direction ${direction}`).toBeGreaterThan(0)
         } finally {
           await page.evaluate(() => cancelAnimationFrame(window.zoomCheckFrame))
         }
       }
 
+    // Always include the zoom bounds; screenshot timing used to miss the small
+    // planet whose real central cloud edge exceeded the image-average limit.
+    for (const zoom of [0.2, 8]) {
+      await page.goto(muted(`/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=${zoom}`, origin))
+      await ready()
+      const sample = { endpoint: zoom, ...(await capture(`zoom-bound-${zoom}`)) }
+      seams.push(sample)
+      expect(sample.ratio, JSON.stringify(sample)).toBeLessThan(2.5)
+    }
     assertNoErrors(errors)
   } finally {
     artifacts.summary?.({ seams, maxRatio: Math.max(...seams.map(sample => sample.ratio)), limit: 2.5 })

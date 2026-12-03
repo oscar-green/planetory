@@ -9,6 +9,7 @@ import { run as wizard } from './planetWizard.mjs'
 const args = process.argv.slice(2)
 const option = name => args[args.indexOf(name) + 1]
 const only = args.includes('--only') ? option('--only') : undefined
+const gpu = args.includes('--gpu')
 const repeat = args.includes('--repeat') ? Number(option('--repeat')) : 1
 const checks = { wizard, editor, zoom: checkViewerZoom }
 if (only && !(only in checks)) throw new Error(`Unknown browser check: ${only}`)
@@ -23,7 +24,14 @@ try {
   browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
-    args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--mute-audio'],
+    args: [
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--mute-audio',
+      ...(gpu
+        ? ['--disable-backgrounding-occluded-windows', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit']
+        : []),
+    ],
   })
   for (let iteration = 1; iteration <= repeat; iteration++) {
     for (const [name, check] of Object.entries(checks)) {
@@ -31,7 +39,7 @@ try {
       const destination = resolve(directory, `${name}-${iteration}`)
       mkdirSync(destination, { recursive: true })
       const measurements = []
-      const result = { name, iteration, passed: false, measurements }
+      const result = { name, iteration, gpu, passed: false, measurements }
       try {
         await check({
           browser,

@@ -115,3 +115,27 @@ Blueprints contain typed arrays and numbers, not render objects. They expose the
 same seeded geography and companion layout. Wind is approximate, plate outlines
 use a coarser grid, and the drawing is static at clock zero; simulated GPU cloud
 shapes are deliberately omitted. The contract explains these limits.
+
+### Zoom seam checks
+
+`npm run test:browser -- --only zoom --gpu --repeat 3` runs the zoom check
+in uncapped Metal Chrome; omit `--gpu` for ordinary frame-capped Chrome. Both
+modes retain five samples at each wheel speed/direction and explicitly check
+both zoom bounds.
+
+Each sample captures the viewer's next actual draw and a fresh whole redraw of
+that same scene, camera and clock at the observed reduced-sky density. The lab's
+`inspectFrame` export supports this diagnostic without changing normal drawing.
+The reference compositor has no history at the sampled density, so it cannot
+reuse a stale half. Each motion case must capture a reduced-density zoom frame,
+and those frames must redraw both halves. Reference dimensions and whole redraws
+are checked too.
+
+The seam ratio is `1 + centreGradientError / referenceMeanColumnJump`, with the
+unchanged limit of 2.5. The error compares signed RGB gradients across the centre
+column with the whole reference. Matching picture edges contribute zero error;
+a tear also counts when it cancels a real edge. The former image-average ratio
+is retained as `rawRatio`, alongside the reference ratio, density and differing
+channel count. A small planet's genuine cloud edge can exceed 2.5 relative to
+mostly black sky, so that raw ratio alone is not evidence of a half-refresh tear.
+PNG pairs and measurements are saved under `.artifacts/browser`.
