@@ -22,7 +22,7 @@
   "planetory:NUMBER_FIELDS": "Numeric field limits, units, labels, applicable bodies and live-edit flags.",
   "planetory:NumberKey": "A supported numeric override in a world description.",
   "planetory:PlanetGrade": "Presentation colour-grade controls; these do not change canonical geography.",
-  "planetory:PlanetSystem": "The return value of `createPlanetSystem`. It owns its scene contents and GPU resources; the host owns renderer, camera and clock. Await `ready`, call `update` then `render`, and call `dispose` on teardown. `canApply` only checks colour-program support; also compare preparation fields as shown in the editing guide. `apply` retains the built body.",
+  "planetory:PlanetSystem": "The owned scene, readiness promise, clock update, render and disposal returned by createPlanetSystem. Use canApplyLive(next) before apply(next); it checks construction fields and colour support. The older canApply(next) checks only colour-program support.",
   "planetory:PlanetSystemOptions": "Required quality plus optional stars and precompiled live colour uniforms. Quality changes require a replacement system.",
   "planetory:RING_LIMITS": "Accepted inner radius, outer radius and opacity ranges for ring bands.",
   "planetory:RingBand": "One coloured annulus. Radii are planet-radius multiples; outer must exceed inner.",

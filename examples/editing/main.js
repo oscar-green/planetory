@@ -7,7 +7,7 @@ const host = await show(world, { liveColours: true })
 let queue = Promise.resolve()
 const edit = transform => {
   queue = queue.then(async () => {
-    world = await change(host, world, transform(world))
+    world = await change(host, transform(world))
   })
 }
 document.querySelector('#live').onclick = () => edit(w => ({ ...w, sunAzimuth: (w.sunAzimuth ?? 70) === 70 ? -40 : 70 }))

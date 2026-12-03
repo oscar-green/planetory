@@ -1,6 +1,6 @@
 {
   "name": "planetory",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "license": "MIT",
   "author": "Planetory contributors",
@@ -24,21 +24,23 @@
     }
   },
   "peerDependencies": {
-    "three": "^0.185.1"
+    "three": "0.185.1 || 0.187.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "lab": "vite --host 0.0.0.0 --port 5353 --strictPort",
-    "lint": "eslint src lab tests scripts examples *.mjs --max-warnings 0 && prettier --check \"{src,lab,tests,scripts,examples}/**/*.{ts,js,mjs,css}\" \"*.mjs\"",
+    "lab": "node scripts/site.mjs dev",
+    "lint": "eslint src lab tests scripts examples docs/.vitepress *.mjs --max-warnings 0 && prettier --check \"{src,lab,tests,scripts,examples,docs/.vitepress,theme}/**/*.{ts,js,mjs,css}\" \"*.mjs\"",
     "format": "prettier --write \"{src,lab,tests}/**/*.{ts,mjs,css}\" \"*.mjs\"",
     "test": "vitest run",
     "test:browser": "node tests/browser.mjs && node tests/docs-browser.mjs",
     "prepack": "npm run build",
     "docs:generate": "node scripts/docs.mjs",
-    "build:site": "npm run build && vite build",
+    "build:site": "npm run build && node scripts/site.mjs build",
     "examples:esbuild": "node examples/workers/build.mjs",
     "test:docs-browser": "node tests/docs-browser.mjs",
-    "test:install": "node tests/install.mjs"
+    "test:install": "node tests/install.mjs",
+    "test:compatibility": "node tests/compatibility.mjs",
+    "preview:site": "node scripts/site.mjs preview"
   },
   "devDependencies": {
     "@eslint/js": "^9",
@@ -46,13 +48,13 @@
     "@types/three": "^0.185.1",
     "eslint": "^9",
     "globals": "^16",
-    "marked": "^18.4.0",
     "playwright": "1.58.2",
     "prettier": "3.9.10",
-    "three": "^0.185.1",
+    "three": "0.187.0",
     "typescript": "npm:@typescript/typescript6@^6.0.0",
     "typescript-eslint": "^8",
     "vite": "^8.2.0",
+    "vitepress": "1.6.4",
     "vitest": "4.0.18"
   }
 }

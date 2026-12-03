@@ -1,0 +1,17 @@
+:root {
+  --bg: #121213;
+  --panel: #1b1b1c;
+  --raised: #252527;
+  --hover: #2e2e31;
+  --line: #333336;
+  --text: #e6e6e6;
+  --muted: #a8a8ab;
+  --faint: #86868a;
+  --accent: #e3a857;
+  --accent-soft: #e3a85726;
+  --site-font: system-ui, sans-serif;
+  color-scheme: dark;
+  font-family: var(--site-font);
+  color: var(--text);
+  background: var(--bg);
+}

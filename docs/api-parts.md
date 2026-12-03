@@ -6,6 +6,84 @@ These signatures are generated from the built declarations. Long GLSL string lit
 
 See [first planet](getting-started.md), [editing](editing.md), [Node generation](generator.md), [blueprints](blueprint.md) and [worker factories](workers.md) for executable examples.
 
+## Most used
+
+### Create a surface
+
+Advanced: you own the scene, camera, clock, preparation and disposal. This example omits companions and sky. body and style come from resolveWorld below.
+
+<!-- example: examples/parts/main.js#L14-L19 -->
+```js
+const view = createSurfaceView(12, body, { uniforms: {}, declarations: '', enabled: false }, { quality: 'medium', style })
+const request = requestPlanetPixels(body, style.air)
+view.install(await request.data)
+await view.prepare?.(renderer, 0)
+view.mesh.visible = true
+scene.add(view.mesh)
+```
+
+[Full example](../examples/parts/main.js).
+
+### Describe a world
+
+Use the main entry to resolve a user-facing recipe into canonical body and drawing style.
+
+<!-- example: examples/parts/main.js#L12-L13 -->
+```js
+const world = newWorld('islands', 42)
+const { body, style } = resolveWorld(world)
+```
+
+[Full example](../examples/parts/main.js).
+
+### Change it
+
+Update lighting and time before each draw. For a different body, prepare a replacement surface and dispose the old one; use the main system and canApplyLive for full world edits.
+
+<!-- example: examples/parts/main.js#L29-L32 -->
+```js
+renderer.setAnimationLoop(time => {
+  view.update(sun, towardViewer, time / 1000)
+  renderer.render(scene, camera)
+})
+```
+
+[Full example](../examples/parts/main.js).
+
+### Save it
+
+Save the world recipe through the main entry, never textures or mesh state.
+
+<!-- example: examples/parts/main.js#L33-L34 -->
+```js
+// Save the world recipe, never the transient textures or mesh.
+const saved = worldToJson(world)
+```
+
+[Full example](../examples/parts/main.js).
+
+### Dispose
+
+Cancel unfinished generation, remove the mesh and release the owned surface resources.
+
+<!-- example: examples/parts/main.js#L40-L45 -->
+```js
+renderer.setAnimationLoop(null)
+removeEventListener('resize', resize)
+request.cancel()
+scene.remove(view.mesh)
+void view.dispose()
+renderer.dispose()
+```
+
+[Full example](../examples/parts/main.js).
+
+[Run the surface example](../examples/parts/index.html?mute=1).
+
+## All exports, alphabetically
+
+<!-- public-exports -->
+
 ## addPreparationLights
 
 Add the supplied visible-scene light layout to a staging scene for shader preparation.

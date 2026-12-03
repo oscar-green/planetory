@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdir, writeFile, readFile } from 'node:fs/promises'
-import { resolve, extname, sep } from 'node:path'
-import { createServer as httpServer } from 'node:http'
-import { createServer, build, preview } from 'vite'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { startSite, buildSite, staticServer } from '../scripts/site.mjs'
+import { checkDocs, crawlDocs, firstPaints, navigationTimings } from './siteReview.mjs'
+export { staticServer } from '../scripts/site.mjs'
 import { chromium, expect } from 'playwright/test'
 import { watchPage, assertNoErrors, imageDifference } from './review.mjs'
 import { fileURLToPath } from 'node:url'
@@ -28,32 +29,9 @@ export async function assertPlanet(page, path) {
 async function ready(page) {
   await expect(page.locator('#status')).toHaveText('Ready', { timeout: 180000 })
 }
-export async function staticServer(root) {
-  root = resolve(root)
-  const server = httpServer(async (req, res) => {
-    try {
-      const url = new URL(req.url, 'http://localhost')
-      const path = resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname))
-      if (!path.startsWith(root + sep)) {
-        res.writeHead(403).end()
-        return
-      }
-      const data = await readFile(path)
-      res.setHeader(
-        'content-type',
-        { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css' }[extname(path)] ?? 'application/octet-stream',
-      )
-      res.end(data)
-    } catch {
-      res.writeHead(404).end()
-    }
-  })
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(resolve => server.close(resolve)) }
-}
 async function runExamples(browser, origin, suffix, interactions = true) {
   const results = []
-  for (const name of ['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers']) {
+  for (const name of ['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers', 'parts']) {
     const context = await browser.newContext({ viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 })
     const page = await context.newPage(),
       errors = [],
@@ -62,6 +40,11 @@ async function runExamples(browser, origin, suffix, interactions = true) {
     page.on('worker', worker => workers.push(worker.url()))
     await page.goto(`${origin}/examples/${name}/index.html?mute=1`)
     await ready(page)
+    for (const href of await page.locator('a[href]').evaluateAll(links => links.map(link => link.href))) {
+      const response = await page.request.get(href)
+      assert.ok(response.ok(), `Broken example link: ${href}`)
+    }
+    await expect(page.getByRole('link', { name: 'Guide', exact: true })).toHaveAttribute('href', /\/docs\//)
     if (name === 'blueprint') await expect(page.locator('#map')).toHaveAttribute('data-ready', 'true', { timeout: 180000 })
     const first = await assertPlanet(page, resolve(directory, `${name}-${suffix}.png`))
     if (interactions && name === 'customize') {
@@ -122,60 +105,9 @@ async function runExamples(browser, origin, suffix, interactions = true) {
   }
   return results
 }
-async function runDocs(browser, origin, suffix) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] })
-  const page = await context.newPage(),
-    errors = []
-  watchPage(page, { errors })
-  for (const name of ['index', 'getting-started', 'api-planetory', 'api-generator', 'api-parts']) {
-    await page.goto(`${origin}/lab/docs/index.html?mute=1&page=${name}`)
-    await expect(page.locator('main h1')).toBeVisible()
-    await page.screenshot({ path: resolve(directory, `docs-${name}-${suffix}.png`) })
-    if (name === 'getting-started') {
-      const code = await page.locator('pre code').first().textContent()
-      await page.bringToFront()
-      await page.getByRole('button', { name: 'Copy code' }).first().click()
-      await expect(page.getByRole('button', { name: 'Copy code' }).first()).toHaveText('Copied', { timeout: 5000 })
-      assert.equal(
-        await page.evaluate(() =>
-          Promise.race([
-            navigator.clipboard.readText(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Clipboard read timed out')), 5000)),
-          ]),
-        ),
-        code,
-      )
-      await page.getByRole('link', { name: 'Try the example' }).click()
-      await ready(page)
-      await assertPlanet(page)
-    }
-  }
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`${origin}/lab/docs/index.html?mute=1&page=getting-started`)
-  await expect(page.locator('main h1')).toBeVisible()
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-  await page.screenshot({ path: resolve(directory, `docs-phone-${suffix}.png`) })
-  await page.getByRole('button', { name: 'Pages' }).click()
-  await page.getByRole('link', { name: 'Save and load', exact: true }).click()
-  await expect(page.locator('main h1')).toHaveText('Save and load worlds')
-  // Both entry states expose docs, including in the static build.
-  for (const query of ['mute=1', 'mute=1&kind=giant&seed=2']) {
-    await page.goto(`${origin}/lab/planet-viewer.html?${query}`)
-    const docsLink = page
-      .locator(query.includes('kind=') ? 'body > header' : '.wz-actions')
-      .getByRole('link', { name: 'Docs', exact: true })
-    await expect(docsLink).toBeVisible({ timeout: 30000 })
-    if (query.includes('kind=')) await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 180000 })
-    await docsLink.click()
-    await expect(page.locator('main h1')).toHaveText('Put a planet in your project')
-  }
-  assertNoErrors(errors)
-  await context.close()
-}
 export async function run() {
   await mkdir(directory, { recursive: true })
-  const server = await createServer({ server: { port: 0, open: false } })
-  await server.listen()
+  const server = await startSite({ port: 0, docsPort: 0 })
   let browser, production, independent
   try {
     browser = await chromium.launch({
@@ -183,16 +115,20 @@ export async function run() {
       headless: true,
       args: ['--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
     })
-    const origin = `http://127.0.0.1:${server.httpServer.address().port}`
+    const origin = server.origin
     const measurements = await runExamples(browser, origin, 'dev')
     await writeFile(resolve(directory, 'quality.json'), JSON.stringify({ browser: browser.version(), measurements }, null, 2))
     console.log('Checking development docs')
-    await runDocs(browser, origin, 'dev')
-    await build()
-    production = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
-    const prodOrigin = `http://127.0.0.1:${production.httpServer.address().port}`
+    await checkDocs(browser, origin, 'dev')
+    await firstPaints(browser, origin, 'dev')
+    await buildSite()
+    production = await staticServer('site')
+    const prodOrigin = production.origin
     await runExamples(browser, prodOrigin, 'static', false)
-    await runDocs(browser, prodOrigin, 'static')
+    await checkDocs(browser, prodOrigin, 'static')
+    await crawlDocs(browser, prodOrigin)
+    await firstPaints(browser, prodOrigin)
+    await navigationTimings(browser, prodOrigin)
     await import('../examples/workers/build.mjs')
     independent = await staticServer('.artifacts/esbuild')
     const page = await browser.newPage({ viewport: { width: 1000, height: 760 } }),
@@ -213,7 +149,7 @@ export async function run() {
   } finally {
     await browser?.close()
     await server.close()
-    if (production) await new Promise(resolve => production.httpServer.close(resolve))
+    await production?.close()
     await independent?.close()
   }
 }

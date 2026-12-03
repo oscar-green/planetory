@@ -40,9 +40,12 @@ await build({
 })
 const html = (await readFile('examples/workers/index.html', 'utf8'))
   .replace('../example.css', './example.css')
-  .replace('<a href="../../lab/docs/index.html?mute=1">Docs</a>', '<span>Planetory · esbuild</span>')
+  .replace(/<a href="\/docs\/[^"]*">[^<]*<\/a>/g, '')
 await writeFile(`${outdir}/index.html`, html)
-await copyFile('examples/example.css', `${outdir}/example.css`)
+await writeFile(`${outdir}/example.css`, (await readFile('examples/example.css', 'utf8')).replace('../theme/', './theme/'))
+
+await mkdir(`${outdir}/theme`, { recursive: true })
+await copyFile('theme/tokens.css', `${outdir}/theme/tokens.css`)
 ```
 
 Configure before constructing the system:

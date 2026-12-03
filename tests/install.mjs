@@ -1,4 +1,6 @@
-import { mkdtemp, copyFile, mkdir, writeFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { createMarkdownRenderer } from 'vitepress'
+import { mkdtemp, copyFile, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -25,11 +27,23 @@ async function command(cwd, args) {
 let server, browser
 try {
   const packed = JSON.parse(await command(process.cwd(), ['pack', '--json', '--ignore-scripts']))[0]
-  await command(project, ['init', '-y'])
-  // The only substitution for the published instructions: install the local release tarball.
-  await command(project, ['install', resolve(packed.filename), 'three'])
-  await command(project, ['install', 'three@0.185.1'])
-  await command(project, ['install', '--save-dev', 'vite'])
+  const guide = await readFile('docs/getting-started.md', 'utf8')
+  const markdown = await createMarkdownRenderer(process.cwd())
+  const instructions = markdown
+    .parse(guide, {})
+    .find(token => token.type === 'fence' && token.info === 'sh')
+    .content.trim()
+    .split('\n')
+  // mkdtemp supplies the empty directory; run every npm command from the page.
+  assert.deepEqual(instructions.slice(0, 2), ['mkdir my-planet', 'cd my-planet'])
+  for (const instruction of instructions.slice(2)) {
+    const [executable, ...args] = instruction.split(/\s+/)
+    assert.equal(executable, 'npm')
+    await command(
+      project,
+      args.map(arg => (arg === 'planetory' ? resolve(packed.filename) : arg)),
+    )
+  }
   await copyFile('examples/vite.config.js', join(project, 'vite.config.mjs'))
   await copyFile('examples/smallest/standalone.html', join(project, 'index.html'))
   await copyFile('examples/smallest/main.js', join(project, 'main.js'))

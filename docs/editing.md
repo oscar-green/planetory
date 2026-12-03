@@ -6,23 +6,17 @@ Keep drawing the current system while a candidate prepares. Swap only after its 
 
 `NUMBER_FIELDS` and `COLOR_FIELDS` mark live fields. Live edits include spin, tilt, sun position, companion counts, rings, cloud tint and presentation strengths. Seed, kind, style, liquid, climate, plates, air optics and baked palette colours require preparation. Quality and star-sky options also require a replacement.
 
-In this release, `system.canApply` checks colour-program compatibility only. It does **not** check whether a seed or terrain field changed, and `apply` retains the old body. Use the preparation-field comparison below as well. `liveColours: true` builds the optional colour uniforms up front; it does not make baked terrain colours live.
+Use `system.canApplyLive(next)` before `system.apply(next)`. It validates the world and checks every construction field plus the built shader's colour support. It is conservative: adding an explicit construction override can require a rebuild even when it equals the default. It returns false after disposal. The older `canApply` remains a colour-program check; new code should use `canApplyLive`.
+
+`liveColours: true` builds optional colour uniforms up front. It does not make baked terrain colours live. Quality and sky are renderer options, outside the world; replacing either still requires a new system.
 
 <!-- example: examples/editing/changes.js -->
 ```js
-import { COLOR_FIELDS, NUMBER_FIELDS, parseWorld } from 'planetory'
+import { parseWorld } from 'planetory'
 
-// canApply checks colour-program support; also compare the preparation fields.
-export function preparationKey(input) {
-  const world = { ...parseWorld(input) }
-  for (const field of NUMBER_FIELDS) if (field.live) delete world[field.key]
-  delete world.rings
-  world.colors = Object.fromEntries(Object.entries(world.colors ?? {}).filter(([key]) => !COLOR_FIELDS.find(f => f.key === key).live))
-  return JSON.stringify(world)
-}
-export async function change(host, previous, next) {
+export async function change(host, next) {
   next = parseWorld(next)
-  if (preparationKey(previous) === preparationKey(next) && host.system.canApply(next)) {
+  if (host.system.canApplyLive(next)) {
     host.system.apply(next)
   } else {
     // replace keeps drawing the current system until the candidate's ready resolves.
@@ -47,7 +41,7 @@ const host = await show(world, { liveColours: true })
 let queue = Promise.resolve()
 const edit = transform => {
   queue = queue.then(async () => {
-    world = await change(host, world, transform(world))
+    world = await change(host, transform(world))
   })
 }
 document.querySelector('#live').onclick = () => edit(w => ({ ...w, sunAzimuth: (w.sunAzimuth ?? 70) === 70 ? -40 : 70 }))

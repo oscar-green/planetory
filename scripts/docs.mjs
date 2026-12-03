@@ -1,14 +1,10 @@
+import { syncSnippets } from './snippets.mjs'
+export { syncSnippets } from './snippets.mjs'
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { publicApi, renderReference } from './reference.mjs'
 export function markdownFiles(directory = 'docs') {
   return readdirSync(directory, { withFileTypes: true }).flatMap(item =>
     item.isDirectory() ? markdownFiles(`${directory}/${item.name}`) : item.name.endsWith('.md') ? [`${directory}/${item.name}`] : [],
-  )
-}
-export function syncSnippets(text) {
-  return text.replace(
-    /(<!-- example: ([^ ]+) -->\n```[^\n]*\n)[\s\S]*?(\n```)/g,
-    (_, start, path, end) => start + readFileSync(path, 'utf8').trimEnd() + end,
   )
 }
 if (process.argv[1]?.endsWith('/docs.mjs')) {

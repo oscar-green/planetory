@@ -50,3 +50,5 @@ The planet is centred at the origin. `PLANET_RADIUS` is the base scene radius; `
 Keep the system at the origin. `root` supports rotation, but moving or scaling it does not update every shadow/compositor assumption. For arbitrary placement, use [advanced parts](api-parts.md) and supply coherent positions, lights, shadows and preparation yourself.
 
 Stop your render loop before disposal. The system disposes its own surface, companions, stars and compositor, including shared-resource leases. You dispose your objects' geometries/materials/textures, controls and renderer. Removing an object from a scene does not dispose it. Avoid disposing the system's resources by traversing the host scene.
+
+For manual surface ownership, [run the advanced parts example](../examples/parts/index.html?mute=1) and see [the parts reference](api-parts.md).

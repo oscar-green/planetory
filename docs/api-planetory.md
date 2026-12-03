@@ -6,6 +6,91 @@ These signatures are generated from the built declarations. Long GLSL string lit
 
 See [first planet](getting-started.md), [editing](editing.md), [Node generation](generator.md), [blueprints](blueprint.md) and [worker factories](workers.md) for executable examples.
 
+## Most used
+
+### Create a system
+
+Give the system your renderer; wait for ready before drawing.
+
+<!-- example: examples/smallest/main.js#L9-L12 -->
+```js
+const world = newWorld('islands', 42)
+const system = createPlanetSystem(renderer, world, { quality: 'medium' })
+camera.position.set(0, 0, system.radius * 3.5)
+camera.lookAt(0, 0, 0)
+```
+
+[Full example](../examples/smallest/main.js).
+
+### Describe a world
+
+Choose a kind and seed, then add validated overrides.
+
+<!-- example: examples/customize/worlds.js#L3-L12 -->
+```js
+export const islands = parseWorld({
+  ...newWorld('islands', 42),
+  warmth: 0.9,
+  moisture: 0.65,
+  seaLevel: 0.55,
+  plates: 18,
+  cloudCover: 0.3,
+  moons: 2,
+  colors: { ocean: '#13677e', forest: '#456842', clouds: '#fff4e0' },
+})
+```
+
+[Full example](../examples/customize/worlds.js).
+
+### Change it
+
+The system checks every construction field and its colour program. The example host keeps the old picture until replacement is ready.
+
+<!-- example: examples/editing/changes.js#L4-L10 -->
+```js
+next = parseWorld(next)
+if (host.system.canApplyLive(next)) {
+  host.system.apply(next)
+} else {
+  // replace keeps drawing the current system until the candidate's ready resolves.
+  await host.replace(next, { liveColours: true })
+}
+```
+
+[Full example](../examples/editing/changes.js).
+
+### Save it
+
+Serialize the recipe as JSON; load with worldFromJson.
+
+<!-- example: examples/saving/main.js#L11-L15 -->
+```js
+const text = document.querySelector('#json')
+text.value = worldToJson(world)
+document.querySelector('#save').onclick = () => {
+  text.value = worldToJson(world)
+}
+```
+
+[Full example](../examples/saving/main.js).
+
+### Dispose
+
+Stop drawing, dispose the system, then release your renderer.
+
+<!-- example: examples/smallest/main.js#L30-L32 -->
+```js
+renderer.setAnimationLoop(null)
+void system.dispose()
+renderer.dispose()
+```
+
+[Full example](../examples/smallest/main.js).
+
+## All exports, alphabetically
+
+<!-- public-exports -->
+
 ## appliesTo
 
 Whether a numeric or colour field applies to this kind; use it to filter controls.
@@ -460,6 +545,7 @@ function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDescripti
     }>;
     ready: Promise<void>;
     canApply(next: WorldDescription): boolean;
+    canApplyLive(next: WorldDescription): boolean;
     apply(next: WorldDescription): void;
     update(camera: THREE.Camera, time: number): void;
     render(camera: THREE.Camera, target?: THREE.WebGLRenderTarget | null): void;
@@ -1302,7 +1388,7 @@ type PlanetoryOptions = {
 
 ## PlanetSystem
 
-The return value of `createPlanetSystem`. It owns its scene contents and GPU resources; the host owns renderer, camera and clock. Await `ready`, call `update` then `render`, and call `dispose` on teardown. `canApply` only checks colour-program support; also compare preparation fields as shown in the editing guide. `apply` retains the built body.
+The owned scene, readiness promise, clock update, render and disposal returned by createPlanetSystem. Use canApplyLive(next) before apply(next); it checks construction fields and colour support. The older canApply(next) checks only colour-program support.
 
 ```ts
 type PlanetSystem = ReturnType<typeof createPlanetSystem>;
