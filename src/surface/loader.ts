@@ -2,7 +2,7 @@ import { configuredSurfaceWorker } from '../runtime.js'
 import { planetBodyKey, type PlanetBody } from '../generator/body.js'
 import { validPlanetReply, type PlanetPixels } from './data.js'
 import { validMoonPixels, type MoonPixels, type MoonTextureRecipe } from '../moonTextureData.js'
-import type { SurfaceRequest, SurfaceTiming } from './worker.js'
+import type { SurfaceRequest, SurfaceTiming } from './workerRuntime.js'
 import type { PlanetAir } from './airTables.js'
 
 // Reuse the warmed worker across initial entry and jumps. Keep only one idle worker.
