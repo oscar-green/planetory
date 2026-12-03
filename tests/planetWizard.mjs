@@ -4,7 +4,7 @@ import { assertNoErrors, muted, watchPage } from './review.mjs'
 
 export const manifest = {
   description:
-    'Planetory wizard: the front door, every step for a solid and a gas world, a choice and a count answered on the next frame with no loading text, all layers, the reveal into the editor, New planet, shared links, phones and reduced motion',
+    'Planetory wizard: the front door, every step for a solid and a gas world, a choice and a count answered on the next frame with no loading text, all layers and the fold into and out of them, the reveal into the editor, New planet, shared links, phones and reduced motion',
   needs: 'client',
 }
 
@@ -68,6 +68,7 @@ export async function run({ browser, origin, artifacts }) {
   const wizardState = page => page.evaluate(() => window.planetoryWizard.state())
   const settled = async page => {
     await expect.poll(async () => (await wizardState(page)).shown, { timeout: 60000 }).toBe(true)
+    await expect.poll(async () => (await wizardState(page)).folding, { timeout: 10000 }).toBe(false)
     await page.waitForTimeout(1300)
   }
   const step = page => new URL(page.url()).searchParams.get('wizard')
@@ -101,6 +102,82 @@ export async function run({ browser, origin, artifacts }) {
       await twoFrames()
       return { still, changed: sample() !== before }
     })
+  }
+  /**
+   * Clicks each of `clicks` (a selector, at a time after the first click) inside one page task and
+   * records the drawing every frame until the globe-to-sheets fold has ended: how far it moved
+   * from the frame before, and how much of it is drawn.
+   */
+  const fold = (page, clicks) =>
+    page.evaluate(async clicks => {
+      const canvas = document.querySelector('.wz-canvas')
+      const w = 240,
+        h = 150
+      const small = new OffscreenCanvas(w, h),
+        ctx = small.getContext('2d', { willReadFrequently: true })
+      const sample = () => {
+        ctx.clearRect(0, 0, w, h)
+        ctx.drawImage(canvas, 0, 0, w, h)
+        return ctx.getImageData(0, 0, w, h).data
+      }
+      const moved = (a, b) => {
+        let sum = 0
+        for (let i = 0; i < a.length; i += 4)
+          sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3])
+        return sum / (w * h * 4)
+      }
+      const drawn = data => {
+        let count = 0
+        for (let i = 3; i < data.length; i += 4) if (data[i] > 8) count++
+        return count / (w * h)
+      }
+      const nextFrame = () => new Promise(done => requestAnimationFrame(done))
+      const folding = () => window.planetoryWizard.state().folding
+      await nextFrame()
+      let previous = sample()
+      const frames = []
+      const start = performance.now()
+      let pending = [...clicks],
+        lastClick = start,
+        clickFrame = 0
+      document.querySelector(pending.shift().selector).click()
+      let ended = 0
+      while (performance.now() - start < 6000) {
+        await nextFrame()
+        const data = sample()
+        frames.push({ moved: moved(data, previous), drawn: drawn(data), folding: folding() })
+        previous = data
+        if (pending.length && performance.now() - start >= pending[0].at) {
+          document.querySelector(pending.shift().selector).click()
+          lastClick = performance.now()
+          clickFrame = frames.length
+        }
+        if (!frames.at(-1).folding && frames.some(f => f.folding) && ++ended > 2) break
+      }
+      const last = frames.findLastIndex(f => f.folding)
+      const during = frames.slice(0, last + 1).map(f => f.moved)
+      const median = [...during].sort((a, b) => a - b)[Math.floor(during.length / 2)] ?? 0
+      return {
+        folded: last >= 0,
+        answered: frames.slice(0, 2).some(f => f.moved > 0),
+        firstMove: frames[0].moved,
+        lastMove: frames[last + 1]?.moved ?? 0,
+        afterClickMove: clickFrame ? Math.max(...frames.slice(clickFrame, clickFrame + 2).map(f => f.moved)) : 0,
+        beforeClickMove: clickFrame ? Math.max(...frames.slice(clickFrame - 3, clickFrame).map(f => f.moved)) : 0,
+        moves: frames.map(f => Math.round(f.moved * 100) / 100),
+        median,
+        lowestDrawn: Math.min(...frames.map(f => f.drawn)),
+        msAfterLastClick: Math.round(performance.now() - lastClick),
+      }
+    }, clicks)
+  /** The fold answered the click, moved smoothly with no step at either end and never left the stage blank. */
+  const smoothFold = (result, what) => {
+    what = `${what} (moves ${result.moves.join(' ')})`
+    expect(result.folded, `${what} folds`).toBe(true)
+    expect(result.answered, `${what} answers on the next frame`).toBe(true)
+    expect(result.firstMove, `${what} starts from the drawing on screen`).toBeLessThan(result.median)
+    expect(result.lastMove, `${what} ends on the settled drawing`).toBeLessThan(result.median)
+    expect(result.lowestDrawn, `${what} never blanks`).toBeGreaterThan(0.02)
   }
   /** While the wizard morphs, the page never says it is loading or drawing and shows no spinner. */
   const quietWhileChanging = page =>
@@ -222,17 +299,37 @@ export async function run({ browser, origin, artifacts }) {
     await settled(page)
     await expect(page.locator('#wizard').getByRole('radio', { name: 'More', exact: true })).toHaveAttribute('aria-checked', 'true')
 
-    // All layers opens from any step.
-    await page.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
+    // All layers opens from any step: the step's globe unrolls into the sheets.
+    await page
+      .locator('#wizard')
+      .getByRole('button', { name: 'All layers' })
+      .evaluate(e => e.setAttribute('data-test', 'layers'))
+    metrics.openFold = await fold(page, [{ selector: '[data-test=layers]' }])
+    smoothFold(metrics.openFold, 'opening All layers')
     await expect.poll(() => step(page)).toBe('layers')
     await settled(page)
     await capture(page, 'solid-all-layers')
     const chosen = worldOf(page.url())
-    // Each sheet is a button: hover marks it, a click opens its step, and the keyboard reaches it.
+    // Each sheet is a button: hover marks it, a click gathers the sheets into its step's globe, and the keyboard reaches it.
     await page.locator('.wz-hit[data-layer=water]').hover()
     await capture(page, 'solid-all-layers-hover-water')
-    await page.locator('.wz-hit[data-layer=water]').click()
+    metrics.gatherFold = await fold(page, [{ selector: '.wz-hit[data-layer=water]' }])
+    smoothFold(metrics.gatherFold, 'gathering into water')
     await expect.poll(() => step(page)).toBe('water')
+    await settled(page)
+    // A click mid-fold turns it back from where it is, with no jump and no second full fold.
+    await page
+      .locator('#wizard')
+      .getByRole('button', { name: 'All layers' })
+      .evaluate(e => e.setAttribute('data-test', 'layers'))
+    metrics.interruptedFold = await fold(page, [{ selector: '[data-test=layers]' }, { selector: '.wz-hit[data-layer=climate]', at: 450 }])
+    expect(metrics.interruptedFold.folded).toBe(true)
+    expect(metrics.interruptedFold.afterClickMove, 'the turn continues from the drawing on screen').toBeLessThan(
+      2 * metrics.interruptedFold.beforeClickMove,
+    )
+    expect(metrics.interruptedFold.lastMove).toBeLessThan(metrics.interruptedFold.median)
+    expect(metrics.interruptedFold.msAfterLastClick, 'the fold turns back rather than queueing').toBeLessThan(1100)
+    await expect.poll(() => step(page)).toBe('climate')
     await settled(page)
     await page.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
     await expect.poll(() => step(page)).toBe('layers')
@@ -348,10 +445,19 @@ export async function run({ browser, origin, artifacts }) {
     await phone.context.close()
   }
 
-  // Reduced motion: no draw-in and no curl; the reveal cuts to the editor once it is ready.
+  // Reduced motion: no draw-in, fold or curl; the reveal cuts to the editor once it is ready.
   const still = await open({ reducedMotion: 'reduce' })
   try {
     const p = still.page
+    // Opening and leaving All layers cut, with no fold.
+    await p.goto(muted('/lab/planet-viewer.html?wizard=terrain&kind=continents&seed=7', origin))
+    await settled(p)
+    await p.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
+    expect((await wizardState(p)).folding).toBe(false)
+    await expect.poll(() => step(p)).toBe('layers')
+    await p.locator('.wz-hit[data-layer=water]').click()
+    expect((await wizardState(p)).folding).toBe(false)
+    await expect.poll(() => step(p)).toBe('water')
     await p.goto(muted('/lab/planet-viewer.html?wizard=layers&kind=continents&seed=7', origin))
     await settled(p)
     await expect(p.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })

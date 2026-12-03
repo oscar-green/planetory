@@ -1258,7 +1258,8 @@ function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
     ctx.strokeStyle = rgba(look.c, look.a * (part === 'front' ? 0.5 : 0.14))
     ctx.stroke(part === 'front' ? orbitFront : orbitBack)
     ctx.setLineDash([])
-    if (grow < 0.98 || appear < 0.35) return
+    const size = ease(clamp01((grow - 0.6) / 0.4))
+    if (size <= 0 || appear < 0.35) return
     // three.js places a moon at (cos a, 0, sin a) · orbit in the equator frame.
     const a = moon.phase + time * moon.speed
     m.equator(Math.cos(a) * moon.orbit, 0, Math.sin(a) * moon.orbit)
@@ -1266,7 +1267,7 @@ function drawOrbits(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look:
     const x = PX,
       y = PY
     m.equator(Math.cos(a) * moon.orbit + moon.radius, 0, Math.sin(a) * moon.orbit)
-    const r = Math.max(3.5, Math.hypot(PX - x, PY - y) || 0) * clamp01((appear - 0.35) / 0.65)
+    const r = Math.max(3.5, Math.hypot(PX - x, PY - y) || 0) * clamp01((appear - 0.35) / 0.65) * size
     ctx.beginPath()
     ctx.arc(x, y, r, 0, TAU)
     ctx.fillStyle = rgba(BG, 1)
@@ -1389,6 +1390,8 @@ export type PlateOptions = {
   neutral?: boolean
   /** Screen angle of the limb section's middle (radians, y down). */
   sectionAngle?: number
+  /** How much of the plate's own marks (disc outline, limb section) is drawn: 1 all, less while they draw back. */
+  keep?: number
 }
 
 /** The whole stack on one globe: earlier layers grey and lighter with age, the active one in the accent. */
@@ -1423,12 +1426,13 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
   }
   const lightOn = reached('light') && p?.blueprint.body === 'solid'
   if (wanted('orbit') && p) drawOrbits(ctx, p, m, lookOf('orbit'), 'back')
+  const keep = o.keep ?? 1
   if (d && part !== 'focus') {
     ctx.beginPath()
     ctx.arc(d.x, d.y, d.r, 0, TAU)
     const g = ctx.createRadialGradient(d.x - d.r * 0.4, d.y - d.r * 0.4, d.r * 0.1, d.x, d.y, d.r)
-    g.addColorStop(0, rgba('31,31,33', o.alpha))
-    g.addColorStop(1, rgba('20,20,21', o.alpha))
+    g.addColorStop(0, rgba('31,31,33', o.alpha * keep))
+    g.addColorStop(1, rgba('20,20,21', o.alpha * keep))
     ctx.fillStyle = g
     ctx.fill()
   }
@@ -1436,21 +1440,24 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
   for (const id of order) if (id !== 'orbit' && id !== 'air' && wanted(id)) drawLayer(ctx, id, p, m, lookOf(id))
   LIT = null
   if (wanted('orbit') && p && m instanceof GlobeMap) drawRingShadow(ctx, p.blueprint.rings as MorphRing[], m, lookOf('orbit'))
-  if (d && part !== 'focus') {
+  if (d && part !== 'focus' && keep > 0) {
+    // The outline draws back around the disc from the top.
     ctx.beginPath()
-    ctx.arc(d.x, d.y, d.r, 0, TAU)
+    ctx.arc(d.x, d.y, d.r, -Math.PI / 2, -Math.PI / 2 + TAU * keep)
     ctx.strokeStyle = rgba(INK, o.alpha * 0.85)
     ctx.lineWidth = 1.3
     ctx.stroke()
   }
   if (wanted('air') && p) drawAir(ctx, p, m, lookOf('air'))
-  if (o.section && part !== 'focus' && p && m instanceof GlobeMap) limbSection(ctx, p, m, o)
+  if (o.section && part !== 'focus' && p && m instanceof GlobeMap && keep > 0.02) limbSection(ctx, p, m, o)
   if (wanted('orbit') && p) drawOrbits(ctx, p, m, lookOf('orbit'), 'front')
 }
 
 /** The polar axis through the globe, past both poles. */
-export function drawAxis(ctx: CanvasRenderingContext2D, m: GlobeMap, alpha: number, labelRight = Infinity) {
-  m.equator(0, 1.3, 0)
+export function drawAxis(ctx: CanvasRenderingContext2D, m: GlobeMap, alpha: number, labelRight = Infinity, grow = 1) {
+  if (grow <= 0) return
+  const reach = 1.06 + 0.24 * grow
+  m.equator(0, reach, 0)
   const x1 = PX,
     y1 = PY
   m.equator(0, 1.06, 0)
@@ -1459,7 +1466,7 @@ export function drawAxis(ctx: CanvasRenderingContext2D, m: GlobeMap, alpha: numb
   m.equator(0, -1.06, 0)
   const x0b = PX,
     y0b = PY
-  m.equator(0, -1.3, 0)
+  m.equator(0, -reach, 0)
   ctx.setLineDash([12, 4, 2, 4])
   ctx.strokeStyle = rgba(INK, alpha * 0.4)
   ctx.lineWidth = 0.8
@@ -1472,7 +1479,7 @@ export function drawAxis(ctx: CanvasRenderingContext2D, m: GlobeMap, alpha: numb
   ctx.setLineDash([])
   const nx = x1 + (x1 - PX) * 0.035,
     ny = y1 + (y1 - PY) * 0.035
-  if (nx < labelRight) label(ctx, 'N', nx, ny, INK, alpha * 0.75, 'center')
+  if (nx < labelRight && grow > 0.5) label(ctx, 'N', nx, ny, INK, alpha * 0.75, 'center')
 }
 
 export function label(
@@ -1504,9 +1511,10 @@ function limbSection(ctx: CanvasRenderingContext2D, p: Prepared, m: GlobeMap, o:
     ex = d.r * 0.22
   // The section sits on the upper left, clear of the legend's leaders.
   const mid = o.sectionAngle ?? -2.4
-  const a0 = mid - 1.05,
-    a1 = mid + 1.05
-  const fade = (theta: number) => ease(Math.min(theta - a0, a1 - theta) / 0.35)
+  const span = 1.05 * (o.keep ?? 1)
+  const a0 = mid - span,
+    a1 = mid + span
+  const fade = (theta: number) => ease(Math.min(theta - a0, a1 - theta) / (0.35 * (o.keep ?? 1)))
   const at = (theta: number): V3 => applyT(m.m, [Math.cos(theta), -Math.sin(theta), 0])
   const b = p.blueprint
   ctx.save()
@@ -1751,11 +1759,15 @@ export function placeLeaders(
 
 /* ------------------------------------------------------ the sheets (B) --- */
 
-export function sheetFrame(ctx: CanvasRenderingContext2D, m: SheetMap, c: string, a: number, fill: number) {
+export function sheetFrame(ctx: CanvasRenderingContext2D, m: SheetMap, c: string, a: number, fill: number, drawn = 1) {
+  if (drawn <= 0) return
   const path = new Path2D()
   const e = Math.PI - 1e-3,
     pole = Math.PI / 2
   const points: [number, number][] = []
+  let length = 0,
+    lx = 0,
+    ly = 0
   for (let s = 0; s <= 48; s++) points.push([-e + (2 * e * s) / 48, -pole])
   for (let s = 0; s <= 24; s++) points.push([e, -pole + (2 * pole * s) / 24])
   for (let s = 0; s <= 48; s++) points.push([e - (2 * e * s) / 48, pole])
@@ -1763,7 +1775,12 @@ export function sheetFrame(ctx: CanvasRenderingContext2D, m: SheetMap, c: string
   points.forEach(([l, q], i) => {
     m.emit(l, q, 0)
     if (i === 0) path.moveTo(PX, PY)
-    else path.lineTo(PX, PY)
+    else {
+      path.lineTo(PX, PY)
+      length += Math.hypot(PX - lx, PY - ly)
+    }
+    lx = PX
+    ly = PY
   })
   path.closePath()
   if (fill > 0) {
@@ -1772,7 +1789,11 @@ export function sheetFrame(ctx: CanvasRenderingContext2D, m: SheetMap, c: string
   }
   ctx.strokeStyle = rgba(c, a * 0.55)
   ctx.lineWidth = 0.9
+  // While it draws in, the outline runs from the near left corner around the sheet.
+  if (drawn < 1) ctx.setLineDash([length * drawn, length + 1])
   ctx.stroke(path)
+  ctx.setLineDash([])
+  if (drawn < 1) return
   // Corner ticks.
   ctx.strokeStyle = rgba(c, a * 0.9)
   ctx.lineWidth = 1
@@ -1840,9 +1861,11 @@ function drawOrbitSheet(ctx: CanvasRenderingContext2D, p: Prepared, m: SheetMap,
   const b = p.blueprint
   const outer = Math.max(1.2, ...b.moons.map(moon => moon.orbit + moon.radius), ...b.rings.map(r => r.outer))
   const scale = (Math.PI / 2 - 0.15) / outer
+  const grow = ease(look.prog)
+  if (grow <= 0) return
   const circle = (radius: number, dash?: number[], alpha = 0.6, width = 0.7) => {
     const path = new Path2D()
-    for (let s = 0; s <= 120; s++) {
+    for (let s = 0; s <= Math.round(120 * grow); s++) {
       const a = (s / 120) * TAU
       m.emit(Math.cos(a) * radius * scale, Math.sin(a) * radius * scale, 0)
       if (s === 0) path.moveTo(PX, PY)
@@ -1863,8 +1886,10 @@ function drawOrbitSheet(ctx: CanvasRenderingContext2D, p: Prepared, m: SheetMap,
   for (const moon of b.moons) {
     circle(moon.orbit, [2, 4], 0.5, 0.8)
     m.emit(Math.cos(moon.phase) * moon.orbit * scale, Math.sin(moon.phase) * moon.orbit * scale, 0)
+    const size = ease(clamp01((grow - 0.6) / 0.4))
+    if (size <= 0) continue
     ctx.beginPath()
-    ctx.arc(PX, PY, 3.5, 0, TAU)
+    ctx.arc(PX, PY, 3.5 * size, 0, TAU)
     ctx.fillStyle = rgba(BG, 1)
     ctx.fill()
     ctx.strokeStyle = rgba(look.c, look.a * 0.95)

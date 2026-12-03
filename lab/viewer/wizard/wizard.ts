@@ -14,6 +14,7 @@ import {
   GlobeMap,
   INK,
   label,
+  label as labelAt,
   placeLeaders,
   poseTurn,
   prep,
@@ -90,6 +91,8 @@ const SHEET_PERSPECTIVE = 1 / 11
 const REVEAL_MS = 2900
 const FADE_MS = 520
 const DRAW_IN_MS = 1100
+/** Globe to sheets (or back) from end to end. */
+const FOLD_MS = 1400
 /** The turn of the plate into the ring view on the moons step, and back. */
 const RING_MS = 700
 
@@ -144,6 +147,14 @@ function button(text: string, iconName: IconName | undefined, action: () => void
   if (!text) b.setAttribute('aria-label', String(props.title ?? ''))
   b.onclick = action
   return b
+}
+/** Two "r,g,b" colours mixed. */
+function mixColour(a: string, b: string, t: number) {
+  if (t <= 0 || a === b) return a
+  if (t >= 1) return b
+  const x = a.split(',').map(Number),
+    y = b.split(',').map(Number)
+  return x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')
 }
 const pct = (x: number) => `${Math.round(x * 100)}%`
 const deg = (x: number) => `${Math.round((x * 180) / Math.PI)}°`
@@ -275,6 +286,27 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   let ringTurn = { from: 0, to: 0, at: 0 }
   /** The layer button under the pointer or keyboard focus, highlighted on the canvas. */
   let hot: LayerId | undefined
+  let clicked: LayerId | undefined
+  /**
+   * The fold between a layer step's globe and the stack of sheets: `u` runs from
+   * 0 (the globe as the step draws it) to 1 (the sheets as All layers draws them),
+   * from \`from\` toward \`to\` since \`at\`. \`step\` is the layer step on the globe's
+   * side; \`hot\` the sheet highlighted when a gather started.
+   */
+  let fold:
+    | {
+        from: number
+        to: 0 | 1
+        at: number
+        step: LayerId
+        hot?: LayerId
+        started: number
+        frames: number[]
+        draws: number[]
+        last?: number
+        begun: number
+      }
+    | undefined
   /** Measurement switches: a still clock, and one layer alone on the plate. */
   let frozen: number | undefined
   let onlyLayer: LayerId | undefined
@@ -303,6 +335,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     curlDraw: number[]
     /** Main-thread work per sketch built in slices (ms), and per sketch left unfinished for a newer choice. */
     sketch: number[]
+    /** Each finished fold: toward the sheets (1) or a globe (0), its length, frame intervals and drawing time per frame. */
+    folds: { to: number; ms: number; frameMs: number[]; drawMs: number[] }[]
     dropped: number[]
     changes: Change[]
     opened: number
@@ -310,6 +344,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     curl: [],
     curlDraw: [],
     sketch: [],
+    folds: [],
     dropped: [],
     changes: [],
     opened: 0,
@@ -323,6 +358,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       revealing: Boolean(reveal),
       cached: [...cache.keys()],
       building: Boolean(build),
+      folding: Boolean(fold),
     }),
     /** Measurement switch: forget every sketched world but the one on screen. */
     forget() {
@@ -758,10 +794,11 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   }
   function go(step: StepId, push = true) {
     if (!address || step === address.step) return
-    const previous = mode()
+    const previous = mode(),
+      left = address.step
     address = { ...address, step }
     if (push) history.pushState(null, '', url(address))
-    enter(previous)
+    enter(previous, left)
   }
   function setWorld(world: WorldDescription) {
     if (!address || worldKey(world) === worldKey(address.world)) return
@@ -782,13 +819,17 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   /** The editor prepares the real planet while the last steps are read. */
   function maybePrepare() {
     if (!address) return
+    // The real planet's main-thread share would land mid-fold: it starts when the sheets have settled.
+    if (fold && mode() === 'sheets') return
     const last = layers.length - 1
     if (index() >= last) editor.prepare(address.world)
   }
-  function enter(previous?: ReturnType<typeof mode>) {
+  function enter(previous?: ReturnType<typeof mode>, left?: StepId) {
+    const leftStarted = stepStarted
     stepStarted = performance.now()
     renderHits()
     if (mode() !== previous) viewStarted = stepStarted
+    steer(previous, left, leftStarted)
     contextKey = ''
     if (mode() === 'reveal') startReveal()
     else reveal = undefined
@@ -796,6 +837,71 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     renderCard()
     renderRail()
     invalidate()
+  }
+  /* --------------------------------------------------------------- fold --- */
+  const isLayer = (id: StepId | undefined): id is LayerId => layers.includes(id as LayerId)
+  /** Where the fold is now (0 the globe, 1 the sheets). */
+  function foldAt(now: number) {
+    if (!fold) return 0
+    const span = Math.abs(fold.to - fold.from)
+    return span ? fold.from + (fold.to - fold.from) * clamp01((now - fold.at) / (FOLD_MS * span)) : fold.to
+  }
+  /** Turn a running fold toward the sheets (1) or the globe (0), from where it is. */
+  function retarget(to: 0 | 1) {
+    if (!fold) return
+    const now = performance.now()
+    fold.from = foldAt(now)
+    fold.to = to
+    fold.at = now
+    if (to === 0) fold.hot = clicked ?? hot
+  }
+  /**
+   * Moving between a layer step's globe and the sheets folds one into the other;
+   * a move during a fold turns it from where it is. Reduced motion cuts.
+   */
+  function steer(previous: ReturnType<typeof mode> | undefined, left: StepId | undefined, leftStarted: number) {
+    const m = mode()
+    if (still()) {
+      fold = undefined
+      return
+    }
+    const now = performance.now()
+    if (m === 'sheets' || m === 'reveal') {
+      if (fold) retarget(1)
+      else if (m === 'sheets' && previous !== 'sheets' && previous !== 'reveal') {
+        // From the globe of the step left, or (a first open, back from the editor) the last layer's.
+        const fromPlate = previous === 'plate' && isLayer(left)
+        fold = {
+          from: 0,
+          to: 1,
+          at: now,
+          step: fromPlate ? left : layers[layers.length - 1],
+          started: fromPlate ? leftStarted : now - DRAW_IN_MS,
+          frames: [],
+          draws: [],
+          begun: now,
+        }
+      }
+    } else if (m === 'plate' && isLayer(address!.step)) {
+      if (fold) {
+        retarget(0)
+        fold.step = address!.step
+        fold.started = now - DRAW_IN_MS
+      } else if (previous === 'sheets')
+        fold = {
+          from: 1,
+          to: 0,
+          at: now,
+          step: address!.step,
+          hot: clicked ?? hot,
+          started: now - DRAW_IN_MS,
+          frames: [],
+          draws: [],
+          begun: now,
+        }
+      // The globe arrives drawn: the fold draws its layers in.
+      if (fold) stepStarted = now - DRAW_IN_MS
+    }
   }
   function leave() {
     if (!address) return
@@ -961,8 +1067,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       })
       if (id === address?.step) b.setAttribute('aria-current', 'step')
       b.onclick = () => {
-        hot = undefined
+        // The gather keeps the clicked sheet lit; removing the focused button blurs it before the fold starts.
+        clicked = id
         go(id)
+        clicked = hot = undefined
       }
       const on = () => {
         if (hot === id) return
@@ -1036,9 +1144,13 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     return { cx: free.x + globeW / 2 + 10, cy: free.y + free.h * 0.47, r, legendX, legendW, phone }
   }
   /** On the orbit step the globe shrinks until the outermost moon fits. */
-  function plateRadius(base: { cx: number; r: number; legendX: number; phone: boolean }, g: ReturnType<typeof geometry>) {
+  function plateRadius(
+    base: { cx: number; r: number; legendX: number; phone: boolean },
+    g: ReturnType<typeof geometry>,
+    step: StepId | undefined = address?.step,
+  ) {
     const drawn = current?.prepared ?? shown
-    if (address?.step !== 'orbit' || !drawn) return base.r
+    if (step !== 'orbit' || !drawn) return base.r
     const half = base.phone ? g.free.w / 2 - 14 : Math.min(base.cx - g.free.x, base.legendX - base.cx) - 24
     const fit = (c: Companions) =>
       Math.min(base.r, half / Math.max(1.15, ...c.moons.map(m => m.orbit + m.radius * 2), ...c.rings.map(r => r.outer)))
@@ -1102,7 +1214,28 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     ctx.clearRect(0, 0, g.W, g.H)
     let animating = false
     const m = mode()
-    if (m === 'plate') animating = drawPlate(now, g, dpr)
+    if (fold) {
+      const u = foldAt(now)
+      const F = fold
+      if (F.last !== undefined) F.frames.push(started - F.last)
+      F.last = started
+      if (u === F.to) {
+        // The fold is over: the view it ends on draws from here, and its first frame is the fold's last.
+        metrics.folds.push({ to: F.to, ms: started - F.begun, frameMs: F.frames, drawMs: F.draws })
+        fold = undefined
+        if (F.to === 1) viewStarted = now - 60000
+        else stepStarted = now - DRAW_IN_MS
+        contextKey = ''
+        maybePrepare()
+      } else {
+        animating = drawFold(now, g, dpr, u)
+        if (reveal) reveal.start = now
+        F.draws.push(performance.now() - started)
+      }
+    }
+    if (fold) {
+      // Drawn above.
+    } else if (m === 'plate') animating = drawPlate(now, g, dpr)
     else if (m === 'sheets') animating = drawSheets(now, g)
     else {
       const started = performance.now()
@@ -1123,19 +1256,37 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (want !== ringTurn.to) ringTurn = { from: at(), to: want, at: now }
     return still() ? want : at()
   }
-  function drawPlate(now: number, g: ReturnType<typeof geometry>, dpr: number) {
+  /** The plate's globe this frame for a layer step: its geometry, ring turn, pose and map (the radius eases here). */
+  function plateView(now: number, g: ReturnType<typeof geometry>, step: StepId) {
     const base = plateGeometry(g)
-    const target = plateRadius(base, g)
+    const target = plateRadius(base, g, step)
     // A morph resizes on its own eased clock; a step change eases the radius here.
     if (!radius || still() || current) radius = target
     radius += (target - radius) * 0.18
     if (Math.abs(target - radius) < 0.3) radius = target
     const ring = ringAmount(now)
     const real = heldView ?? pose()
-    const map = new GlobeMap(base.cx, base.cy, radius).turn(ring > 0 ? blendPose(real, ringPose(real), ring) : real)
-    const active = Math.max(0, layers.indexOf(address!.step as LayerId))
+    const P = ring > 0 ? blendPose(real, ringPose(real), ring) : real
+    return { base, target, ring, P, map: new GlobeMap(base.cx, base.cy, radius).turn(P) }
+  }
+  /**
+   * A layer step's plate. `keep` below 1 draws the plate's own marks back (the
+   * fold to the sheets): layers retract, the legend un-types, leaders, axis and
+   * section shrink away.
+   */
+  function drawPlate(
+    now: number,
+    g: ReturnType<typeof geometry>,
+    dpr: number,
+    step: StepId = address!.step,
+    keep = 1,
+    view = plateView(now, g, step),
+    started = stepStarted,
+  ) {
+    const { base, target, ring, map } = view
+    const active = Math.max(0, layers.indexOf(step as LayerId))
     const activeId = layers[active]
-    const drawIn = still() ? 1 : ease(clamp01((now - stepStarted) / DRAW_IN_MS))
+    const drawIn = still() ? 1 : ease(clamp01((now - started) / DRAW_IN_MS))
     // A first drawing draws in; a new world arrives through a morph instead.
     const refresh = still() || !dataStarted ? 1 : ease(clamp01((now - dataStarted) / 500))
     const focusProgress = Math.min(drawIn, Math.max(refresh, drawIn < 1 ? 0 : 1))
@@ -1143,10 +1294,11 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     const options = {
       layers,
       active,
-      progress: (k: number) => (k === active ? focusProgress : 1),
+      progress: (k: number) => (k === active ? focusProgress : 1) * keep,
       t,
       alpha: 1,
       section: !g.phone || g.H > 560,
+      keep,
     }
     const drawn = current ? current.prepared : shown
     if (onlyLayer) {
@@ -1157,15 +1309,15 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     }
     // Context (every layer but the active one, the axis and the legend) is drawn on its own canvas and
     // composited, settled or not, so a morph's frames and the settled drawing are made the same way.
-    const turning = ring > 0 && ring < 1
-    const key = [shownKey, address!.step, g.W, g.H, radius.toFixed(2), dpr, ring, hot].join()
+    const turning = (ring > 0 && ring < 1) || keep < 1
+    const key = [shownKey, step, g.W, g.H, radius.toFixed(2), dpr, ring, hot].join()
     if (current || turning || key !== contextKey) {
       contextKey = current || turning ? '' : key
       cctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       cctx.clearRect(0, 0, g.W, g.H)
       drawGlobe(cctx, drawn, map, { ...options, part: 'context' })
-      drawAxis(cctx, map, 1, base.phone ? g.W - 12 : base.legendX - 24)
-      drawPlateText(cctx, map, base, g, active, 1, drawn)
+      drawAxis(cctx, map, 1, base.phone ? g.W - 12 : base.legendX - 24, keep)
+      drawPlateText(cctx, map, base, g, active, 1, drawn, keep)
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.drawImage(context, 0, 0)
@@ -1185,18 +1337,34 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     active: number,
     alpha: number,
     drawn: Prepared | undefined,
+    keep = 1,
   ) {
+    if (keep <= 0) return
     const world = address!.world
+    // Drawing back: text un-types from its end, lines shrink toward where they start.
+    const typed = (text: string) => (keep >= 1 ? text : text.slice(0, Math.round(text.length * keep)))
+    const label = (
+      cc: CanvasRenderingContext2D,
+      text: string,
+      x: number,
+      y: number,
+      colour: string,
+      a: number,
+      align?: CanvasTextAlign,
+      font?: string,
+    ) => labelAt(cc, typed(text), x, y, colour, a, align, font)
+    const shrink = <T extends { ax: number; ay: number; ex: number; ey: number }>(l: T): T =>
+      keep >= 1 ? l : { ...l, ex: l.ax + (l.ex - l.ax) * keep, ey: l.ay + (l.ey - l.ay) * keep }
     if (base.phone) {
       // One callout: the active layer, labelled across the top.
       const id = layers[active]
       const numbers = layerNumbers(id, drawn, world)
       const y = g.free.y + 18
-      badge(c, 22, y, active + 1, ACC, alpha)
+      badge(c, 22, y, active + 1, ACC, alpha, keep)
       label(c, LONG_TITLES[id].toUpperCase(), 36, y, ACC, alpha, 'left', '600 11px ui-monospace, "SF Mono", Menlo, monospace')
       label(c, numbers.join(' · '), 36, y + 17, INK, alpha * 0.72, 'left', '10px ui-monospace, "SF Mono", Menlo, monospace')
       const [leader] = placeLeaders([{ index: active, id, y: y + 30, x: Math.min(g.W - 30, base.cx) }], drawn, map, 0)
-      if (leader) drawLeader(c, leader, ACC, alpha)
+      if (leader) drawLeader(c, shrink(leader), ACC, alpha)
       return
     }
     const rowH = Math.min(62, (g.free.h - 200) / layers.length)
@@ -1207,22 +1375,23 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     c.lineWidth = 1
     c.beginPath()
     c.moveTo(base.legendX, top - 10)
-    c.lineTo(base.legendX + base.legendW, top - 10)
+    c.lineTo(base.legendX + base.legendW * keep, top - 10)
     c.stroke()
     const leaders = placeLeaders(rows.filter(r => r.index <= active).reverse(), drawn, map, base.legendX)
-    for (const leader of leaders) drawLeader(c, leader, leader.index === active ? ACC : INK, alpha * (leader.index === active ? 1 : 0.55))
+    for (const leader of leaders)
+      drawLeader(c, shrink(leader), leader.index === active ? ACC : INK, alpha * (leader.index === active ? 1 : 0.55))
     for (const row of rows) {
       const k = row.index,
         reached = k <= active,
         on = k === active
       const colour = on || row.id === hot ? ACC : INK
       const a = alpha * (on || row.id === hot ? 1 : reached ? 0.78 : 0.28)
-      if (row.id === hot) {
+      if (row.id === hot && keep >= 1) {
         c.strokeStyle = rgba(ACC, alpha * 0.45)
         c.lineWidth = 1
         c.strokeRect(base.legendX - 3.5, row.y - 12.5, base.legendW + 7, rowH - 4)
       }
-      badge(c, base.legendX + 9, row.y, k + 1, colour, a)
+      badge(c, base.legendX + 9, row.y, k + 1, colour, a, keep)
       label(c, LONG_TITLES[row.id], base.legendX + 26, row.y, colour, a, 'left', `${on ? 600 : 500} 13px system-ui, sans-serif`)
       if (!reached) continue
       layerNumbers(row.id, drawn, world).forEach((line, j) =>
@@ -1236,12 +1405,14 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       by = g.free.y + g.free.h - bh - 22
     c.strokeStyle = rgba(INK, alpha * 0.35)
     c.lineWidth = 1
+    if (keep < 1) c.setLineDash([(bw + bh) * 2 * keep, (bw + bh) * 2 + 1])
     c.strokeRect(bx + 0.5, by + 0.5, bw, bh)
+    c.setLineDash([])
     c.beginPath()
     c.moveTo(bx, by + 22.5)
-    c.lineTo(bx + bw, by + 22.5)
+    c.lineTo(bx + bw * keep, by + 22.5)
     c.moveTo(bx + bw * 0.62, by)
-    c.lineTo(bx + bw * 0.62, by + 22)
+    c.lineTo(bx + bw * 0.62, by + 22 * keep)
     c.stroke()
     const mono = '10px ui-monospace, "SF Mono", Menlo, monospace'
     label(c, 'PLANETORY', bx + 8, by + 11.5, INK, alpha * 0.8, 'left', `600 ${mono}`)
@@ -1259,15 +1430,19 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     label(c, `${LONG_TITLES[layers[active]].toUpperCase()}`, bx + 8, by + 34, ACC, alpha, 'left', `600 ${mono}`)
     label(c, `${kind.label.toLowerCase()} · seed ${world.seed} · orthographic, radius 1`, bx + 8, by + 48, INK, alpha * 0.6, 'left', mono)
   }
-  function badge(c: CanvasRenderingContext2D, x: number, y: number, n: number, colour: string, a: number) {
+  function badge(c: CanvasRenderingContext2D, x: number, y: number, n: number, colour: string, a: number, keep = 1) {
+    if (keep >= 1) {
+      c.beginPath()
+      c.arc(x, y, 8, 0, Math.PI * 2)
+      c.fillStyle = rgba(BG, 1)
+      c.fill()
+    }
     c.beginPath()
-    c.arc(x, y, 8, 0, Math.PI * 2)
-    c.fillStyle = rgba(BG, 1)
-    c.fill()
+    c.arc(x, y, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * keep)
     c.strokeStyle = rgba(colour, a)
     c.lineWidth = 1
     c.stroke()
-    label(c, String(n), x, y + 0.5, colour, a, 'center', '600 9.5px ui-monospace, "SF Mono", Menlo, monospace')
+    if (keep > 0.5) label(c, String(n), x, y + 0.5, colour, a, 'center', '600 9.5px ui-monospace, "SF Mono", Menlo, monospace')
   }
   function drawLeader(c: CanvasRenderingContext2D, l: { ax: number; ay: number; ex: number; ey: number }, colour: string, a: number) {
     c.lineCap = 'round'
@@ -1325,9 +1500,29 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     const map = new GlobeMap(0, 0, 1).turn(pose())
     return map.sun
   }
-  function sheetLabel(c: CanvasRenderingContext2D, m: SheetMap, k: number, id: LayerId, g: ReturnType<typeof geometry>, a: number) {
+  function sheetLabel(
+    c: CanvasRenderingContext2D,
+    m: SheetMap,
+    k: number,
+    id: LayerId,
+    g: ReturnType<typeof geometry>,
+    a: number,
+    typed = 1,
+    ink = id === hot ? ACC : INK,
+  ) {
+    if (typed <= 0) return
     const [x, y] = sheetLabelPoint(m)
-    const ink = id === hot ? ACC : INK
+    // Typing in: text grows from its start, the tick from the sheet.
+    const label = (
+      cc: CanvasRenderingContext2D,
+      text: string,
+      x: number,
+      y: number,
+      colour: string,
+      a: number,
+      align?: CanvasTextAlign,
+      font?: string,
+    ) => labelAt(cc, typed >= 1 ? text : text.slice(0, Math.round(text.length * typed)), x, y, colour, a, align, font)
     const numbers = layerNumbers(id, current?.prepared ?? shown, address!.world)
     const mono = g.phone ? '9.5px ui-monospace, "SF Mono", Menlo, monospace' : '11px ui-monospace, "SF Mono", Menlo, monospace'
     const n = String(k + 1).padStart(2, '0')
@@ -1340,7 +1535,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     c.lineWidth = 0.8
     c.beginPath()
     c.moveTo(x - 6, y)
-    c.lineTo(x - 18, y)
+    c.lineTo(x - 6 - 12 * typed, y)
     c.stroke()
     label(c, `${n}  ${LONG_TITLES[id].toUpperCase()}`, x - 24, y - 7, ink, a * 0.95, 'right', `600 ${mono}`)
     label(c, numbers[0] ?? '', x - 24, y + 8, ink, a * 0.55, 'right', '10px ui-monospace, "SF Mono", Menlo, monospace')
@@ -1370,6 +1565,71 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     })
     if ((layers.some(id => id === 'weather' || id === 'flow') && !still() && frozen === undefined) || current) animating = true
     return animating
+  }
+
+  /**
+   * A frame of the fold at u (0 the step's globe, 1 the sheets): the plate's
+   * own marks draw back while each layer draws in as a sheet wrapped on the
+   * globe (to u 0.2); the globe un-pinches into a tube and unrolls flat as it
+   * turns to the sheets' tilt and moves to their place (0.2 to 0.62); then
+   * the sheets' frames draw in and the sheets lift apart into the stack, each
+   * label typing in (0.5 to 1). Both ends are the views' own drawings.
+   */
+  function drawFold(now: number, g: ReturnType<typeof geometry>, dpr: number, u: number) {
+    const F = fold!
+    const drawn = current ? current.prepared : shown
+    // Nothing to fold yet (a first open): hold at the globe.
+    if (!drawn) {
+      F.from = u
+      F.at = now
+    }
+    const view = plateView(now, g, F.step)
+    const keep = 1 - ease(clamp01(u / 0.2))
+    if (keep > 0) drawPlate(now, g, dpr, F.step, keep, view, F.started)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const grow = ease(clamp01((u - 0.03) / 0.2)),
+      pinch = 1 - ease(clamp01((u - 0.2) / 0.28)),
+      roll = 1 - ease(clamp01((u - 0.32) / 0.28)),
+      turnT = ease(clamp01((u - 0.22) / 0.38)),
+      move = ease(clamp01((u - 0.2) / 0.42)),
+      frameT = ease(clamp01((u - 0.5) / 0.2)),
+      tint = ease(clamp01((u - 0.2) / 0.3))
+    const L = sheetLayout(g)
+    const turn = poseTurn(view.P)
+    const s = blendTurn(turn.s, rotX(-TILT), turnT)
+    const ez = [s[2], s[5], s[8]]
+    // The tube (π radii tall) starts no taller than the globe it came from.
+    const tall = Math.PI / 2 + (1 - Math.PI / 2) * pinch
+    const start = Math.min(radius, (radius * 1.15) / tall)
+    const sun = sunOnPlanet()
+    const n = layers.length,
+      stagger = n > 1 ? Math.min(0.02, 0.18 / (n - 1)) : 0
+    const lit = F.to === 1 ? hot : F.hot
+    const t = clock(now)
+    layers.forEach((id, k) => {
+      const sep = ease(clamp01((u - 0.56 - k * stagger) / 0.26))
+      const m = new SheetMap()
+      m.s = s
+      m.e = s
+      m.lon0 = turn.lon0
+      m.roll = roll
+      m.pinch = pinch
+      m.perspective = SHEET_PERSPECTIVE * turnT
+      m.unit = start + (L.unit - start) * move
+      m.cx = view.base.cx + (L.cx - view.base.cx) * move
+      m.cy = view.base.cy + (L.cy - view.base.cy) * move
+      m.sun = sun
+      m.C = [-ez[0] * (1 - roll), -ez[1] * (1 - roll), -ez[2] * (1 - roll)]
+      m.lift = (k - (n - 1) / 2) * L.pitch * sep
+      // The step's layer keeps the accent on the globe; on the sheets only a highlighted one has it.
+      const c = mixColour(id === F.step ? ACC : INK, id === lit ? ACC : INK, tint)
+      // Sheets above the bottom one only cover what is below them once they are apart.
+      sheetFrame(ctx, m, c, 1, 0.92 * frameT * (k === 0 ? 1 : sep), frameT)
+      const flat = id === 'air' || id === 'orbit'
+      drawSheetLayer(ctx, id, drawn, m, { c, a: 0.95, prog: flat ? sep : grow, t, focus: true, age: 0, sheet: true })
+      sheetLabel(ctx, m, k, id, g, 1, sep, c)
+    })
+    return true
   }
 
   /* ------------------------------------------------------------- reveal --- */
@@ -1494,6 +1754,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       root.hidden = false
       root.classList.remove('leaving')
       document.body.dataset.wizard = 'open'
+      const left = isOpen ? address?.step : undefined
       const key = worldKey(next.world)
       // Another world (Back, Forward or New planet): morph to it from what is drawn, or start its first drawing.
       if (key !== (morph?.toKey ?? shownKey)) {
@@ -1511,7 +1772,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         layers = layersFor(next.world).map(s => s.id as LayerId)
       }
       if (push) history.pushState(null, '', url(next))
-      enter(previous)
+      enter(previous, left)
       if (reveal && previous === 'reveal') reveal = { start: performance.now() }
     },
     hide() {
