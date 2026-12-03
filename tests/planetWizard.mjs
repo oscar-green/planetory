@@ -1,0 +1,245 @@
+import { writeFile } from 'node:fs/promises'
+import { expect } from 'playwright/test'
+import { assertNoErrors, muted, watchPage } from './review.mjs'
+
+export const manifest = {
+  description:
+    'Planetory wizard: the front door, every step for a solid and a gas world, a choice, all layers, the reveal into the editor, New planet, shared links, phones and reduced motion',
+  needs: 'client',
+}
+
+const SOLID_STEPS = ['seed', 'plates', 'terrain', 'climate', 'water', 'light', 'air', 'weather', 'orbit', 'layers']
+const GAS_STEPS = ['seed', 'bands', 'flow', 'storms', 'orbit', 'layers']
+/** Address keys that are view state, not the world. */
+const VIEW_KEYS = new Set(['mute', 'wizard', 'view', 'time', 'speed', 'zoom', 'q', 'quality', 'play', 'sky', 'off'])
+const worldOf = url =>
+  [...new URL(url).searchParams]
+    .filter(([key]) => !VIEW_KEYS.has(key) && !key.startsWith('p.'))
+    .sort()
+    .map(pair => pair.join('='))
+    .join('&')
+
+export async function run({ browser, origin, artifacts }) {
+  const metrics = {}
+  const errors = []
+  const open = async (options = {}) => {
+    const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, ...options })
+    const page = await context.newPage()
+    watchPage(page, { errors })
+    return { context, page }
+  }
+  const capture = (page, name) => page.screenshot({ path: artifacts.file(`${name}.png`) })
+  /** Share of drawn pixels: line art on the wizard's (transparent) canvas while it shows, else the editor's lit planet. */
+  const lit = page =>
+    page.evaluate(() => {
+      const wizard = document.getElementById('wizard')
+      const showing = wizard && !wizard.hidden && Number(getComputedStyle(wizard).opacity) > 0.5
+      const canvas = showing
+        ? wizard.querySelector('canvas')
+        : document.querySelector('iframe[data-visible="true"]')?.contentDocument?.querySelector('canvas')
+      if (!canvas || !canvas.width) return 0
+      const w = 200,
+        h = 125
+      const small = new OffscreenCanvas(w, h),
+        ctx = small.getContext('2d')
+      ctx.drawImage(canvas, 0, 0, w, h)
+      const pixels = ctx.getImageData(0, 0, w, h).data
+      let count = 0
+      for (let i = 0; i < pixels.length; i += 4) if (showing ? pixels[i + 3] > 8 : pixels[i] + pixels[i + 1] + pixels[i + 2] > 60) count++
+      return count / (w * h)
+    })
+  /** Watches the stage several times a second and keeps the darkest reading. */
+  const watchStage = page => {
+    let lowest = 1,
+      stopped = false
+    const loop = async () => {
+      while (!stopped) {
+        lowest = Math.min(lowest, await lit(page).catch(() => 1))
+        await page.waitForTimeout(80).catch(() => undefined)
+      }
+    }
+    const done = loop()
+    return async () => {
+      stopped = true
+      await done
+      return lowest
+    }
+  }
+  const wizardState = page => page.evaluate(() => window.planetoryWizard.state())
+  const settled = async page => {
+    await expect.poll(async () => (await wizardState(page)).shown, { timeout: 60000 }).toBe(true)
+    await page.waitForTimeout(1300)
+  }
+  const step = page => new URL(page.url()).searchParams.get('wizard')
+  const checkBrand = async page => {
+    const text = await page.evaluate(
+      () => `${document.title} ${document.body.innerText} ${document.querySelector('.wz-canvas')?.getAttribute('aria-label') ?? ''}`,
+    )
+    expect(text).toContain('Planetory')
+  }
+
+  const { context, page } = await open()
+  try {
+    // The front door: no world in the address starts the wizard, with a drawing at once.
+    await page.goto(muted('/lab/planet-viewer.html', origin))
+    await expect(page.locator('#wizard')).toBeVisible()
+    await expect(page.locator('.wz-hero')).toContainText('Planetory builds whole planets')
+    await expect(page.getByRole('button', { name: /Start with plates/ })).toBeVisible()
+    await expect.poll(() => lit(page), { timeout: 2000 }).toBeGreaterThan(0.02)
+    await settled(page)
+    await checkBrand(page)
+
+    // Walk every solid step with the Next button; each is in the address.
+    const watching = watchStage(page)
+    for (const [index, id] of SOLID_STEPS.entries()) {
+      if (index > 0) await page.locator('.wz-next').click()
+      await expect.poll(() => step(page) ?? 'seed').toBe(id)
+      await settled(page)
+      expect(await lit(page), `${id} drawn`).toBeGreaterThan(0.02)
+      await checkBrand(page)
+      await capture(page, `solid-${String(index + 1).padStart(2, '0')}-${id}`)
+    }
+    // Back and forward walk the steps.
+    await page.goBack()
+    await expect.poll(() => step(page)).toBe('orbit')
+    await page.goForward()
+    await expect.poll(() => step(page)).toBe('layers')
+
+    // A choice regenerates the data; the old drawing stays up with the spinner meanwhile.
+    await page
+      .locator('.wz-rail')
+      .getByRole('button', { name: /Terrain/ })
+      .click()
+    await expect.poll(() => step(page)).toBe('terrain')
+    await settled(page)
+    const before = page.url()
+    await page.locator('#wizard').getByRole('radio', { name: 'More', exact: true }).click()
+    await expect(page.locator('.wz-busy')).toBeVisible()
+    await expect(page.locator('.wz-busy .spinner')).toBeVisible()
+    expect(await lit(page), 'old drawing stays up').toBeGreaterThan(0.02)
+    await capture(page, 'solid-choice-spinner')
+    await settled(page)
+    expect(new URL(page.url()).searchParams.get('seaLevel')).not.toBeNull()
+    expect(worldOf(page.url())).not.toBe(worldOf(before))
+    await expect(page.locator('#wizard').getByRole('radio', { name: 'More', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await capture(page, 'solid-choice-more-land')
+    metrics.choice = await page.evaluate(() => window.planetoryWizard.metrics)
+    // The choice survives a reload of the same address.
+    await page.reload()
+    await settled(page)
+    await expect(page.locator('#wizard').getByRole('radio', { name: 'More', exact: true })).toHaveAttribute('aria-checked', 'true')
+
+    // All layers opens from any step.
+    await page.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
+    await expect.poll(() => step(page)).toBe('layers')
+    await settled(page)
+    await capture(page, 'solid-all-layers')
+    const chosen = worldOf(page.url())
+
+    // The reveal: the sheets roll into the globe and the editor takes over with the same world.
+    await page.waitForTimeout(6000)
+    await page.locator('.wz-next').click()
+    // Eight frames on the clock across the 2.9 s curl and the cross-fade after it.
+    const revealed = Date.now()
+    for (let frame = 0; frame < 8; frame++) {
+      await page.waitForTimeout(Math.max(0, revealed + 100 + frame * 455 - Date.now()))
+      await capture(page, `reveal-${frame}`)
+    }
+    await expect(page.locator('#wizard')).toBeHidden({ timeout: 120000 })
+    expect(await watching(), 'the stage never went blank').toBeGreaterThan(0.02)
+    expect(new URL(page.url()).searchParams.has('wizard')).toBe(false)
+    expect(worldOf(page.url())).toBe(chosen)
+    await expect(page.locator('body')).toHaveAttribute('data-ready', 'true')
+    await expect(page.locator('#world-name')).toContainText('Continents')
+    await page.waitForTimeout(600)
+    await capture(page, 'solid-editor')
+    metrics.solid = await page.evaluate(() => window.planetoryWizard.metrics)
+
+    // The editor's New planet starts the wizard with the same kind and a new seed.
+    await expect(page.getByRole('button', { name: 'New planet' })).toBeVisible()
+    await page.getByRole('button', { name: 'New planet' }).hover()
+    await capture(page, 'editor-new-planet')
+    await page.getByRole('button', { name: 'New planet' }).click()
+    await expect(page.locator('#wizard')).toBeVisible()
+    await expect.poll(() => step(page)).toBe('seed')
+    expect(new URL(page.url()).searchParams.get('kind')).toBe('continents')
+    await settled(page)
+    await capture(page, 'new-planet-wizard')
+    // Back returns to the editor; forward to the wizard.
+    await page.goBack()
+    await expect(page.locator('#wizard')).toBeHidden()
+    await page.goForward()
+    await expect(page.locator('#wizard')).toBeVisible()
+    // Skipping is always possible.
+    await page.locator('#wizard').getByRole('button', { name: 'Skip to editor' }).click()
+    await expect(page.locator('#wizard')).toBeHidden()
+    await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
+
+    // A gas world, from a shared link.
+    await page.goto(muted('/lab/planet-viewer.html?wizard=seed&kind=giant&seed=5', origin))
+    for (const [index, id] of GAS_STEPS.entries()) {
+      if (index > 0) await page.locator('.wz-next').click()
+      await expect.poll(() => step(page)).toBe(id)
+      await settled(page)
+      expect(await lit(page), `${id} drawn`).toBeGreaterThan(0.02)
+      await checkBrand(page)
+      await capture(page, id === 'layers' ? 'gas-all-layers' : `gas-${String(index + 1).padStart(2, '0')}-${id}`)
+    }
+    const gasWorld = worldOf(page.url())
+    await page.waitForTimeout(4000)
+    await page.locator('.wz-next').click()
+    await expect(page.locator('#wizard')).toBeHidden({ timeout: 120000 })
+    expect(worldOf(page.url())).toBe(gasWorld)
+    await expect(page.locator('#world-name')).toContainText('Banded giant')
+    metrics.gas = await page.evaluate(() => window.planetoryWizard.metrics)
+
+    // A shared link into the middle of the wizard opens that step.
+    await page.goto(muted('/lab/planet-viewer.html?wizard=water&kind=continents&seed=7&liquid=tar', origin))
+    await settled(page)
+    await expect(page.locator('#wizard').getByRole('radio', { name: 'Tar', exact: true })).toHaveAttribute('aria-checked', 'true')
+    // An editor link opens the editor.
+    await page.goto(muted('/lab/planet-viewer.html?kind=ice&seed=3', origin))
+    await expect(page.locator('#wizard')).toBeHidden()
+    await expect(page.locator('#world-name')).toContainText('Ice world')
+  } finally {
+    await context.close()
+  }
+
+  // Phones: the card below the drawing, nothing wider than the screen, the next action in view.
+  const phone = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+  try {
+    const p = phone.page
+    for (const id of ['seed', 'terrain', 'weather', 'layers']) {
+      await p.goto(muted(`/lab/planet-viewer.html?wizard=${id}&kind=continents&seed=7`, origin))
+      await settled(p)
+      expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390)
+      await expect(p.locator('.wz-next')).toBeInViewport()
+      expect(await lit(p)).toBeGreaterThan(0.02)
+      await capture(p, `phone-${id}`)
+    }
+    await p.goto(muted('/lab/planet-viewer.html?wizard=layers&kind=giant&seed=5', origin))
+    await settled(p)
+    await capture(p, 'phone-gas-layers')
+  } finally {
+    await phone.context.close()
+  }
+
+  // Reduced motion: no draw-in and no curl; the reveal cuts to the editor once it is ready.
+  const still = await open({ reducedMotion: 'reduce' })
+  try {
+    const p = still.page
+    await p.goto(muted('/lab/planet-viewer.html?wizard=layers&kind=continents&seed=7', origin))
+    await settled(p)
+    await expect(p.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
+    const started = Date.now()
+    await p.locator('.wz-next').click()
+    await expect(p.locator('#wizard')).toBeHidden({ timeout: 10000 })
+    metrics.reducedRevealMs = Date.now() - started
+    expect(metrics.reducedRevealMs).toBeLessThan(1500)
+  } finally {
+    await still.context.close()
+  }
+
+  await writeFile(artifacts.file('metrics.json'), `${JSON.stringify(metrics, null, 2)}\n`)
+  assertNoErrors(errors)
+}

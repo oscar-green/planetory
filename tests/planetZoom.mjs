@@ -11,7 +11,7 @@ export async function checkViewerZoom({ browser, origin, artifacts }) {
   try {
     for (const speed of [3, 14, 35])
       for (const direction of [-1, 1]) {
-        await page.goto(muted('/lab/planet-viewer.html?time=10000&zoom=3', origin))
+        await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=3', origin))
         await ready()
         const box = await page.locator('#gesture').boundingBox()
         const clip = { x: box.x + box.width / 2 - 240, y: box.y + box.height / 2 - 200, width: 480, height: 400 }
@@ -39,6 +39,7 @@ export async function checkViewerZoom({ browser, origin, artifacts }) {
 
     assertNoErrors(errors)
   } finally {
+    artifacts.summary?.({ seams, maxRatio: Math.max(...seams.map(sample => sample.ratio)), limit: 2.5 })
     await context.close()
   }
 }

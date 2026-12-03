@@ -1,27 +1,58 @@
 import { checkViewerZoom } from './planetZoom.mjs'
 import { chromium } from 'playwright'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createServer } from 'vite'
-import { run } from './planetViewer.mjs'
+import { run as editor } from './planetViewer.mjs'
+import { run as wizard } from './planetWizard.mjs'
+
+const args = process.argv.slice(2)
+const option = name => args[args.indexOf(name) + 1]
+const only = args.includes('--only') ? option('--only') : undefined
+const repeat = args.includes('--repeat') ? Number(option('--repeat')) : 1
+const checks = { wizard, editor, zoom: checkViewerZoom }
+if (only && !(only in checks)) throw new Error(`Unknown browser check: ${only}`)
+if (!Number.isInteger(repeat) || repeat < 1) throw new Error('Repeat must be a positive integer')
 const server = await createServer({ server: { port: 5354, strictPort: true, open: false } })
 await server.listen()
-const browser = await chromium.launch({
-  channel: 'chrome',
-  headless: true,
-  args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--mute-audio'],
-})
+let browser
+const results = []
 const directory = resolve('.artifacts/browser')
 mkdirSync(directory, { recursive: true })
 try {
-  await run({
-    browser,
-    origin: 'http://127.0.0.1:5354',
-    artifacts: { summary: value => console.log(JSON.stringify(value)), file: name => resolve(directory, name) },
+  browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--mute-audio'],
   })
-  await checkViewerZoom({ browser, origin: 'http://127.0.0.1:5354', artifacts: { file: name => resolve(directory, name) } })
-  console.log('Lab browser checks passed')
+  for (let iteration = 1; iteration <= repeat; iteration++) {
+    for (const [name, check] of Object.entries(checks)) {
+      if (only && name !== only) continue
+      const destination = resolve(directory, `${name}-${iteration}`)
+      mkdirSync(destination, { recursive: true })
+      const measurements = []
+      const result = { name, iteration, passed: false, measurements }
+      try {
+        await check({
+          browser,
+          origin: 'http://127.0.0.1:5354',
+          artifacts: {
+            summary: value => measurements.push(value),
+            file: name => resolve(destination, name),
+          },
+        })
+        result.passed = true
+      } catch (error) {
+        result.error = String(error)
+        process.exitCode = 1
+      }
+      results.push(result)
+      writeFileSync(resolve(destination, 'result.json'), JSON.stringify(result, null, 2) + '\n')
+      console.log(JSON.stringify(result))
+    }
+  }
 } finally {
-  await browser.close()
+  await browser?.close()
   await server.close()
+  writeFileSync(resolve(directory, `results-${only ?? 'all'}.json`), JSON.stringify(results, null, 2) + '\n')
 }

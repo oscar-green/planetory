@@ -39,3 +39,6 @@ export { createWeatherSim } from './surface/weatherSim.js'
 export { installPlanetSurfaceWorker, type SurfaceRequest, type SurfaceTiming } from './surface/workerRuntime.js'
 export { buildLandMaps } from './surface/landMaps.js'
 export type { ValleyRequest } from './tuning.js'
+
+export { moonLayout, ringLayout } from './companions.js'
+export { scalarPixels } from './surface/detailNoise.js'

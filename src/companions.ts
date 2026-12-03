@@ -329,7 +329,9 @@ export function createRing(planetRadius: number, random: () => number, vicinityS
  * alongside the geometry.
  */
 export function createMoonTexture(random: () => number, tint: THREE.Color, defer = false) {
-  const recipe = createMoonTextureRecipe(random, tint)
+  return moonTexture(createMoonTextureRecipe(random, tint), defer)
+}
+function moonTexture(recipe: ReturnType<typeof createMoonTextureRecipe>, defer: boolean) {
   const pixels = defer ? undefined : generateMoonPixels(recipe)
   const texture = new THREE.DataTexture(pixels?.field ?? new Uint8Array(0), MOON_TEXTURE_WIDTH, MOON_TEXTURE_HEIGHT, THREE.RGBAFormat)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -339,6 +341,50 @@ export function createMoonTexture(random: () => number, tint: THREE.Color, defer
   texture.generateMipmaps = true
   texture.needsUpdate = !defer
   return { texture, recipe }
+}
+
+/**
+ * Where a moon orbits and how big it is, drawn from the moon stream in the
+ * fixed order a seed always gives the same moons with. Plain numbers, in the
+ * units of `planetRadius`; the texture recipe consumes its share of the stream.
+ */
+export function moonLayout(options: {
+  planetRadius: number
+  random: () => number
+  index: number
+  /** The planet has a ring the moon must orbit outside of. */
+  ringed: boolean
+  /** That ring's outer edge in planet radii, when it is not the seeded ring's. */
+  ringOuter?: number
+  /** Multiplies the seeded size. */
+  size?: number
+  /** Replaces the seeded rock colour, in linear light. */
+  tint?: { r: number; g: number; b: number }
+}) {
+  const { planetRadius, random, index } = options
+  const radius = planetRadius * (MOON_RADIUS_MIN + random() * MOON_RADIUS_RANGE) * (options.size ?? 1)
+  const shade = 0.55 + random() * 0.3
+  // Rocky bodies are never neutral grey: a little warm or a little cold.
+  const temperature = random() * 2 - 1
+  const seeded = { r: shade * (1 + Math.max(0, temperature) * 0.16), g: shade, b: shade * (1 + Math.max(0, -temperature) * 0.2) }
+  const recipe = createMoonTextureRecipe(random, options.tint ?? seeded)
+  return {
+    radius,
+    seeded,
+    recipe,
+    // A second moon is spaced outside the first so their paths cannot
+    // overlap, and a ring pushes both clear of its outer edge — raising the
+    // floor rather than scaling, which would fling them out of frame.
+    orbitRadius:
+      planetRadius *
+      Math.max(
+        MOON_ORBIT_MIN + index * MOON_ORBIT_SPACING + random() * MOON_ORBIT_RANGE,
+        options.ringed ? (options.ringOuter ?? RING_OUTER_SCALE) + MOON_RING_CLEARANCE + index * MOON_ORBIT_SPACING : 0,
+      ),
+    /** Radians per second of clock time. */
+    speed: ((Math.PI * 2) / MOON_ORBIT_SECONDS) * (MOON_ORBIT_SPEED_MIN + random() * MOON_ORBIT_SPEED_RANGE),
+    phase: random() * Math.PI * 2,
+  }
 }
 
 /** One moon, drawing from the moon stream in a fixed order so a seed always gives the same moons. */
@@ -359,14 +405,11 @@ export function createMoon(options: {
   /** Replaces the seeded rock colour, in linear light. */
   tint?: THREE.Color
 }) {
-  const { planetRadius, random, seed, index } = options
-  const radius = planetRadius * (MOON_RADIUS_MIN + random() * MOON_RADIUS_RANGE) * (options.size ?? 1)
-  const shade = 0.55 + random() * 0.3
-  // Rocky bodies are never neutral grey: a little warm or a little cold.
-  const temperature = random() * 2 - 1
-  const seeded = new THREE.Color(shade * (1 + Math.max(0, temperature) * 0.16), shade, shade * (1 + Math.max(0, -temperature) * 0.2))
-  const tint = options.tint ?? seeded
-  const { texture, recipe } = createMoonTexture(random, tint, options.deferTexture)
+  const { seed, index } = options
+  const layout = moonLayout(options)
+  const { radius, recipe } = layout
+  const tint = options.tint ?? new THREE.Color(layout.seeded.r, layout.seeded.g, layout.seeded.b)
+  const { texture } = moonTexture(recipe, options.deferTexture ?? false)
   // Procedural craters and relief replace sampling the baked texture; the
   // texture still prepares through the worker so preparation is unchanged.
   const mesh = new THREE.Mesh(
@@ -388,27 +431,28 @@ export function createMoon(options: {
     ),
   )
   mesh.layers.enable(CELESTIAL_OCCLUDER_LAYER)
-  return {
-    mesh,
-    texture,
-    recipe,
-    radius,
-    // A second moon is spaced outside the first so their paths cannot
-    // overlap, and a ring pushes both clear of its outer edge — raising the
-    // floor rather than scaling, which would fling them out of frame.
-    orbitRadius:
-      planetRadius *
-      Math.max(
-        MOON_ORBIT_MIN + index * MOON_ORBIT_SPACING + random() * MOON_ORBIT_RANGE,
-        options.ringed ? (options.ringOuter ?? RING_OUTER_SCALE) + MOON_RING_CLEARANCE + index * MOON_ORBIT_SPACING : 0,
-      ),
-    speed: ((Math.PI * 2) / MOON_ORBIT_SECONDS) * (MOON_ORBIT_SPEED_MIN + random() * MOON_ORBIT_SPEED_RANGE),
-    phase: random() * Math.PI * 2,
-  }
+  return { mesh, texture, recipe, radius, orbitRadius: layout.orbitRadius, speed: layout.speed, phase: layout.phase }
 }
 export type Moon = ReturnType<typeof createMoon>
 
 export type RingBandSpec = Readonly<{ inner: number; outer: number; opacity: number; color: string }>
+
+/**
+ * Each band's seeded gaps (centre and width as fractions across the band,
+ * depth as lost opacity) and ringlet tint, drawn from the ring stream in the
+ * order the ring texture uses them. Plain numbers.
+ */
+export function ringLayout(bands: readonly RingBandSpec[], random: () => number) {
+  return bands.map(band => {
+    const gaps = Array.from({ length: RING_GAPS_MIN + Math.floor(random() * RING_GAPS_RANGE) }, () => ({
+      center: 0.15 + random() * 0.7,
+      width: 0.015 + random() * 0.05,
+      depth: 0.45 + random() * 0.5,
+    }))
+    const tint = 0.72 + random() * 0.28
+    return { band, gaps, tint }
+  })
+}
 
 /**
  * Several ring bands as one annulus from the innermost to the outermost edge,
@@ -424,15 +468,7 @@ export function createBandedRing(
 ) {
   const inner = Math.min(...bands.map(b => b.inner)),
     outer = Math.max(...bands.map(b => b.outer))
-  const profiles = bands.map(band => {
-    const gaps = Array.from({ length: RING_GAPS_MIN + Math.floor(random() * RING_GAPS_RANGE) }, () => ({
-      center: 0.15 + random() * 0.7,
-      width: 0.015 + random() * 0.05,
-      depth: 0.45 + random() * 0.5,
-    }))
-    const tint = 0.72 + random() * 0.28
-    return { band, gaps, tint, colour: new THREE.Color(band.color) }
-  })
+  const profiles = ringLayout(bands, random).map(profile => ({ ...profile, colour: new THREE.Color(profile.band.color) }))
   const size = RING_TEXTURE_SIZE * RING_RINGLET_FACTOR
   const data = new Uint8Array(size * 4)
   const colour = new THREE.Color()

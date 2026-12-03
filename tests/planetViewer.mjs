@@ -72,7 +72,7 @@ export async function run({ browser, origin, artifacts }) {
   const builds = async () => Number(await body.getAttribute('data-build'))
 
   try {
-    await page.goto(muted('/lab/planet-viewer.html?time=600', origin))
+    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=600', origin))
     await ready()
     await expect(page.locator('#metrics')).toContainText('GPU')
     await expect(page).toHaveTitle('Planetory')

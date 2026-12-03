@@ -6,7 +6,7 @@ type Lattice = { pixels?: Uint8Array<ArrayBuffer>; texture?: THREE.Data3DTexture
 const lattices: Record<NoiseKind, Lattice> = { scalar: { owners: 0 }, corners: { owners: 0 } }
 
 /** Numeric lattice for cosmetic weather/colour, never height or land/water data. */
-function scalarPixels() {
+export function scalarPixels() {
   const data = new Uint8Array(DETAIL_NOISE_SIZE ** 3)
   for (let i = 0; i < data.length; i++) {
     let hash = Math.imul(i ^ 0x6d2b79f5, 0x7feb352d)

@@ -61,7 +61,12 @@ export async function checkViewerMotion({ browser, origin, artifacts }) {
     errors = []
   watchPage(page, { errors })
   const open = async (extra = '') => {
-    await page.goto(muted(`/lab/planet-viewer.html?time=10000&view=globe&${extra.includes('zoom=') ? '' : 'zoom=2.4&'}${extra}`, origin))
+    await page.goto(
+      muted(
+        `/lab/planet-viewer.html?kind=continents&seed=1&time=10000&view=globe&${extra.includes('zoom=') ? '' : 'zoom=2.4&'}${extra}`,
+        origin,
+      ),
+    )
     await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
     await page.waitForTimeout(600)
   }

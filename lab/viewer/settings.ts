@@ -89,14 +89,13 @@ export function readSettings(search: string): Settings & { problem?: string } {
   return s
 }
 
-/** The shareable address-bar query; defaults are omitted. */
+/**
+ * The shareable address-bar query. It always names the world, because an
+ * address without one opens the wizard; other defaults are omitted.
+ */
 export function settingsQuery(s: Settings): URLSearchParams {
   const d = defaults(),
     q = worldToParams(s.world)
-  if (s.world.kind === d.world.kind && q.get('seed') === '1' && q.size === 2) {
-    q.delete('kind')
-    q.delete('seed')
-  }
   for (const key of ['view', 'time', 'speed', 'zoom'] as const) if (s[key] !== d[key]) q.set(key, String(s[key]))
   const orientation = orientationText(s.orientation)
   if (orientation !== '0,0,0,1') q.set('q', orientation)
@@ -123,6 +122,10 @@ const fieldLabel = (key: string) =>
 export function copySettings(s: Settings): string {
   const q = settingsQuery(s),
     lines = ['Planetory']
+  if (JSON.stringify(s.world) === JSON.stringify(defaults().world)) {
+    q.delete('kind')
+    q.delete('seed')
+  }
   for (const [key, value] of q) {
     const p = LOOK_PARAMETERS.find(p => `p.${p.id}` === key)
     const label = p ? `${p.label} (${p.id})` : key === 'q' ? 'orientation (quaternion)' : (fieldLabel(key) ?? key)

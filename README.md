@@ -5,7 +5,7 @@ with TypeScript declarations. The generator also runs in plain Node.
 
 ## Install and draw
 
-Install a packed release with `npm install ./planetory-0.1.0.tgz three`.
+Install a packed release with `npm install ./planetory-0.1.2.tgz three`.
 The host supplies one shared copy of three.js.
 
 ```js
@@ -40,7 +40,8 @@ otherwise prepare a replacement system and retain the current picture until read
 ## Entries
 
 - `planetory`: world format, validation, kinds, resolution, features, look parameters,
-  host configuration and `createPlanetSystem`.
+  host configuration, `createPlanetSystem` and `createBlueprint` (plus its sampling,
+  contour and transferable-buffer helpers).
 - `planetory/generator`: bodies, definitions, climates, palettes, seeds, noise,
   topology, sizing, terrain, region sampling, gas weather and habitable-world factory.
   This entry needs neither three.js nor the DOM.
@@ -84,6 +85,33 @@ run `npm run build -- --watch` in another terminal while editing. Chrome is used
 by the Playwright browser check. There is no hosted CI.
 
 `src/` contains the package, `lab/viewer/` the editor, `tests/` its checks and
-`docs/` its contracts. Future guided authoring pages fit beside `lab/viewer/`.
+`docs/` its contracts. The wizard lives in `lab/viewer/wizard/`.
 Only `dist/`, this README and LICENSE ship in the tarball. `dist/` retains one
 standard ESM file per source module, declarations and source maps.
+
+## Guided authoring and blueprints
+
+The lab address without a world opens the wizard. Choose a kind and seed, then
+walk through the world's layers, inspect **All layers**, and reveal the same world
+in the editor. An address with `kind` and `seed` opens the editor directly; its
+**New planet** button returns to the wizard. Steps and choices are shareable in
+the address. Back and Forward retain the world. Phone layouts and reduced motion
+are supported. See [the wizard and blueprint contract](docs/wizard.md).
+
+```js
+import { createBlueprint, newWorld, sampleClimate, blueprintBuffers } from 'planetory'
+
+// Run expensive solid-world generation in your own worker.
+const blueprint = createBlueprint(newWorld('continents', 7))
+if (blueprint.body === 'solid') {
+  const climate = sampleClimate(blueprint, [1, 0, 0])
+  console.log(climate)
+}
+// Inside a worker: transfer instead of copying the typed arrays.
+postMessage(blueprint, { transfer: blueprintBuffers(blueprint) })
+```
+
+Blueprints contain typed arrays and numbers, not render objects. They expose the
+same seeded geography and companion layout. Wind is approximate, plate outlines
+use a coarser grid, and the drawing is static at clock zero; simulated GPU cloud
+shapes are deliberately omitted. The contract explains these limits.

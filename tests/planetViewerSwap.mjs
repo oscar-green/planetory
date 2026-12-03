@@ -12,7 +12,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await expect(page.locator('iframe')).toHaveCount(1)
   }
   try {
-    await page.goto(muted('/lab/planet-viewer.html?time=10000&zoom=2.4', origin))
+    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=2.4', origin))
     await settled()
     for (const section of ['features', 'light']) await page.locator(`details[data-section="${section}"] summary`).click()
     // Sample actual visible canvas pixels every paint, not just iframe presence.

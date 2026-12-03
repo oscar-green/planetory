@@ -5,8 +5,9 @@ import { newWorld, PLANET_FEATURES } from '../src/index.js'
 import { identityOrientation, readOrientation, turnOrientation } from '../lab/viewer/orientation.js'
 import { copySettings, defaults, frameQuery, preparationKey, readSettings, settingsQuery } from '../lab/viewer/settings.js'
 
-test('viewer settings round-trip through the address bar, with defaults omitted', () => {
-  assert.equal(settingsQuery(defaults()).toString(), '')
+test('viewer settings round-trip through the address bar, naming the world and omitting view defaults', () => {
+  // An address without a world opens the wizard, so the editor's address always names one.
+  assert.equal(settingsQuery(defaults()).toString(), 'kind=continents&seed=1')
   const state = readSettings(
     '?kind=giant&style=violet&seed=420&bands=14&c.band1=ff8800&rings=1.3:2:0.6:c8b89a&view=close&time=350.25&speed=300&play=1&quality=low&q=0,0.6,0,0.8&zoom=2&off=air,rivers&p.erosionStrength=0.25&p.exposure=2',
   )
@@ -18,7 +19,7 @@ test('viewer settings round-trip through the address bar, with defaults omitted'
   assert.equal(state.world.rings?.length, 1)
   assert.equal(state.zoom, 2)
   assert.deepEqual(state.off, ['rivers', 'air'])
-  assert.equal(settingsQuery({ ...defaults(), world: newWorld('continents', 1) }).toString(), '')
+  assert.equal(settingsQuery({ ...defaults(), world: newWorld('continents', 1) }).toString(), 'kind=continents&seed=1')
 })
 
 test('a broken world in the address falls back to the default and says why', () => {

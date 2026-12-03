@@ -6,6 +6,7 @@ import {
   DAY_SECONDS,
   LOOK_PARAMETERS,
   MAX_RING_BANDS,
+  newWorld,
   NUMBER_FIELDS,
   PLANET_FEATURES,
   resolveWorld,
@@ -36,6 +37,8 @@ import {
   type Settings,
 } from './settings.js'
 import type { FrameMessage } from './frame.js'
+import { readWizard } from './wizard/steps.js'
+import { createWizard } from './wizard/wizard.js'
 
 if (!import.meta.env.DEV) throw new Error('Development only')
 
@@ -102,6 +105,8 @@ const startupProblem = (readSettings(location.search) as { problem?: string }).p
 function persist() {
   clearTimeout(urlTimer)
   urlTimer = window.setTimeout(() => {
+    // The wizard owns the address while it is open.
+    if (wizard.open) return
     const q = settingsQuery(state)
     history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}`)
   }, 120)
@@ -1013,13 +1018,58 @@ function tick(now: number) {
   previous = now
   requestAnimationFrame(tick)
 }
+
+/* -------------------------------------------------------------- wizard --- */
+
+/** The editor as the wizard's reveal ends: this world, the globe framing, the clock at zero. */
+function revealState(world: WorldDescription): Settings {
+  return { ...state, world, view: 'globe', orientation: identityOrientation(), zoom: 1, time: 0, playing: false }
+}
+const wizard = createWizard(element('wizard'), {
+  prepare(world) {
+    state = revealState(world)
+    changed()
+  },
+  ready(world) {
+    const wanted = revealState(world)
+    return Boolean(
+      ready && visible && !preparing && visible.key === preparationKey(wanted) && JSON.stringify(state.world) === JSON.stringify(world),
+    )
+  },
+  disc() {
+    const rect = element('stage').getBoundingClientRect()
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, r: (FRAMINGS.globe.fill * rect.height) / 2 }
+  },
+  open(world, replace) {
+    state = revealState(world)
+    history[replace ? 'replaceState' : 'pushState'](null, '', `${location.pathname}?${settingsQuery(state)}`)
+    wizard.hide()
+    renderControls()
+    changed()
+  },
+})
+const newPlanet = element('new-planet')
+newPlanet.prepend(icon('plus'))
+newPlanet.onclick = () =>
+  wizard.show({ step: 'seed', world: newWorld(state.world.kind, crypto.getRandomValues(new Uint32Array(1))[0]) }, true)
+
 window.addEventListener('popstate', () => {
+  const address = readWizard(location.search)
+  if (address) {
+    wizard.show(address)
+    return
+  }
+  wizard.hide()
   state = readSettings(location.search)
   renderControls()
   changed()
 })
 if (startupProblem) status.textContent = `The address held an invalid world (${startupProblem}); showing the default one.`
 renderControls()
-changed()
-rebuild()
+const front = readWizard(location.search)
+if (front) wizard.show(front)
+else {
+  changed()
+  rebuild()
+}
 requestAnimationFrame(tick)

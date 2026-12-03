@@ -380,6 +380,46 @@ function coarseInputs(plan: Pick<TerrainPlan, 'definition' | 'island'>, batch: B
 }
 
 /**
+ * The plate that owns a direction, from the smooth inputs of point `index`
+ * in `coarse` (a batch's, as `placePoints` fills them). `warped` receives the
+ * warped direction ownership is decided at.
+ */
+export function plateOwner(
+  plates: Plates,
+  x: number,
+  y: number,
+  z: number,
+  coarse: ArrayLike<number>,
+  index: number,
+  warped: Float64Array,
+) {
+  const centre = plates.centre,
+    offset = index * Coarse.Count
+  // The large warp bends plate edges; the coastline warp keeps them from running straight.
+  const wiggle = coarse[offset + Coarse.CoastWarp] * 0.12
+  let qx = x + coarse[offset + Coarse.WarpX] * 0.42 + wiggle,
+    qy = y + coarse[offset + Coarse.WarpY] * 0.42 - wiggle,
+    qz = z + coarse[offset + Coarse.WarpZ] * 0.42 + wiggle * 0.5
+  const ql = 1 / Math.hypot(qx, qy, qz)
+  qx *= ql
+  qy *= ql
+  qz *= ql
+  let own = 0,
+    ownDot = -2
+  for (let p = 0; p < plates.count; p++) {
+    const d = qx * centre[p * 3] + qy * centre[p * 3 + 1] + qz * centre[p * 3 + 2]
+    if (d > ownDot) {
+      ownDot = d
+      own = p
+    }
+  }
+  warped[0] = qx
+  warped[1] = qy
+  warped[2] = qz
+  return own
+}
+
+/**
  * Plate geometry at each direction: crust bias, mountain belts, island arcs,
  * seafloor features, rifts and the distance to the nearest plate edge.
  */
@@ -393,27 +433,14 @@ function plateFeatures(
   out: Float64Array,
 ) {
   const { count: plateCount, centre, spin, continental, crust, buoyancy, inverseSeparation } = plates
-  const distances = new Float64Array(plateCount)
+  const distances = new Float64Array(plateCount),
+    q = new Float64Array(3)
   for (let i = 0; i < count; i++) {
     const o = i * Coarse.Count
-    // The large warp bends plate edges; the coastline warp keeps them from running straight.
-    const wiggle = coarse[o + Coarse.CoastWarp] * 0.12
-    let qx = X[i] + coarse[o + Coarse.WarpX] * 0.42 + wiggle,
-      qy = Y[i] + coarse[o + Coarse.WarpY] * 0.42 - wiggle,
-      qz = Z[i] + coarse[o + Coarse.WarpZ] * 0.42 + wiggle * 0.5
-    const ql = 1 / Math.hypot(qx, qy, qz)
-    qx *= ql
-    qy *= ql
-    qz *= ql
-    let own = 0,
-      ownDot = -2
-    for (let p = 0; p < plateCount; p++) {
-      const d = qx * centre[p * 3] + qy * centre[p * 3 + 1] + qz * centre[p * 3 + 2]
-      if (d > ownDot) {
-        ownDot = d
-        own = p
-      }
-    }
+    const own = plateOwner(plates, X[i], Y[i], Z[i], coarse, i, q)
+    const qx = q[0],
+      qy = q[1],
+      qz = q[2]
     const ox = centre[own * 3],
       oy = centre[own * 3 + 1],
       oz = centre[own * 3 + 2]

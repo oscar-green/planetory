@@ -151,3 +151,10 @@ Context restoration rebuilds GPU readiness. Disposal rejects unfinished readines
 read at construction; changing them does not mutate an existing compiled view.
 The high-level system owns its scene. Advanced hosts own scene ordering, readiness,
 clock and adoption; they dispose every view, companion and glow compositor.
+
+## Blueprint authoring
+
+`createBlueprint(world)` exposes the renderer's resolved layers as plain data for
+worker-driven authoring. Its seeded companion layouts and generator inputs match
+the rendered world. See [wizard and blueprint](wizard.md) for coordinates, helpers
+and approximation boundaries.
