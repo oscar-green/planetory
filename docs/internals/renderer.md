@@ -16,7 +16,7 @@ includes rounding, interpolation order and deterministic random streams, not jus
 similar screenshots.
 
 Solid worlds use the plate-based `tectonic-v1` generator
-([tectonic.ts](../src/generator/tectonic.ts)). Plates place continents,
+([tectonic.ts](../../src/generator/tectonic.ts)). Plates place continents,
 mountain belts with foothills and draining valleys, trenches, island arcs, ridges
 and rifts; fractal coastal detail adds bays, peninsulas, fjords and small islands;
 island-family worlds stay archipelagos. A world's land share follows from its saved
@@ -34,14 +34,14 @@ cosmetic detail, not hardware-filtering steps that become streaks close up.
 Unresolved ridges and shore detail fade without changing magnified samples or
 land/water masks. Ocean depth keeps the authored colour under shared lighting.
 Open water has a wind-roughened sun glint with sky reflection
-([ocean.ts](../src/surface/ocean.ts)); wind and roughness read the
+([ocean.ts](../../src/surface/ocean.ts)); wind and roughness read the
 same velocity texture that advects the clouds, including travelling lows.
 Sun glint is attenuated along both cloud-crossing paths. Pack ice breaks into
 floes that fade when unresolved. A colour
-grade ([planetGrade.ts](../src/surface/planetGrade.ts)) sets land
+grade ([planetGrade.ts](../../src/surface/planetGrade.ts)) sets land
 chroma, olive greens, ocean depth, fill and cold shadows; it never changes saved
 palettes or land/water. Grade, air, surface look and night side form a
-[style](../src/surface/style.ts) that the caller passes in; the
+[style](../../src/surface/style.ts) that the caller passes in; the
 renderer never chooses one from a world's identity. The host chooses its own mapping from body identity to style.
 
 Gas worlds have bands and storms but no buildable surface. Surface views and the lab
@@ -63,7 +63,7 @@ the texture immediately. Rebuilding waits for interrupted compilation to settle;
 disposal keeps shader inputs alive until pending compilation settles. Host development options can disable features for comparison; defaults enable them.
 
 Solid weather is simulated into a cube texture
-([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,
+([weatherSim.ts](../../src/surface/weatherSim.ts)): a seeded,
 divergence-free wind of jets, eddies, cyclones and travelling lows advects a
 seeded pattern whose fronts, comma tails, convective clusters and clear
 subtropics are its sources and sinks. Each snapshot is a pure function of shared
@@ -93,16 +93,16 @@ ring/moon shadows shade surfaces and clouds but not the air. Canvas and travel
 colour handling must agree, including bright limbs and night-side fill.
 
 Solid worlds take their air from precomputed single and multiple scattering
-([airTables.ts](../src/surface/airTables.ts)): the surface worker
+([airTables.ts](../../src/surface/airTables.ts)): the surface worker
 builds a 3D table and a ground-light table per kind of air, and install uploads
 them as half floats shared by every view with the same optics. The limb ring,
 the disc haze, reddened sunlight and skylight all read these tables. Gas giants
-keep the analytic air in [atmosphere.ts](../src/surface/atmosphere.ts).
+keep the analytic air in [atmosphere.ts](../../src/surface/atmosphere.ts).
 Fine relief fades out near the limb, where it can no longer be resolved.
 
 Land detail on solid worlds is cosmetic and reads one terrain
-([landMaps.ts](../src/surface/landMaps.ts),
-[landDetail.ts](../src/surface/landDetail.ts)). The worker floods
+([landMaps.ts](../../src/surface/landMaps.ts),
+[landDetail.ts](../../src/surface/landDetail.ts)). The worker floods
 depressions in the canonical height, routes rain-weighted flow to the coast and
 carves valleys along it. Rivers start in wet uplands, join and reach the sea; the
 largest basins hold a few lakes; dry worlds show pale dry beds and salt pans,
@@ -120,7 +120,7 @@ gully octaves.
 Every renderer feature (`cost`, `ocean`, `limbfix`, `air`, `lookdev`, `weather`,
 `cloudlight`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
 default; the host option `planetOff=<name>` or `planetOff=all` compiles it out
-for comparison ([features.ts](../src/surface/features.ts)). The off
+for comparison ([features.ts](../../src/surface/features.ts)). The off
 switch keeps the plate geography; it does not restore the retired generator.
 
 ## Night side

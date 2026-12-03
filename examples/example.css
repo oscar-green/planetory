@@ -1,0 +1,60 @@
+html {
+  color-scheme: dark;
+  background: #121213;
+  color: #eee;
+  font: 15px/1.5 system-ui;
+}
+body {
+  margin: 0;
+}
+body > canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+header {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  max-width: min(420px, 90vw);
+  padding: 12px;
+  background: #1b1b1ce8;
+  border: 1px solid #444;
+  border-radius: 8px;
+}
+h1 {
+  font-size: 18px;
+  margin: 6px 0;
+}
+p {
+  margin: 4px 0;
+}
+a {
+  color: #efb86a;
+}
+button,
+select,
+textarea {
+  font: inherit;
+  margin: 4px;
+  padding: 6px;
+  background: #29292c;
+  color: #eee;
+  border: 1px solid #666;
+  border-radius: 4px;
+}
+textarea {
+  display: block;
+  width: 90%;
+  height: 100px;
+}
+#map {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+}

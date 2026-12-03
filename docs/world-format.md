@@ -19,7 +19,7 @@ ice-giant and hot-giant. `WORLD_KINDS` lists their styles. `NUMBER_FIELDS` and
 `COLOR_FIELDS` in [world.ts](../src/world.ts) define applicable fields, units,
 ranges, labels and help. These tables are the range authority.
 
-`parseWorld`, `worldFromJson` and `worldFromParams` reject unknown fields, wrong
+`parseWorld` and `worldFromJson` reject unknown fields, wrong
 versions, invalid colours, out-of-range values and fields that do not apply to a
 kind. Moons are whole counts; rings have an outer edge beyond the inner edge.
 A `WorldError` names the field and the violated rule. Text input is bounded.
@@ -35,8 +35,7 @@ Two counts choose how many of the seed's features a world has:
   adds or drops from the end.
 
 Setting a count to the seed's own number builds the same planet as leaving it
-out; `resolveWorld(world).defaults` reports the seed's numbers. A world without
-these fields builds exactly what it built before they existed.
+out; `resolveWorld(world).defaults` reports the seed's numbers. Omitting these fields selects the seeded counts.
 
 `worldToJson` and `worldToParams` normalize field order and lower-case colours,
 keeping overrides only. The first style is omitted. Address colours use
@@ -46,3 +45,5 @@ The lab's camera, clock, quality and feature settings are separate from the worl
 Generator definitions are resolved, versioned data rather than editable presets.
 Persist the resolved result to retain exact geography across changes to authoring
 defaults. Visual quality never changes canonical land/water or region identity.
+
+`worldFromParams` validates known world parameters and ignores unrelated query keys.

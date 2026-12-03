@@ -1,4 +1,5 @@
 import './style.css'
+import './docsLink.js'
 import {
   appliesTo,
   changeKind,
@@ -39,8 +40,6 @@ import {
 import type { FrameMessage } from './frame.js'
 import { readWizard } from './wizard/steps.js'
 import { createWizard } from './wizard/wizard.js'
-
-if (!import.meta.env.DEV) throw new Error('Development only')
 
 function element<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id)
