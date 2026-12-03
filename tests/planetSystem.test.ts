@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict'
+import { test } from 'vitest'
+import * as THREE from 'three'
+import { isGasBody } from '../src/generator/body.js'
+import {
+  COLOR_FIELDS,
+  createPlanetSystem,
+  newWorld,
+  NUMBER_FIELDS,
+  parseWorld,
+  resolveWorld,
+  WORLD_KINDS,
+  WorldError,
+  worldFromJson,
+  worldFromParams,
+  worldToJson,
+  worldToParams,
+  type WorldDescription,
+} from '../src/index.js'
+
+const world = (extra: Record<string, unknown>, kind = 'continents') => parseWorld({ ...newWorld(kind as never, 7), ...extra })
+
+test('a world round-trips through JSON and the address bar, with defaults omitted', () => {
+  const full = parseWorld({
+    format: 'planetory-world',
+    version: 1,
+    kind: 'islands',
+    style: 'stormy',
+    seed: 4242,
+    seaLevel: 0.6,
+    cloudCover: 0.35,
+    lava: 0.4,
+    moons: 3,
+    moonSize: 1.4,
+    sunAzimuth: 120,
+    liquid: 'tar',
+    rings: [
+      { inner: 1.3, outer: 1.9, opacity: 0.7, color: '#C8B89A' },
+      { inner: 2.1, outer: 2.4, opacity: 0.35, color: '#8899aa' },
+    ],
+    colors: { ocean: '#13677e', clouds: '#fff4e0', sun: '#ffe0c0' },
+  })
+  assert.deepEqual(worldFromJson(worldToJson(full)), full)
+  assert.deepEqual(worldFromParams(worldToParams(full)), full)
+  assert.equal(full.rings![0].color, '#c8b89a')
+  // Only what was set comes out: the first style and absent fields are not written.
+  assert.deepEqual(JSON.parse(worldToJson(newWorld('islands', 3, 'sunny'))), {
+    format: 'planetory-world',
+    version: 1,
+    kind: 'islands',
+    seed: 3,
+  })
+  assert.equal(worldToParams(newWorld('giant', 9)).toString(), 'kind=giant&seed=9')
+})
+
+test('imports name the field at fault', () => {
+  const bad: [string, RegExp][] = [
+    ['not json', /not valid JSON/],
+    ['[]', /JSON object/],
+    ['{"format":"other","version":1,"kind":"ice","seed":1}', /format must be "planetory-world"/],
+    ['{"format":"planetory-world","version":2,"kind":"ice","seed":1}', /version 2 is not supported/],
+    ['{"format":"planetory-world","version":1,"kind":"lava","seed":1}', /kind must be one of continents/],
+    ['{"format":"planetory-world","version":1,"kind":"ice","seed":-1}', /seed must be a whole number/],
+    ['{"format":"planetory-world","version":1,"kind":"ice","seed":1,"name":"x"}', /Unknown field "name"/],
+    [
+      '{"format":"planetory-world","version":1,"kind":"ice","seed":1,"seaLevel":3}',
+      /seaLevel must be a number from 0.05 to 0.75 \(got 3\)/,
+    ],
+    ['{"format":"planetory-world","version":1,"kind":"giant","seed":1,"seaLevel":0.3}', /seaLevel does not apply to banded giant worlds/],
+    ['{"format":"planetory-world","version":1,"kind":"ice","seed":1,"moons":2.5}', /moons must be a whole number/],
+    [
+      '{"format":"planetory-world","version":1,"kind":"ice","seed":1,"colors":{"ocean":"blue"}}',
+      /colors.ocean must be a colour like "#3a6b8c"/,
+    ],
+    ['{"format":"planetory-world","version":1,"kind":"ice","seed":1,"colors":{"band1":"#ffffff"}}', /colors.band1 does not apply/],
+    [
+      '{"format":"planetory-world","version":1,"kind":"ice","seed":1,"rings":[{"inner":2,"outer":1.5,"opacity":1,"color":"#ffffff"}]}',
+      /rings\[0\].outer must be larger/,
+    ],
+    ['{"format":"planetory-world","version":1,"kind":"ice","seed":1,"style":"lush"}', /style must be one of glacier for ice/],
+  ]
+  for (const [text, message] of bad) {
+    assert.throws(
+      () => worldFromJson(text),
+      (error: unknown) => error instanceof WorldError && message.test(error.message),
+      text,
+    )
+  }
+  assert.throws(() => worldFromParams(new URLSearchParams('kind=ice&seed=1&rings=1:2:x:ffffff')), WorldError)
+})
+
+test('every kind and starting style resolves to a body of its kind, deterministically by seed', () => {
+  for (const kind of WORLD_KINDS)
+    for (const style of kind.styles) {
+      const description = newWorld(kind.id, 11, style.id)
+      const a = resolveWorld(description),
+        b = resolveWorld(structuredClone(description))
+      assert.equal(isGasBody(a.body), kind.body === 'gas', `${kind.id}/${style.id}`)
+      assert.deepEqual(a.body, b.body)
+      assert.notDeepEqual(resolveWorld({ ...description, seed: 12 }).body, a.body)
+      for (const field of NUMBER_FIELDS)
+        if (field.applies === kind.body || field.applies === 'any') assert.ok(Number.isFinite(a.defaults[field.key]))
+    }
+})
+
+test('every default value is a valid override, so a reset never fails to import', () => {
+  for (const kind of WORLD_KINDS)
+    for (const style of kind.styles) {
+      const resolved = resolveWorld(newWorld(kind.id, 5, style.id))
+      const numbers = Object.fromEntries(
+        NUMBER_FIELDS.filter(f => f.applies === kind.body || f.applies === 'any').map(f => [
+          f.key,
+          Math.min(f.max, Math.max(f.min, resolved.defaults[f.key])),
+        ]),
+      )
+      const colors = Object.fromEntries(
+        COLOR_FIELDS.filter(f => f.applies === kind.body || f.applies === 'any').map(f => [f.key, resolved.defaults.colors[f.key]]),
+      )
+      assert.doesNotThrow(() => parseWorld({ ...newWorld(kind.id, 5, style.id), ...numbers, colors }), `${kind.id}/${style.id}`)
+    }
+})
+
+test('generator colours reach the body palette; shader colours reach the style', () => {
+  const plain = resolveWorld(newWorld('continents', 7))
+  const painted = resolveWorld(world({ colors: { forest: '#ff0000', snow: '#00ff00', lava: '#0000ff', clouds: '#ff8800' } }))
+  assert.ok(!isGasBody(painted.body) && !isGasBody(plain.body))
+  if (isGasBody(painted.body) || isGasBody(plain.body)) return
+  assert.equal(painted.body.palette.forest, '#ff0000')
+  assert.equal(painted.body.palette.snow, '#00ff00')
+  assert.equal(painted.body.palette.grass, plain.body.palette.grass)
+  assert.deepEqual(painted.style.colours?.lava, [0, 0, 1])
+  assert.ok(painted.style.look.cloudTint[0] > painted.style.look.cloudTint[2])
+  const giant = resolveWorld(world({ colors: { band2: '#123456' } }, 'giant'))
+  assert.ok(isGasBody(giant.body) && giant.body.palette[1] === '#123456')
+  const sea = resolveWorld(world({ seaLevel: 0.7 }))
+  assert.ok(!isGasBody(sea.body) && sea.body.terrain.sea === 0.7)
+})
+
+function stubRenderer() {
+  return { extensions: { has: () => false }, getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer
+}
+const ringBands = (texture: THREE.DataTexture) => {
+  const data = texture.image.data as Uint8Array
+  let runs = 0,
+    inside = false
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] > 0 && !inside) runs++
+    inside = data[i] > 0
+  }
+  return runs
+}
+
+test('moon and ring counts build that many objects, and live edits rebuild them in place', async () => {
+  const description: WorldDescription = world({
+    moons: 3,
+    rings: [
+      { inner: 1.3, outer: 1.8, opacity: 0.8, color: '#c8b89a' },
+      { inner: 2.2, outer: 2.6, opacity: 0.5, color: '#a0a0a0' },
+    ],
+  })
+  const system = createPlanetSystem(stubRenderer(), description, { quality: 'low', sky: false })
+  system.ready.catch(() => {})
+  try {
+    assert.equal(system.moons.length, 3)
+    assert.ok(system.ring)
+    assert.equal(ringBands((system.ring.material as THREE.MeshStandardMaterial).map as THREE.DataTexture), 2)
+    const meshes = () => {
+      let count = 0
+      system.scene.traverse(o => {
+        let owner: THREE.Object3D | null = o
+        while (owner && owner !== system.planet) owner = owner.parent
+        if (o instanceof THREE.Mesh && !owner) count++
+      })
+      return count
+    }
+    assert.equal(meshes(), 4)
+    const bare = { ...description, moons: 0, rings: undefined }
+    assert.ok(system.canApply(bare))
+    system.apply(bare)
+    assert.equal(system.moons.length, 0)
+    assert.equal(system.ring, undefined)
+    assert.equal(meshes(), 0)
+    system.apply({ ...description, moons: 1, rings: [description.rings![0]] })
+    assert.equal(system.moons.length, 1)
+    const ring = system.ring as THREE.Mesh | undefined
+    assert.equal(ringBands((ring!.material as THREE.MeshStandardMaterial).map as THREE.DataTexture), 1)
+    // A larger size makes larger moons from the same seed.
+    const small = system.moons[0].geometry as THREE.SphereGeometry
+    system.apply({ ...description, moons: 1, moonSize: 2 })
+    assert.ok(Math.abs((system.moons[0].geometry as THREE.SphereGeometry).parameters.radius - 2 * small.parameters.radius) < 1e-9)
+  } finally {
+    await system.dispose()
+  }
+})
+
+test('shader colour edits reach uniforms in place once the colour program is built', async () => {
+  const system = createPlanetSystem(stubRenderer(), world({ colors: { lava: '#ff0000' } }), { quality: 'low', sky: false })
+  system.ready.catch(() => {})
+  try {
+    const uniforms = (system.planet.material as THREE.ShaderMaterial).uniforms
+    assert.ok(uniforms.uLavaColour.value.x > 0.9 && uniforms.uLavaColour.value.y < 0.01)
+    const next = world({ colors: { lava: '#00ff00', cities: '#0000ff' }, lava: 0.8 })
+    assert.ok(system.canApply(next))
+    system.apply(next)
+    assert.ok(uniforms.uLavaColour.value.y > 0.9)
+    assert.ok(uniforms.uCityColour.value.z > 0.9)
+    assert.equal(uniforms.uLava.value, 0.8)
+    // The colour program also shows the default colours, so dropping every override applies in place.
+    assert.ok(system.canApply(world({})))
+    system.apply(world({}))
+    assert.ok(uniforms.uLavaColour.value.x > 0.99 && uniforms.uLavaColour.value.y > 0.3)
+  } finally {
+    await system.dispose()
+  }
+  // The plain program has no colour uniforms: the first shader colour needs a new system.
+  const plain = createPlanetSystem(stubRenderer(), world({}), { quality: 'low', sky: false })
+  plain.ready.catch(() => {})
+  assert.equal(plain.canApply(world({ colors: { sun: '#ff0000' } })), false)
+  await plain.dispose()
+  // With live colours the uniform program is built up front and every colour edit applies in place.
+  const live = createPlanetSystem(stubRenderer(), world({}), { quality: 'low', sky: false, liveColours: true })
+  live.ready.catch(() => {})
+  try {
+    const uniforms = (live.planet.material as THREE.ShaderMaterial).uniforms
+    assert.ok(live.canApply(world({ colors: { sun: '#ff0000' } })))
+    live.apply(world({ colors: { sun: '#ff0000' } }))
+    assert.ok(uniforms.uSunTint.value.x > 0.9 && uniforms.uSunTint.value.y < 0.01)
+    live.apply(world({}))
+    assert.ok(uniforms.uSunTint.value.y > 0.99)
+  } finally {
+    await live.dispose()
+  }
+})

@@ -1,0 +1,166 @@
+import { identityOrientation, orientationText, readOrientation, type Orientation } from './orientation.js'
+import {
+  COLOR_FIELDS,
+  LOOK_PARAMETERS,
+  newWorld,
+  NUMBER_FIELDS,
+  PLANET_FEATURES,
+  worldFromParams,
+  worldToParams,
+  type PlanetFeature,
+  type SurfaceQuality,
+  type WorldDescription,
+} from 'planetory'
+
+/** Camera framings: the planet's visible radius as a share of the view's half-height, and where the view centres. */
+export const FRAMINGS = {
+  globe: { label: 'Globe', fill: 0.72, centre: [0, 0] },
+  close: { label: 'Close', fill: 2.1, centre: [0.5, 0.3] },
+  horizon: { label: 'Horizon', fill: 1.35, centre: [0.45, 0.85] },
+  night: { label: 'Night side', fill: 0.72, centre: [0, 0] },
+  wide: { label: 'Wide', fill: 0.26, centre: [0, 0] },
+  moon: { label: 'Moon', fill: 0, centre: [0, 0] },
+} as const
+export type Framing = keyof typeof FRAMINGS
+
+export type Settings = {
+  world: WorldDescription
+  view: Framing
+  time: number
+  playing: boolean
+  speed: number
+  quality: SurfaceQuality
+  sky: boolean
+  orientation: Orientation
+  zoom: number
+  off: PlanetFeature[]
+  parameters: Record<string, number>
+}
+
+export const DEFAULT_KIND = 'continents'
+export function defaults(): Settings {
+  return {
+    world: newWorld(DEFAULT_KIND, 1),
+    view: 'globe',
+    time: 0,
+    playing: false,
+    speed: 60,
+    quality: 'high',
+    sky: true,
+    orientation: identityOrientation(),
+    zoom: 1,
+    off: [],
+    parameters: {},
+  }
+}
+const finite = (q: URLSearchParams, key: string, fallback: number, min: number, max: number) => {
+  const value = Number(q.get(key))
+  return q.has(key) && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+}
+const VIEW_KEYS = ['view', 'time', 'speed', 'zoom', 'q', 'quality', 'play', 'sky', 'off']
+
+/** Settings from an address bar. A broken world falls back to the default one and reports why. */
+export function readSettings(search: string): Settings & { problem?: string } {
+  const q = new URLSearchParams(search),
+    s: Settings & { problem?: string } = defaults()
+  const worldParams = new URLSearchParams([...q].filter(([key]) => !VIEW_KEYS.includes(key) && !key.startsWith('p.') && key !== 'mute'))
+  if (worldParams.has('kind'))
+    try {
+      s.world = worldFromParams(worldParams)
+    } catch (error) {
+      s.problem = error instanceof Error ? error.message : String(error)
+    }
+  const view = q.get('view')
+  if (view && Object.hasOwn(FRAMINGS, view)) s.view = view as Framing
+  s.time = finite(q, 'time', 0, 0, 1e9)
+  s.speed = finite(q, 'speed', 60, 0.1, 10000)
+  s.orientation = readOrientation(q.get('q'))
+  s.zoom = finite(q, 'zoom', 1, 0.2, 8)
+  s.playing = q.get('play') === '1'
+  s.sky = q.get('sky') !== '0'
+  const quality = q.get('quality')
+  if (quality === 'low' || quality === 'medium' || quality === 'high') s.quality = quality
+  const off = q.get('off')?.split(',') ?? []
+  s.off = PLANET_FEATURES.filter(f => off.includes('all') || off.includes(f.id)).map(f => f.id)
+  for (const p of LOOK_PARAMETERS) {
+    const value = finite(q, `p.${p.id}`, 1, p.min, p.max)
+    if (value !== 1) s.parameters[p.id] = value
+  }
+  return s
+}
+
+/** The shareable address-bar query; defaults are omitted. */
+export function settingsQuery(s: Settings): URLSearchParams {
+  const d = defaults(),
+    q = worldToParams(s.world)
+  if (s.world.kind === d.world.kind && q.get('seed') === '1' && q.size === 2) {
+    q.delete('kind')
+    q.delete('seed')
+  }
+  for (const key of ['view', 'time', 'speed', 'zoom'] as const) if (s[key] !== d[key]) q.set(key, String(s[key]))
+  const orientation = orientationText(s.orientation)
+  if (orientation !== '0,0,0,1') q.set('q', orientation)
+  if (s.quality !== d.quality) q.set('quality', s.quality)
+  if (s.playing) q.set('play', '1')
+  if (!s.sky) q.set('sky', '0')
+  if (s.off.length)
+    q.set(
+      'off',
+      PLANET_FEATURES.filter(f => s.off.includes(f.id))
+        .map(f => f.id)
+        .join(','),
+    )
+  for (const p of LOOK_PARAMETERS)
+    if (s.parameters[p.id] !== undefined && s.parameters[p.id] !== 1) q.set(`p.${p.id}`, String(s.parameters[p.id]))
+  return q
+}
+
+const fieldLabel = (key: string) =>
+  NUMBER_FIELDS.find(f => f.key === key)?.label ??
+  (key.startsWith('c.') ? `${COLOR_FIELDS.find(f => f.key === key.slice(2))?.label ?? key.slice(2)} colour` : undefined)
+
+/** Changed settings as plain text, to paste into a message. */
+export function copySettings(s: Settings): string {
+  const q = settingsQuery(s),
+    lines = ['Planetory']
+  for (const [key, value] of q) {
+    const p = LOOK_PARAMETERS.find(p => `p.${p.id}` === key)
+    const label = p ? `${p.label} (${p.id})` : key === 'q' ? 'orientation (quaternion)' : (fieldLabel(key) ?? key)
+    lines.push(`${label}: ${key.startsWith('c.') ? `#${value}` : value}${p ? ' × default' : ''}`)
+  }
+  return lines.length === 1 ? 'Planetory: all defaults.' : lines.join('\n')
+}
+
+/** Fields the frame applies without preparing the planet again. */
+const LIVE_NUMBERS = new Set<string>(NUMBER_FIELDS.filter(f => f.live).map(f => f.key))
+const LIVE_COLORS = new Set<string>(COLOR_FIELDS.filter(f => f.live).map(f => f.key))
+
+/**
+ * What a prepared frame was built from. Two settings with the same key share
+ * a frame; live fields travel by message.
+ */
+export function preparationKey(s: Settings, compare = false): string {
+  const world: Record<string, unknown> = { ...s.world }
+  for (const key of LIVE_NUMBERS) delete world[key]
+  delete world.rings
+  const colors = Object.entries(s.world.colors ?? {})
+  // The frame builds the colour-uniform program up front, so every live colour stays live.
+  world.colors = Object.fromEntries(colors.filter(([key]) => !LIVE_COLORS.has(key)))
+  return JSON.stringify({
+    world,
+    quality: s.quality,
+    sky: s.sky,
+    off: compare ? 'all' : s.off,
+    parameters: compare ? {} : s.parameters,
+  })
+}
+
+/** The frame's address: only what shader construction reads from the address bar. */
+export function frameQuery(s: Settings, compare = false): string {
+  const q = new URLSearchParams({ mute: '1', lookTuning: '1', quality: s.quality })
+  if (!s.sky) q.set('sky', '0')
+  const off = compare ? PLANET_FEATURES.map(f => f.id) : s.off
+  if (off.length) q.set('planetOff', off.join(','))
+  if (!compare) for (const [id, value] of Object.entries(s.parameters)) q.set(`p.${id}`, String(value))
+  return q.toString()
+}

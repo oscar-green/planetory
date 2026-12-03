@@ -1,0 +1,400 @@
+import { lookLiteral, lookMultiplier } from './lookTuning.js'
+import * as THREE from 'three'
+import { planetFeature } from './features.js'
+import {
+  HORIZON_DIRECTIONS,
+  HORIZON_MIN,
+  HORIZON_RANGE,
+  LAKE_DEPTH,
+  LIGHT_TILE_HEIGHT,
+  LIGHT_WIDTH,
+  VALLEY_DEPTH,
+  SLOPE_RANGE,
+  riverHalfWidth,
+  type LandMaps,
+} from './landMaps.js'
+import type { PlanetPixels } from './data.js'
+
+/*
+ * Land detail on solid worlds, from the land maps the surface worker derives
+ * (landMaps.ts): gullies carved down the broad slopes (erosion), rivers, lakes
+ * and valleys (rivers), and mountains shading the ground near the terminator
+ * (shadows). Albedo, gloss and lighting only: land/water stays canonical.
+ *
+ * The three read one terrain. The worker carves river valleys into the
+ * canonical height; the gullies steer down that carved height's slope, so they
+ * run into the valleys, and the horizon bake casts shadows from the same height.
+ * Gully relief the bake cannot see lifts peaks out of shadow instead.
+ *
+ * Erosion after Rune Skovbo Johansen, "Fast and Gorgeous Erosion Filter"
+ * (2026), clayjohn's "Eroded Terrain Noise" and Fewes' "Terrain Erosion
+ * Noise"; horizon mapping after Max (1988) and Sloan and Cohen (2000). All
+ * implemented from the published descriptions; no code copied.
+ */
+
+/** Feature defines for the solid program. Low draws no river lines or shadows. */
+export function landDetailDefines(tier: string): Record<string, number> {
+  const defines: Record<string, number> = {}
+  if (planetFeature('erosion')) defines.PLANET_EROSION = 1
+  if (planetFeature('rivers')) defines.PLANET_RIVERS = 1
+  if (planetFeature('shadows') && tier !== 'low') defines.PLANET_TERRAIN_SHADOWS = 1
+  return defines
+}
+
+/** Land map uniforms and their installation; empty maps keep a world without land data plain. */
+export function createLandDetail() {
+  const blank = (filter: THREE.MagnificationTextureFilter, value: number[]) => {
+    const texture = new THREE.DataTexture(new Uint8Array(value), 1, 1)
+    texture.magFilter = texture.minFilter = filter
+    texture.needsUpdate = true
+    return texture
+  }
+  // No rivers, no lakes; horizons at the floor (always lit), flat relief.
+  const empty = {
+    rivers: blank(THREE.NearestFilter, [0, 0, 128, 128]),
+    water: blank(THREE.LinearFilter, [0, 0, 0, 0]),
+    light: blank(THREE.LinearFilter, [0, 0, 0, 0]),
+  }
+  const uniforms = {
+    uRivers: { value: empty.rivers as THREE.Texture },
+    uLandWater: { value: empty.water as THREE.Texture },
+    uLandLight: { value: empty.light as THREE.Texture },
+  }
+  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light]
+  function map(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, filter: THREE.MagnificationTextureFilter) {
+    const texture = new THREE.DataTexture(pixels, width, height)
+    texture.wrapS = THREE.RepeatWrapping
+    texture.wrapT = THREE.ClampToEdgeWrapping
+    texture.colorSpace = THREE.NoColorSpace
+    texture.magFilter = texture.minFilter = filter
+    texture.generateMipmaps = false
+    texture.needsUpdate = true
+    textures.push(texture)
+    return texture
+  }
+  return {
+    uniforms,
+    /** Uploads to stage with the surface. */
+    install(data: PlanetPixels): THREE.Texture[] {
+      const land: LandMaps | undefined = data.land
+      if (!land) return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value]
+      uniforms.uRivers.value = map(land.rivers, data.width, data.height, THREE.NearestFilter)
+      uniforms.uLandWater.value = map(land.water, data.width, data.height, THREE.LinearFilter)
+      uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * 3, THREE.LinearFilter)
+      return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value]
+    },
+    dispose() {
+      textures.forEach(texture => texture.dispose())
+    },
+  }
+}
+
+const f = (value: number) => value.toFixed(6)
+
+/** Declarations and functions; after the noise, biome and world-look helpers. */
+export const landDetailSampling = () => /* glsl */ `
+#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)
+uniform highp sampler2D uRivers;
+uniform sampler2D uLandWater, uLandLight;
+/** One tile of the stacked light map; rows are clamped so tiles never bleed. */
+vec4 landLightTile(vec2 uv, float tile) {
+  float v=clamp(uv.y,${f(0.5 / LIGHT_TILE_HEIGHT)},${f(1 - 0.5 / LIGHT_TILE_HEIGHT)});
+  return texture(uLandLight,vec2(uv.x,(v+tile)/3.0));
+}
+vec3 landEast(vec3 n) {
+  vec3 east=vec3(-n.z,0.0,n.x);
+  float length2=dot(east,east);
+  return length2>1e-10?east*inversesqrt(length2):vec3(0.0,0.0,1.0);
+}
+/** Cubic B-spline of the water map, at level 0 so it may run inside branches. */
+vec4 sampleLandWater(vec2 uv) {
+#if PLANET_DETAIL_LAYERS < 2
+  // Low: one bilinear fetch; the valley shading is a little softer.
+  return textureLod(uLandWater,uv,0.0);
+#endif
+  vec2 size=vec2(textureSize(uLandWater,0));
+  vec2 p=uv*size-0.5,i=floor(p),f=fract(p);
+  vec2 w0=pow(1.0-f,vec2(3.0))/6.0,w1=(3.0*f*f*f-6.0*f*f+4.0)/6.0;
+  vec2 w2=(-3.0*f*f*f+3.0*f*f+3.0*f+1.0)/6.0,w3=f*f*f/6.0;
+  vec2 g1=w2+w3,a=(i-0.5+w1/(w0+w1))/size,b=(i+1.5+w3/g1)/size;
+  return mix(mix(textureLod(uLandWater,a,0.0),textureLod(uLandWater,vec2(b.x,a.y),0.0),g1.x),
+    mix(textureLod(uLandWater,vec2(a.x,b.y),0.0),textureLod(uLandWater,b,0.0),g1.x),g1.y);
+}
+#endif
+
+#ifdef PLANET_EROSION
+#if PLANET_DETAIL_LAYERS >= 3
+#define EROSION_GULLY_OCTAVES 6
+#elif PLANET_DETAIL_LAYERS == 2
+#define EROSION_GULLY_OCTAVES 3
+#else
+#define EROSION_GULLY_OCTAVES 1
+#endif
+/**
+ * One gully octave in lattice space: plane waves across direction across, one
+ * random phase per cell corner, blended with smooth corner weights and
+ * renormalised so the stripe amplitude stays even. Where corner phases
+ * disagree the stripes fork or end, which reads as branching.
+ * Returns vec4(value, gradient in lattice space).
+ */
+vec4 gullyOctave(vec3 q, vec3 across) {
+  vec3 i=floor(q),f=q-i;
+  vec3 u=f*f*(3.0-2.0*f);
+  // The lattice packs each cell's x/y neighbours, so two fetches give all eight corner phases.
+  ivec3 c=ivec3(i)&63;
+  vec4 q0=texelFetch(uSurfaceNoiseCorners,c,0),q1=texelFetch(uSurfaceNoiseCorners,ivec3(c.xy,(c.z+1)&63),0);
+  float corners[8]=float[8](q0.r,q0.g,q0.b,q0.a,q1.r,q1.g,q1.b,q1.a);
+  vec4 sum=vec4(0.0);
+  float weights=0.0;
+  for(int k=0;k<8;k++) {
+    ivec3 o=ivec3(k&1,(k>>1)&1,(k>>2)&1);
+    vec3 axis=mix(1.0-u,u,vec3(o));
+    float w=axis.x*axis.y*axis.z;
+    float phase=(dot(f-vec3(o),across)+corners[k])*6.28318530718;
+    sum+=w*vec4(cos(phase),-sin(phase)*6.28318530718*across);
+    weights+=w*w;
+  }
+  return sum*inversesqrt(weights);
+}
+/** Broad slope of the carved shading height (height per radian) and ruggedness, from the relief tile. */
+vec3 landSlope(vec3 n, vec2 uv, out float rugged) {
+  vec4 tile=landLightTile(uv,2.0);
+  vec2 s=tile.rg*2.0-1.0;
+  vec2 slope=sign(s)*s*s*${f(SLOPE_RANGE)};
+  rugged=tile.b;
+  vec3 east=landEast(n),north=cross(n,east);
+  // The field's rows pinch toward the poles, where its slopes are unreliable.
+  return (east*slope.x+north*slope.y)*smoothstep(0.12,0.35,length(n.xz));
+}
+/** Gullies fade earlier than plain noise: a stripe needs a few pixels per period. */
+float gullyFade(float frequency, float footprint) {
+  return 1.0-smoothstep(0.15,0.4,frequency*footprint);
+}
+/**
+ * Eroded relief on the unit sphere. steer is the broad downhill gradient,
+ * strength in [0, 1] how hard this ground is carved, coarse in [0, 1] whether
+ * the region's gullies are broad or fine. Returns vec4(height, gradient) in
+ * erodedd()'s units; creases is the carved part alone (negative in gully
+ * floors, positive on spurs) and broad the uncarved hills' gradient.
+ */
+vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, float footprint, out float creases, out vec3 broad) {
+  float frequency=${lookLiteral('erosionScale', '7.0')};
+  vec4 hill=noised(p*frequency);
+  vec4 sum=vec4(hill.x,hill.yzw*frequency)*forgeOctaveFade(frequency,footprint);
+  broad=sum.yzw;
+  creases=0.0;
+  // Regions differ in how fast fine gullies die away, so the pattern's scale wanders.
+  float gain=mix(0.28,0.42,coarse),amplitude=mix(1.0,0.6,coarse),carved=0.0,flank=1.0;
+  mat3 turn=FORGE_TURN;
+  frequency*=2.01;
+  for(int i=0;i<EROSION_GULLY_OCTAVES;i++) {
+    float fade=gullyFade(frequency,footprint);
+    if(fade<=0.0) break;
+    vec3 slope=steer+sum.yzw;
+    slope-=n*dot(slope,n);
+    float steepness=length(slope);
+    // Gullies run downhill: the stripes vary only across the slope.
+    vec3 across=cross(n,slope)/max(steepness,1e-5);
+    // Level ground and crests stay whole; carving saturates on flanks.
+    float carve=smoothstep(0.6,5.0,steepness)*${lookLiteral('erosionStrength', 'strength')}*fade*flank;
+    vec4 g=gullyOctave(turn*p*frequency+float(i)*5.3,turn*across);
+    sum+=amplitude*0.3*carve*vec4(g.x,transpose(turn)*g.yzw*frequency);
+    creases+=amplitude*carve*g.x;
+    carved+=amplitude;
+    // Finer gullies grow on this octave's flanks, not on its crests or floors.
+    flank=mix(1.0,1.0-g.x*g.x,0.8*carve);
+    amplitude*=gain;frequency*=2.01;turn=FORGE_TURN*turn;
+  }
+  creases/=max(carved,1e-4);
+  // A fixed scale for every tier, so dropping fine octaves never changes the coarse ones.
+  broad/=2.0;
+  return sum/2.0;
+}
+/**
+ * Relief for land at n, like erodedd(). mountains in [0, 1] marks ranges:
+ * rugged ground and high ground. Plains are barely carved; ice sheets and
+ * dune seas not at all.
+ */
+vec4 landErosion(vec3 n, vec2 uv, float altitude, float detail, float ice, float moisture, float footprint,
+    out float mountains, out float creases, out vec3 broad) {
+  float rugged;
+  vec3 steer=landSlope(n,uv,rugged);
+  mountains=max(smoothstep(0.08,0.32,altitude+detail*0.03)*0.7,smoothstep(0.1,0.45,rugged));
+  float dunes=uDesert*max(smoothstep(0.32,0.12,moisture),1.0-uVegetation)*(1.0-smoothstep(0.1,0.35,rugged));
+  // Uneven rock hardness: some ranges are deeply dissected, others stay smoother.
+  float hardness=smoothstep(0.3,0.7,terrainNoise(n*11.0+uCloudSeed*0.5-5.0));
+  float strength=mix(0.1,1.0,mountains)*mix(0.45,1.0,hardness)*smoothstep(0.0,0.03,altitude)*(1.0-ice)*(1.0-dunes);
+  float coarse=smoothstep(0.25,0.75,terrainNoise(n*3.3+uCloudSeed*0.4+9.0));
+  return erosionRelief(n+uCloudSeed*0.7+17.0,n,steer,strength,coarse,footprint,creases,broad);
+}
+/** x: bare rock, y: snow, z: broad steepness. Ranges read as rock and snow from orbit. */
+vec4 landRockSnow(float altitude, float detail, float mountains, float creases, float hill, vec3 broadSlope, float ice) {
+  float steep=length(broadSlope)*3.0;
+  float spur=smoothstep(0.0,0.5,creases),gullyFloor=smoothstep(0.0,-0.5,creases);
+  float rock=max(smoothstep(0.2,0.34,altitude+detail*0.04)*0.3,smoothstep(0.15,0.4,steep+spur*0.15)*0.6*mountains);
+  rock=max(rock,smoothstep(0.35,0.85,mountains)*(0.35+spur*0.3));
+  rock*=uBiomeDetail*(1.0-gullyFloor*0.75)*(1.0-ice);
+  // The snow line rises with the world's warmth (hot worlds keep bare peaks)
+  // and falls on ranges, except on hot worlds; snow clings to ridges and leaves gullies dark.
+  float snowLine=0.37+max(0.0,uWarmth-0.85)*0.9;
+  float rangeSnow=mountains*0.15*smoothstep(1.1,0.85,uWarmth);
+  float snow=smoothstep(snowLine,snowLine+0.05,altitude+detail*0.05+hill*0.03+creases*0.025+rangeSnow)*(1.0-ice);
+  return vec4(${lookLiteral('rock', 'rock')},${lookLiteral('snow', 'snow')},steep,0.0);
+}
+#endif
+
+#ifdef PLANET_RIVERS
+float riverHalfWidth(float s) { return ${f(riverHalfWidth(0))}+${f(0.09)}*s+${f(0.16)}*s*s; }
+vec4 riverTexel(ivec2 p, ivec2 size) {
+  p.x=((p.x%size.x)+size.x)%size.x;p.y=clamp(p.y,0,size.y-1);
+  return texelFetch(uRivers,p,0);
+}
+ivec2 riverStep(int code) {
+  // Mirrors landMaps.ts DX/DY, codes 1..8.
+  int d=code-1;
+  return ivec2(d==0||d==1||d==7?1:(d==2||d==6?0:-1),d==1||d==2||d==3?1:(d==0||d==4?0:-1));
+}
+vec2 riverOffset(vec4 t) { return (t.ba*255.0-127.5)/127.5*0.32; }
+/** The water surface over a lake (y of drainageSurface's wet); carved valleys elsewhere. Field units. */
+float landReliefHeight(float h, vec4 waterMap, float lake) {
+  return mix(h-waterMap.b*${f(VALLEY_DEPTH)},h+waterMap.r*${f(LAKE_DEPTH)},lake);
+}
+/** x: line coverage of this pixel, y: strength of the nearest river, z: floodplain corridor. */
+vec3 riverLines(vec2 uv, vec3 n, float pxPerCell) {
+  ivec2 size=textureSize(uRivers,0);
+  vec2 p=uv*vec2(size)-0.5;
+  // The near flag covers the 3x3 block, wider than the warp below can move: test it first.
+  if(int(riverTexel(ivec2(floor(p+0.5)),size).r*255.0+0.5)<32) return vec3(0.0);
+  // Sub-cell meanders: a gentle warp of where the pixel looks, not of the data.
+  p+=(vec2(terrainNoise(n*360.0+1.3),terrainNoise(n*360.0-5.1))-0.5)*0.34
+    +(vec2(terrainNoise(n*1100.0+9.7),terrainNoise(n*1100.0-2.9))-0.5)*0.05;
+  ivec2 c=ivec2(floor(p+0.5));
+  vec2 metric=vec2(max(0.02,sqrt(max(0.0,1.0-n.y*n.y))),1.0);
+  float coverage=0.0,nearest=0.0,best=1e9,corridor=0.0;
+  for(int k=0;k<9;k++) {
+    ivec2 cell=c+ivec2(k%3-1,k/3-1);
+    vec4 t=riverTexel(cell,size);
+    int flags=int(t.r*255.0+0.5);
+    if((flags&16)==0) continue;
+    vec2 a=vec2(cell)+riverOffset(t);
+    int code=flags&15;
+    vec2 b=a;
+    float sa=t.g,sb=t.g;
+    if(code>0) {
+      ivec2 next=cell+riverStep(code);
+      vec4 u=riverTexel(next,size);
+      b=vec2(next)+riverOffset(u);
+      sb=max(u.g,sa);
+    }
+    vec2 pa=(p-a)*metric,ba=(b-a)*metric;
+    float along=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.0,1.0);
+    float d=length(pa-ba*along);
+    float s=mix(sa,sb,along);
+    float halfPx=riverHalfWidth(s)*pxPerCell;
+    // Lines narrower than a pixel keep their area: thinner becomes fainter.
+    float cover=clamp(max(halfPx,0.5)+0.5-d*pxPerCell,0.0,1.0)*min(1.0,halfPx*2.0);
+    coverage=max(coverage,cover);
+    float plain=riverHalfWidth(s)*2.5+0.06+0.25*s;
+    corridor=max(corridor,(1.0-smoothstep(plain*0.5,plain,d))*s);
+    if(d<best) { best=d; nearest=s; }
+  }
+  return vec3(coverage,nearest,corridor);
+}
+/**
+ * Lakes, rivers, wetlands and dry beds over finished land albedo. frozen: ice
+ * or snow cover 0..1; dry: desert look 0..1. gloss returns wet area for glint.
+ */
+vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, float frozen, float dry, float footprint,
+    out vec2 wet) {
+  float pxPerCell=${f((Math.PI * 2) / 1024)}/max(footprint,1e-7);
+  float lake=0.0;
+  if(waterMap.r>0.01) {
+    // Ragged shores: the threshold wanders, so lakes are not smooth blobs.
+    // Depth rises about a twelfth of its range per cell at the shore.
+    float lakeWidth=0.003+0.08/pxPerCell;
+    float lakeEdge=0.05+latticeFbm(n+uCloudSeed*0.1+5.0,140.0,4,0.6,footprint)*0.05;
+    lake=smoothstep(lakeEdge-lakeWidth,lakeEdge+lakeWidth,waterMap.r);
+  }
+  // Cold worlds keep their rivers frozen most of the year.
+  frozen=max(frozen,uGlacial*0.7);
+#if PLANET_DETAIL_LAYERS >= 2
+  float lineWeight=smoothstep(1.3,2.8,pxPerCell);
+  vec3 lines=lineWeight>0.0?riverLines(uv,n,pxPerCell):vec3(0.0);
+#else
+  float lineWeight=0.0;
+  vec3 lines=vec3(0.0);
+#endif
+  // Far away, rivers fade to their precomputed mean coverage instead of sparkling.
+  float river=mix(min(waterMap.a,0.6),lines.x,lineWeight);
+  // Ice sheets bury small rivers; big ones show as frozen channels.
+  river*=1.0-smoothstep(0.55,0.95,frozen)*(1.0-lines.y*0.6);
+  // Valley floors collect moisture: greener corridors, and on wet land darker marsh.
+  float moist=waterMap.g*(1.0-frozen)*(1.0-uTar);
+  float marsh=smoothstep(0.35,0.8,waterMap.g)*smoothstep(0.04,0.008,altitude)*(1.0-dry)*(1.0-frozen)*(1.0-uTar);
+  float pools=0.0;
+  if(marsh>0.0) pools=smoothstep(0.62,0.7,terrainNoise(n*520.0+3.3)*0.7+terrainNoise(n*1300.0)*0.3)
+    *(1.0-smoothstep(0.25,0.7,footprint*1300.0));
+  vec3 lush=mix(uBiomePalette[4],uBiomePalette[5],0.5);
+  land=mix(land,mix(land*vec3(0.9,1.0,0.86),lush*0.9,0.5*uVegetation),moist*0.45*(1.0-dry*0.4));
+  land=mix(land,land*vec3(0.62,0.74,0.62),marsh*0.5);
+  // Floodplains: a lighter, greener strip along big rivers; on dry land the
+  // only green there is (a Nile through the desert, where vegetation exists).
+  float plain=lines.z*lineWeight*(1.0-frozen)*(1.0-uTar);
+  land=mix(land,mix(land*vec3(1.05,1.1,0.92),lush*1.05,dry*uVegetation),plain*mix(0.3,0.85,dry*uVegetation));
+  // Rivers read against the land: silty tan-grey water through dark forest,
+  // dark water through pale plains, the way they show from orbit.
+  float landLuma=dot(land,vec3(0.3,0.55,0.15));
+  vec3 silt=mix(vec3(0.15,0.13,0.085),uOcean*1.3+vec3(0.02),0.3);
+  vec3 dark=mix(uOcean*0.75,vec3(0.04,0.05,0.05),0.3);
+  vec3 open=mix(silt,max(dark,land*0.5),smoothstep(0.08,0.22,landLuma));
+  vec3 ice=mix(land,vec3(0.8,0.86,0.92),0.5);
+  vec3 tar=vec3(0.012,0.01,0.009);
+  // Dry beds: pale, sandy wadis, a little darker in their shaded floors.
+  vec3 wadi=mix(land*1.12,uSand,0.4);
+  vec3 channel=mix(open,ice,frozen);
+  channel=mix(channel,wadi,dry);
+  // Tar worlds: the big channels carry tar down to the tar seas.
+  channel=mix(channel,tar,uTar*smoothstep(0.45,0.75,lines.y));
+  float lakeIce=smoothstep(0.1,0.4,frozen);
+  vec3 lakeColour=mix(mix(uOcean*0.7,uOcean*1.15+vec3(0.02,0.05,0.04),smoothstep(0.05,0.02,waterMap.r)),ice,lakeIce);
+  lakeColour=mix(lakeColour,tar,uTar);
+  land=mix(land,open,marsh*pools*0.6);
+  land=mix(land,channel,${lookLiteral('rivers', 'river')}*mix(0.9,0.6,dry));
+  // Dry basins hold soft-edged salt pans, not water.
+  float pan=smoothstep(0.03,0.5,waterMap.r)*dry*(1.0-frozen)*(1.0-uTar);
+  land=mix(land,mix(land,vec3(0.8,0.77,0.7),0.45),pan*0.6);
+  // Snow-covered lakes all but vanish under the snow instead of reading as flat pale blobs.
+  lake*=(1.0-dry)*(1.0-lakeIce*0.85);
+  land=mix(land,lakeColour,${lookLiteral('lakes', 'lake')});
+  // x: open water for glint, y: flat water surface.
+  wet=vec2(max(lake,river*(1.0-dry))*(1.0-frozen),lake);
+  return land;
+}
+#endif
+
+#ifdef PLANET_TERRAIN_SHADOWS
+/**
+ * Direct sun left past the baked horizon (x) and the mean sky occlusion (y). n
+ * is the sphere direction; lift raises this pixel by relief the bake cannot see.
+ */
+vec2 terrainShadow(vec3 n, vec2 uv, vec3 sun, float lift, float wrap) {
+  vec4 ha=landLightTile(uv,0.0)*${f(HORIZON_RANGE)}+${f(HORIZON_MIN)};
+  vec4 hb=landLightTile(uv,1.0)*${f(HORIZON_RANGE)}+${f(HORIZON_MIN)};
+  float horizons[8]=float[8](ha.x,ha.y,ha.z,ha.w,hb.x,hb.y,hb.z,hb.w);
+  vec3 east=landEast(n),north=cross(n,east);
+  vec3 across=sun-n*dot(n,sun);
+  float slot=mod(atan(dot(across,north),dot(across,east))*${f(HORIZON_DIRECTIONS / (Math.PI * 2))}+8.0,8.0);
+  int i0=int(floor(slot));
+  float horizon=mix(horizons[i0],horizons[(i0+1)&7],fract(slot));
+  float elevation=asin(clamp(dot(n,sun),-1.0,1.0));
+  // Taller horizons are usually further away, so their shadow edges are softer.
+  float penumbra=0.02*(1.0+3.0*max(horizon,0.0));
+  // The air's twilight wrap reaches a little past the horizon, as it does past
+  // the terminator, so level ground keeps the same terminator.
+  float lit=smoothstep(-penumbra,penumbra,elevation-horizon+lift+wrap);
+  float occlusion=0.0;
+  for(int k=0;k<8;k++) occlusion+=sin(max(horizons[k],0.0));
+  return vec2(${lookMultiplier('terrainShadow') === 1 ? 'lit' : `clamp(1.0-(1.0-lit)*${lookMultiplier('terrainShadow').toFixed(6)},0.0,1.0)`},occlusion*${lookLiteral('terrainShadow', '0.125')});
+}
+#endif
+`

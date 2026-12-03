@@ -1,0 +1,37 @@
+import type { PlanetFeature } from './surface/features.js'
+
+/**
+ * Renderer features in the order a viewer lists them. All are on; in
+ * development builds `?planetOff=<id>,...` (or `all`) switches them off when
+ * the shaders are built.
+ */
+export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: string; label: string; description: string }>[] = [
+  { id: 'erosion', group: 'Terrain', label: 'Carved mountain ranges', description: 'Downhill gullies, bare rock and snowy ridges.' },
+  { id: 'rivers', group: 'Terrain', label: 'Rivers and lakes', description: 'Drainage, valley floors, wetlands and inland water.' },
+  {
+    id: 'shadows',
+    group: 'Terrain',
+    label: 'Mountain shadows',
+    description: 'Ranges block sunlight near the terminator (medium and high quality).',
+  },
+  { id: 'ocean', group: 'Water', label: 'Living oceans', description: 'Wind-shaped glints, currents, shelves and sea ice.' },
+  { id: 'air', group: 'Air', label: 'Scattering atmosphere', description: 'Prepared air light, twilight and a soft limb.' },
+  { id: 'limbfix', group: 'Air', label: 'Smooth planet edge', description: 'Fades unresolved relief near the limb.' },
+  { id: 'weather', group: 'Clouds', label: 'Simulated weather', description: 'Moving fronts, cyclones and cloud decks.' },
+  {
+    id: 'cloudlight',
+    group: 'Clouds',
+    label: 'Sculpted cloud light',
+    description: 'Raised cloud tops, billows and cast shadows; needs weather.',
+  },
+  { id: 'gassim', group: 'Giants', label: 'Flowing gas bands', description: 'Prepared flow folds and mixes the cloud bands.' },
+  {
+    id: 'gasflow',
+    group: 'Giants',
+    label: 'Gas detail and storms',
+    description: 'Fine streaks, storm interiors, collars and polar swirls.',
+  },
+  { id: 'lookdev', group: 'Colour', label: 'Colour grade', description: 'Per-style land, ocean and light grading.' },
+  { id: 'night', group: 'Colour', label: 'Night-side light', description: 'City lights, lightning and lava where a world has them.' },
+  { id: 'cost', group: 'Performance', label: 'Efficient sampling', description: 'Less shader work for the same world.' },
+]

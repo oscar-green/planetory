@@ -1,7 +1,4 @@
 node_modules/
 dist/
 .artifacts/
-.env
-.env.*
-.DS_Store
-*.log
+*.tgz

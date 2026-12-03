@@ -1,0 +1,193 @@
+import { lookLiteral } from './lookTuning.js'
+import { CYCLONE_SLOTS } from './clouds.js'
+
+/*
+ * Ocean colour and light. Presentation only: it colours and lights pixels the
+ * canonical classification already calls water, and never moves a coast.
+ *
+ * Colour: depth (shelf to abyss), temperature (grey-green polar seas), coastal
+ * sediment, plankton and milky blooms traced along warped current eddies, and
+ * broken pack ice at the edge of the canonical sea ice.
+ *
+ * Light: the sun glint follows Cox and Munk's (1954) wave-slope statistics. Wind
+ * comes from a zonal climatology (doldrums, trades, horse latitudes, westerlies),
+ * gusts drifting with the weather and the weather's own cyclones. Wave slopes
+ * are always sub-pixel from orbit, so the slope distribution is already the
+ * filtered BRDF (the idea in Bruneton, Neyret and Holzschuch 2010) and the glint
+ * never sparkles. Current slicks change only the roughness, so they appear only
+ * inside the glint, as in astronaut photographs. Fresnel sky reflection
+ * brightens toward the limb.
+ *
+ * Compiled into the solid program when PLANET_OCEAN is defined (see view.ts).
+ */
+export const oceanSampling = () => /* glsl */ `
+#ifdef PLANET_OCEAN
+#if PLANET_DETAIL_LAYERS >= 2
+#define OCEAN_EDDY_OCTAVES 4
+#else
+#define OCEAN_EDDY_OCTAVES 2
+#endif
+struct Sea { vec3 upwind; vec2 mss; float speed; float eddy; };
+Sea calmSea() { return Sea(vec3(1.0,0.0,0.0),vec2(0.02),0.0,0.0); }
+/** Wind speed (m/s), upwind direction and Cox-Munk slope variances for water at n. */
+Sea seaState(vec3 n, float footprint) {
+  Sea sea;
+  // The weather's drifting frame, where the cyclones live (see clouds.ts).
+  vec3 w=vec3(n.x*uCloudDrift.x-n.z*uCloudDrift.y,n.y,n.x*uCloudDrift.y+n.z*uCloudDrift.x);
+  vec3 east=vec3(n.z,0.0,-n.x);
+  east=dot(east,east)>1e-8?normalize(east):vec3(1.0,0.0,0.0);
+#ifdef PLANET_WEATHER
+  vec3 wind=weatherWind(w);
+  wind=vec3(wind.x*uCloudDrift.x+wind.z*uCloudDrift.y,wind.y,-wind.x*uCloudDrift.y+wind.z*uCloudDrift.x);
+  wind-=n*dot(wind,n);
+  float speed=clamp(length(wind)*40.0,1.5,28.0);
+  vec3 upwind=length(wind)>0.001?normalize(wind):east;
+#else
+  float lat=abs(n.y);
+  // Doldrums, trades near 15 degrees, calm horse latitudes, westerlies near 48.
+  float speed=1.5+5.0*exp(-pow((lat-0.27)/0.12,2.0))+7.5*exp(-pow((lat-0.74)/0.14,2.0));
+  float storm=0.0;
+  vec3 swirl=east;
+  for(int i=0;i<${CYCLONE_SLOTS};i++) {
+    vec4 cyclone=uCyclones[i];
+    float radius=abs(cyclone.w);
+    if(radius<=0.0) continue;
+    float distance2=2.0*max(0.0,1.0-dot(w,cyclone.xyz))/(radius*radius);
+    if(distance2>9.0) continue;
+    // Gales around the storm with a calmer eye.
+    float gale=exp(-distance2*0.8)*(1.0-exp(-distance2*12.0));
+    if(gale>storm) {
+      storm=gale;
+      swirl=cross(cyclone.xyz,w);
+    }
+  }
+  swirl=vec3(swirl.x*uCloudDrift.x+swirl.z*uCloudDrift.y,swirl.y,-swirl.x*uCloudDrift.y+swirl.z*uCloudDrift.x);
+  float gust=terrainNoise(w*4.0+uCloudSeed*0.5+uCloudEvolution*0.6);
+  speed=speed*(0.2+1.6*gust*gust)+storm*16.0;
+  vec3 upwind=normalize(mix(east,normalize(swirl+east*1e-4),smoothstep(0.0,0.4,storm)));
+#endif
+  // Gusty patches drift with the weather; wind rows streak along the zonal flow.
+  float patches=terrainNoise(w*13.0-uCloudSeed*0.5+uCloudEvolution*0.3)-0.5;
+  float rowFade=1.0-smoothstep(0.2,0.6,footprint*55.0);
+  float rows=(terrainNoise(vec3(w.x*14.0,w.y*55.0,w.z*14.0)+uCloudSeed)-0.5)*rowFade;
+  // Roughness texture: gusty patches and wind rows change the slope variance
+  // by several times, which is what gives real glints their mottled streaks.
+  float grain=exp(patches*0.8+rows*1.4);
+  sea.upwind=normalize(upwind-n*dot(upwind,n));
+  sea.speed=speed;
+  // Current eddies: warped fBm shared by plankton, sediment and slicks.
+  vec3 q=n*5.0+uCloudSeed*0.11;
+  vec3 warp=vec3(terrainNoise(q*0.7+1.7),terrainNoise(q*0.7-4.4),terrainNoise(q*0.7+8.2))-0.5;
+  q+=warp*2.6;
+  sea.eddy=latticeFbm(q,2.0,OCEAN_EDDY_OCTAVES,0.55,footprint*12.0);
+  // Cox and Munk: clean sea upwind/crosswind variances, and oil-slick values.
+  vec2 clean=vec2(0.00316*speed+0.001,0.003+0.00192*speed);
+  vec2 slick=vec2(0.005+0.00078*speed,0.003+0.00084*speed);
+  // Surfactant slicks gather along the eddy fronts in thin filaments. The line
+  // widens to a pixel and fades by coverage instead of aliasing.
+  float pixel=footprint*45.0;
+  float fronts=min(abs(sea.eddy-0.08),abs(sea.eddy+0.18)*1.4);
+  float filament=1.0-smoothstep(0.0,0.06+pixel,fronts);
+  float slicks=filament*min(1.0,0.1/(0.1+pixel))*0.8+smoothstep(0.25,0.55,sea.eddy)*0.35;
+  // Scaled down a little: a tighter, brighter lobe reads as metal, not haze.
+  sea.mss=mix(clean,slick,clamp(slicks,0.0,1.0))*grain*${lookLiteral('glintSize', '0.7')};
+  return sea;
+}
+/** Water colour by depth, temperature, sediment and plankton. */
+vec3 seaColour(vec3 n, float below, float moisture, float footprint, Sea sea) {
+  float lat=abs(n.y);
+  float cold=smoothstep(0.45,0.85,lat+(0.95-uWarmth)*0.8);
+  float bright=length(uOcean);
+  // Deep basins are near-black navy; open ocean keeps the authored colour.
+  vec3 water=mix(uOcean*vec3(0.6,0.72,0.86),uOcean*vec3(0.09,0.13,0.24),smoothstep(0.01,0.15,${lookLiteral('seaDepth', 'below')}));
+  // Polar seas: colder, greyer and greener.
+  vec3 polar=vec3(dot(water,vec3(0.33)))*vec3(0.78,1.02,0.98)*1.1;
+  water=mix(water,polar,cold*0.55);
+  // Plankton follows nutrients: cold water and coastal upwelling.
+  float coastal=1.0-smoothstep(0.0,0.06,below);
+  float nutrients=0.35+cold*0.6+coastal*0.5;
+  // Blooms trace the eddies in filaments, lighter and greener than open water.
+  float filaments=smoothstep(0.45,0.9,1.0-abs(sea.eddy-0.05)*3.2);
+  float bloom=clamp((filaments*0.75+smoothstep(0.0,0.4,sea.eddy)*0.35)*nutrients,0.0,1.0);
+  vec3 plankton=mix(uOcean,vec3(0.08,0.5,0.38)*bright,0.65)*1.25;
+  water=mix(water,plankton,bloom*0.6);
+  // Milky turquoise coccolith blooms in the swirls of cool seas.
+  float milky=smoothstep(0.32,0.6,sea.eddy)*smoothstep(0.15,0.5,cold)*(1.0-cold*0.6);
+  water=mix(water,vec3(0.16,0.46,0.5)*bright*1.7,milky*0.6);
+  // Shallows: sandy turquoise banks in warm seas, murky green shelves in cold.
+  float shallow=1.0-smoothstep(0.0,0.022,below);
+  float reef=terrainNoise(n*90.0+uCloudSeed)*(1.0-smoothstep(0.2,0.6,footprint*90.0))-0.5;
+  vec3 banks=mix(uOcean*1.5,PLANET_SHALLOWS*bright*1.9,0.55)*(1.0+reef*0.35);
+  vec3 murk=mix(uOcean,vec3(0.14,0.24,0.18)*bright*1.6,0.6);
+  water=mix(water,mix(banks,murk,cold),shallow*0.85);
+  // Sediment plumes spread from wet coasts along the currents.
+  float plume=(1.0-smoothstep(0.0,0.02+0.04*max(sea.eddy,0.0),below))*smoothstep(0.35,0.75,moisture);
+  water=mix(water,vec3(0.24,0.22,0.13)*bright*1.6,plume*0.45*(1.0-cold*0.5));
+  // Whitecap haze where the wind blows hard (Monahan's foam fraction).
+  float foam=min(0.2,2.95e-6*pow(sea.speed,3.52));
+  return mix(water,vec3(0.72,0.76,0.78),foam);
+}
+/** Open water at canonical height h: its albedo and the sea state for its glint.
+ * surf: the shore's surf line, 0 offshore. */
+vec3 oceanWater(vec3 n, float h, float moisture, float surf, float footprint, out Sea sea) {
+  float below=max(uSea-h,0.0);
+  sea=seaState(n,footprint);
+  vec3 water=seaColour(n,below,moisture,footprint,sea);
+  // Breakers only where the wind drives them onto the shore.
+  water=mix(water,vec3(0.75,0.8,0.82),surf*0.22*smoothstep(2.0,9.0,sea.speed)*(1.0-uTar));
+  if(uTar>0.5) {
+    // Tar pits: near-black bitumen, browner where it thins at the shore.
+    water=mix(PLANET_TAR_DEEP,PLANET_TAR_SHORE,smoothstep(uSea-0.03,uSea,h));
+    // Viscous tar damps the waves: a tight, glossy glint.
+    sea.mss=vec2(0.004,0.003);
+  }
+  return water;
+}
+/** Ragged pack ice: the canonical sea-ice edge broken into floes and leads.
+ * Leads only thin the ice, and the floes fade to the smooth edge before they
+ * shrink to a few pixels. */
+float seaIceCover(float ice, vec3 n, float footprint) {
+  if(ice<=0.003||ice>=0.997) return ice;
+  float floes=latticeFbm(n+uCloudSeed*0.2+5.0,110.0,2,0.55,footprint)*0.5+0.5;
+  float resolved=1.0-smoothstep(0.12,0.35,110.0*footprint);
+  float threshold=0.5+(floes-0.5)*1.7;
+  return mix(ice,smoothstep(threshold-0.12,threshold+0.12,ice),resolved*0.55);
+}
+/** Smith masking for Gaussian slopes (Walter et al. 2007 rational fit). */
+float seaMasking(float mu, float roughness) {
+  float a=mu/(roughness*sqrt(max(1.0-mu*mu,1e-6)));
+  return a<1.6?(1.0-1.259*a+0.396*a*a)/(3.535*a+2.181*a*a):0.0;
+}
+/** Sun glint radiance per unit irradiance: Cox-Munk slopes, Smith masking, Schlick Fresnel. */
+float seaGlint(vec3 n, Sea sea, float f0) {
+  float mus=dot(n,uSun);
+  if(mus<=0.0) return 0.0;
+  float muv=max(dot(n,uView),0.02);
+  vec3 halfway=normalize(uSun+uView);
+  float muh=max(dot(halfway,n),0.05);
+  vec3 across=cross(n,sea.upwind);
+  float zx=dot(halfway,sea.upwind)/muh,zy=dot(halfway,across)/muh;
+  float slopes=exp(-0.5*(zx*zx/sea.mss.x+zy*zy/sea.mss.y))/(6.2831853*sqrt(sea.mss.x*sea.mss.y));
+  float fresnel=f0+(1.0-f0)*pow(1.0-max(dot(uView,halfway),0.0),5.0);
+  float roughness=sqrt(sea.mss.x+sea.mss.y);
+  float masking=1.0/(1.0+seaMasking(muv,roughness)+seaMasking(mus,roughness));
+  return fresnel*slopes*masking/(4.0*muv*muh*muh*muh*muh)*smoothstep(0.0,0.05,mus);
+}
+/** Light reflected by water: glint on open water and meltwater, and the sky on
+ * open water. open and melt are coverages; lit carries ring/moon shadow. */
+vec3 oceanLight(vec3 n, Sea sea, float sunDot, vec3 sunlight, float open, float melt, float lit, float cloud, float sunTransmission) {
+  float muv=max(dot(n,uView),0.0);
+  float glint=seaGlint(n,sea,mix(0.02,0.045,uTar));
+  // Sunlight crosses the air twice: the glint warms toward limb and terminator.
+  vec3 path=exp(-uAirDensity*uAirScatter*0.05*(1.0/max(sunDot,0.03)+1.0/max(muv,0.03)));
+  vec3 sheen=mix(vec3(1.0),0.6+0.4*cos(6.2832*(pow(1.0-muv,3.0)*2.5+vec3(0.0,0.33,0.67))),0.5*uTar);
+  // Cloud scatters the glint away rather than letting it glow through as a veil.
+  float clear=(1.0-cloud)*(1.0-cloud);
+  vec3 light=sheen*vec3(1.0,0.96,0.88)*glint*${lookLiteral('glintBrightness', '3.6')}*sunlight*path*(open+melt)*lit*clear*sunTransmission;
+  // Open water reflects the sky, more strongly toward the limb, tinted by the air.
+  float roughness=sqrt(sea.mss.x+sea.mss.y);
+  float skyFresnel=0.02+0.98*pow(1.0-muv,5.0)/(1.0+roughness*6.0);
+  return light+uAirScatter*min(uAirDensity,1.2)*skyFresnel*0.16*smoothstep(-0.05,0.3,sunDot)*open*(1.0-cloud);
+}
+#endif
+`

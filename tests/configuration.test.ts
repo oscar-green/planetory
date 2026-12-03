@@ -1,0 +1,56 @@
+import { afterEach, expect, test, vi } from 'vitest'
+import { configurePlanetory, newWorld, resolveWorld } from '../src/index.js'
+import { createFramePreparation } from '../src/framePreparation.js'
+import { createSurfaceView } from '../src/surface/view.js'
+import { requestPlanetPixels } from '../src/surface/loader.js'
+
+afterEach(() => configurePlanetory({}))
+
+test('host options tune shaders after import and defaults remain unchanged', () => {
+  const { body, style } = resolveWorld(newWorld('islands', 4))
+  const make = () => createSurfaceView(1, body, { uniforms: {}, declarations: '', enabled: false }, { quality: 'high', style })
+  const original = make()
+  configurePlanetory({ developmentOption: name => ({ lookTuning: '1', 'p.glintBrightness': '2' })[name] })
+  const tuned = make()
+  configurePlanetory({})
+  const restored = make()
+  try {
+    expect(tuned.mesh.material.fragmentShader).toContain('(3.6*2.000000)')
+    expect(tuned.mesh.material.fragmentShader).not.toEqual(original.mesh.material.fragmentShader)
+    expect(restored.mesh.material.fragmentShader).toEqual(original.mesh.material.fragmentShader)
+  } finally {
+    original.dispose()
+    tuned.dispose()
+    restored.dispose()
+  }
+})
+
+test('host frame clock is used and cancellation releases its pending callback', async () => {
+  const cancel = vi.fn()
+  const clock = vi.fn(() => cancel)
+  configurePlanetory({ requestFrame: clock })
+  const preparation = createFramePreparation()
+  const work = vi.fn()
+  const step = preparation.step(work)
+  const rejected = expect(step).rejects.toThrow('cancelled')
+  expect(clock).toHaveBeenCalledOnce()
+  preparation.cancel()
+  await rejected
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(work).not.toHaveBeenCalled()
+})
+
+test('a caller-supplied surface worker owns the request and cancellation', async () => {
+  const worker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: null, onerror: null, onmessageerror: null }
+  const factory = vi.fn(() => worker as unknown as Worker)
+  configurePlanetory({ surfaceWorker: factory })
+  const { body } = resolveWorld(newWorld('islands', 4))
+  const request = requestPlanetPixels(body)
+  const rejected = expect(request.data).rejects.toThrow('cancelled')
+  await Promise.resolve()
+  expect(factory).toHaveBeenCalledOnce()
+  expect(worker.postMessage).toHaveBeenCalledWith({ kind: 'surface', body, air: undefined })
+  request.cancel()
+  await rejected
+  expect(worker.terminate).toHaveBeenCalledOnce()
+})

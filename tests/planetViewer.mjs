@@ -1,0 +1,220 @@
+import { readFile } from 'node:fs/promises'
+import { checkViewerSwap } from './planetViewerSwap.mjs'
+import { checkViewerMotion } from './planetViewerMotion.mjs'
+import { expect } from 'playwright/test'
+import { assertNoErrors, muted, watchPage, imageDifference } from './review.mjs'
+
+export const manifest = {
+  description: 'Planetory: every kind draws, colours, moons, rings, spinner, sharing, import errors and layouts',
+  needs: 'client',
+}
+
+const KINDS = [
+  ['continents', 'Continents'],
+  ['monsoon', 'Monsoon'],
+  ['steppe', 'Cold steppe'],
+  ['islands', 'Ocean islands'],
+  ['alien', 'Alien biosphere'],
+  ['desert', 'Hot desert'],
+  ['ice', 'Ice world'],
+  ['dark', 'Dark cold world'],
+  ['giant', 'Banded giant'],
+  ['ice-giant', 'Ice giant'],
+  ['hot-giant', 'Hot giant'],
+]
+
+export async function run({ browser, origin, artifacts }) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, acceptDownloads: true })
+  const page = await context.newPage(),
+    errors = [],
+    consoleText = []
+  watchPage(page, { errors })
+  page.on('console', message => consoleText.push(message.text()))
+  const body = page.locator('body')
+  const frame = () => page.frameLocator('iframe[data-visible="true"]').locator('body')
+  const ready = async () => {
+    await expect(body).toHaveAttribute('data-ready', 'true', { timeout: 300000 })
+    await expect(body).toHaveAttribute('data-preparing', 'false', { timeout: 300000 })
+    await expect(page.locator('iframe')).toHaveCount(1)
+    await page.waitForTimeout(500)
+  }
+  const capture = async name => page.screenshot({ path: artifacts.file(`${name}.png`) })
+  const stage = () => page.locator('#frames').screenshot()
+  const differs = async (a, b) => imageDifference(page, a.toString('base64'), b.toString('base64'))
+  /** Share of lit pixels in the middle of the stage: the planet is drawn. */
+  const litShare = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('iframe[data-visible="true"]')?.contentDocument?.querySelector('canvas')
+      if (!canvas) return 0
+      const small = new OffscreenCanvas(32, 32),
+        ctx = small.getContext('2d')
+      ctx.drawImage(canvas, canvas.width * 0.35, canvas.height * 0.35, canvas.width * 0.3, canvas.height * 0.3, 0, 0, 32, 32)
+      const pixels = ctx.getImageData(0, 0, 32, 32).data
+      let lit = 0
+      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 40) lit++
+      return lit / 1024
+    })
+  const openSection = async name => {
+    const section = page.locator(`details[data-section="${name}"]`)
+    if (!(await section.evaluate(el => el.open))) await section.locator('summary').click()
+    return section
+  }
+  const setRange = (selector, value) =>
+    page.locator(selector).evaluate((input, value) => {
+      input.value = String(value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }, value)
+  const setColour = (selector, value) =>
+    page.locator(selector).evaluate((input, value) => {
+      input.value = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }, value)
+  const builds = async () => Number(await body.getAttribute('data-build'))
+
+  try {
+    await page.goto(muted('/lab/planet-viewer.html?time=600', origin))
+    await ready()
+    await expect(page.locator('#metrics')).toContainText('GPU')
+    await expect(page).toHaveTitle('Planetory')
+    await capture('00-default')
+
+    // Every kind draws a planet, and switching keeps the seed.
+    for (const [id, label] of KINDS) {
+      const before = await builds(),
+        kind = page.getByRole('radio', { name: label, exact: true })
+      if ((await kind.getAttribute('aria-checked')) !== 'true') {
+        await kind.click()
+        await expect.poll(builds).toBeGreaterThan(before)
+        await ready()
+      }
+      expect(new URL(page.url()).searchParams.get('kind') ?? 'continents').toBe(id)
+      expect(await litShare(), id).toBeGreaterThan(0.5)
+      await capture(`kind-${id}`)
+    }
+
+    // A generator colour prepares again; the spinner shows and the old picture stays up.
+    await page.getByRole('radio', { name: 'Continents', exact: true }).click()
+    await ready()
+    await openSection('colours')
+    const plain = await stage()
+    let lowest = 1
+    const watch = setInterval(async () => {
+      lowest = Math.min(lowest, await litShare().catch(() => 1))
+    }, 50)
+    await setColour('#colour-forest', '#d0306a')
+    await expect(page.locator('#preparing')).toBeVisible()
+    await expect(page.locator('.colour.waiting')).toHaveCount(1)
+    await expect(page.locator('#preparing .spinner')).toBeVisible()
+    await capture('spinner')
+    await ready()
+    clearInterval(watch)
+    expect(lowest, 'stage went blank while preparing').toBeGreaterThan(0.3)
+    expect(new URL(page.url()).searchParams.get('c.forest')).toBe('d0306a')
+    const painted = await stage()
+    expect(await differs(plain, painted)).toBeGreaterThan(0.5)
+    await capture('colour-forest')
+    // Live colours apply without a new frame.
+    const sunBuilds = await builds()
+    await setColour('#colour-clouds', '#ff9a3c')
+    await setColour('#colour-sun', '#ffb070')
+    await page.waitForTimeout(800)
+    expect(await builds()).toBe(sunBuilds)
+    expect(await differs(painted, await stage())).toBeGreaterThan(0.5)
+    await page.locator('details[data-section="colours"]').scrollIntoViewIfNeeded()
+    await capture('colour-pickers')
+    // Reset returns to the default colour.
+    await page.locator('#colour-forest').locator('..').getByRole('button').click()
+    await ready()
+    expect(new URL(page.url()).searchParams.has('c.forest')).toBe(false)
+
+    // Moons and rings.
+    const bodies = await openSection('bodies')
+    for (const count of ['0', '3']) {
+      await bodies.getByRole('radio', { name: count, exact: true }).click()
+      await expect(frame()).toHaveAttribute('data-moons', count)
+    }
+    await page.goto(muted('/lab/planet-viewer.html?kind=giant&seed=4&moons=3&view=wide&time=900', origin))
+    await ready()
+    await expect(frame()).toHaveAttribute('data-moons', '3')
+    await expect(frame()).toHaveAttribute('data-ring-bands', '0')
+    await capture('moons-3-rings-0')
+    const ringless = await stage()
+    await openSection('bodies')
+    await page.getByRole('button', { name: 'Add a ring' }).click()
+    await page.getByRole('button', { name: 'Add a band' }).click()
+    await expect(frame()).toHaveAttribute('data-ring-bands', '2')
+    await setColour('#ring-1-color', '#7fa7c9')
+    await setRange('#ring-0-opacity', 0.9)
+    await page.waitForTimeout(600)
+    expect(await differs(ringless, await stage())).toBeGreaterThan(0.5)
+    expect(new URL(page.url()).searchParams.get('rings')?.split(',')).toHaveLength(2)
+    await capture('moons-3-rings-2')
+    await page.getByRole('radio', { name: '0', exact: true }).click()
+    await expect(frame()).toHaveAttribute('data-moons', '0')
+    await capture('moons-0-rings-2')
+
+    // The link replays the same world after a reload.
+    const link = page.url()
+    await page.reload()
+    await ready()
+    expect(page.url()).toBe(link)
+    await expect(frame()).toHaveAttribute('data-ring-bands', '2')
+
+    // Export, then import: a broken file says what is wrong; a good one switches world.
+    const share = await openSection('share')
+    const download = page.waitForEvent('download')
+    await share.getByRole('button', { name: 'Export world' }).click()
+    const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+    expect(exported).toMatchObject({ format: 'planetory-world', version: 1, kind: 'giant', seed: 4, moons: 0 })
+    expect(exported.rings).toHaveLength(2)
+    await share.getByRole('button', { name: 'Import world' }).click()
+    await page.locator('#import-text').fill('{"format":"planetory-world","version":1,"kind":"ice","seed":3,"seaLevel":4}')
+    await page.locator('#import-form').getByRole('button', { name: 'Import' }).click()
+    await expect(page.locator('#import-error')).toHaveText('seaLevel must be a number from 0.05 to 0.75 (got 4)')
+    await capture('import-error')
+    await page.locator('#import-text').fill(JSON.stringify({ ...exported, kind: 'ice-giant', seed: 12 }))
+    await page.locator('#import-form').getByRole('button', { name: 'Import' }).click()
+    await expect(page.locator('#import')).not.toBeVisible()
+    await ready()
+    expect(new URL(page.url()).searchParams.get('kind')).toBe('ice-giant')
+
+    // Hold to compare swaps in an all-off frame and back.
+    await page.keyboard.down('c')
+    await expect(page.locator('#compare-label')).toBeVisible({ timeout: 300000 })
+    await page.keyboard.up('c')
+    await ready()
+    await expect(page.locator('#compare-label')).toBeHidden()
+
+    // Quality tiers and the night framing.
+    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=8&style=lit&view=night&time=300', origin))
+    await ready()
+    await capture('night-lights')
+    const view = await openSection('view')
+    for (const quality of ['Low', 'Medium', 'High']) {
+      await view.getByRole('radio', { name: quality, exact: true }).click()
+      await ready()
+    }
+
+    // Narrow window: panel below the stage, nothing wider than the screen.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForTimeout(600)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await capture('narrow')
+    await page.locator('aside').evaluate(el => (el.scrollTop = 0))
+    await openSection('colours')
+    await page.locator('details[data-section="colours"]').scrollIntoViewIfNeeded()
+    await capture('narrow-colours')
+
+    // Keyboard: sections and kinds are reachable by tab.
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.locator('details[data-section="world"] summary').focus()
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('radio')
+
+    assertNoErrors(errors)
+  } finally {
+    await context.close()
+  }
+  await checkViewerMotion({ browser, origin, artifacts })
+  await checkViewerSwap({ browser, origin, artifacts })
+}

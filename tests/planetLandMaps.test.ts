@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { test } from 'vitest'
+import {
+  assembleLight,
+  bakeHorizonRows,
+  buildDrainage,
+  buildLandMaps,
+  HORIZON_MIN,
+  HORIZON_RANGE,
+  LAKE_DEPTH,
+  LIGHT_TILE_HEIGHT,
+  LIGHT_WIDTH,
+  reliefTile,
+  shadingRelief,
+  validLandMaps,
+} from '../src/surface/landMaps.js'
+
+const WIDTH = 1024,
+  HEIGHT = 512,
+  SEA = 0.5
+const DX = [1, 1, 0, -1, -1, -1, 0, 1]
+const DY = [0, 1, 1, 1, 0, -1, -1, -1]
+
+/** A round continent on the equator, rising to a central range, with an optional closed basin. */
+function continent(moisture: number, basin = false) {
+  const field = new Uint8Array(WIDTH * HEIGHT * 4),
+    biomes = new Uint8Array(WIDTH * HEIGHT * 4)
+  for (let y = 0; y < HEIGHT; y++)
+    for (let x = 0; x < WIDTH; x++) {
+      const lat = ((y + 0.5) / HEIGHT - 0.5) * Math.PI,
+        lon = ((x + 0.5) / WIDTH - 0.5) * Math.PI * 2
+      const distance = Math.acos(Math.cos(lat) * Math.cos(lon))
+      let height = SEA - 0.1 + 0.45 * Math.max(0, 1 - distance / 0.7) + 0.03 * Math.sin(lon * 40) * Math.sin(lat * 37)
+      if (basin) {
+        const away = Math.hypot(lon - 0.35, lat)
+        if (away < 0.08) height -= 0.08 * (1 - away / 0.08)
+      }
+      const i = (y * WIDTH + x) * 4
+      field[i] = Math.round(Math.min(1, Math.max(0, height)) * 255)
+      field[i + 1] = Math.round(moisture * 255)
+      field[i + 2] = 128
+    }
+  return { field, biomes }
+}
+
+const riverCells = (rivers: Uint8Array) => {
+  let count = 0
+  for (let i = 0; i < rivers.length; i += 4) if (rivers[i] & 16) count++
+  return count
+}
+
+test('rivers on a wet continent flow downstream until they reach the sea', () => {
+  const { field, biomes } = continent(0.8)
+  const { rivers } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
+  assert.ok(riverCells(rivers) > 200, 'A wet continent drains through rivers')
+  const isLand = (x: number, y: number) => field[(y * WIDTH + x) * 4] / 255 > SEA + 0.02
+  for (let start = 0; start < WIDTH * HEIGHT; start += 97) {
+    if (!(rivers[start * 4] & 16)) continue
+    let x = start % WIDTH,
+      y = Math.floor(start / WIDTH),
+      steps = 0
+    for (;;) {
+      const code = rivers[(y * WIDTH + x) * 4] & 15
+      if (code === 0) break
+      x = (x + DX[code - 1] + WIDTH) % WIDTH
+      y += DY[code - 1]
+      assert.ok(++steps < WIDTH * 4, 'A river never loops')
+    }
+    // The chain ends at its mouth: a water cell, or the shore texel the shader's smoothing calls land.
+    assert.ok(!isLand(x, y) || field[(y * WIDTH + x) * 4] / 255 < SEA + 0.03, `River from ${start} ends inland`)
+  }
+})
+
+test('dry land starts far fewer rivers than wet land', () => {
+  const wet = continent(0.8),
+    dry = continent(0.1)
+  const wetRivers = riverCells(buildDrainage(wet.field, wet.biomes, WIDTH, HEIGHT, SEA, 7).rivers)
+  const dryRivers = riverCells(buildDrainage(dry.field, dry.biomes, WIDTH, HEIGHT, SEA, 7).rivers)
+  assert.ok(dryRivers * 4 < wetRivers, `${dryRivers} dry against ${wetRivers} wet river cells`)
+})
+
+test('a closed basin fills into a lake whose shading height is level', () => {
+  const { field, biomes } = continent(0.8, true)
+  const { water, shading } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
+  const x = Math.round((0.35 / (Math.PI * 2) + 0.5) * WIDTH - 0.5),
+    y = HEIGHT / 2
+  const centre = y * WIDTH + x,
+    nearby = y * WIDTH + x + 4
+  assert.ok(water[centre * 4] > 0, 'The basin holds a lake')
+  assert.ok(water[centre * 4] > water[nearby * 4], 'The lake is deepest where the basin was')
+  assert.ok((water[centre * 4] / 255) * LAKE_DEPTH > 0.005)
+  assert.ok(Math.abs(shading[centre] - shading[nearby]) < 1e-5, 'The lake surface is flat')
+})
+
+test('horizons are level on flat ground and rise toward a wall', () => {
+  const flat = new Float32Array(WIDTH * HEIGHT).fill(0.01)
+  const level = Math.round((-HORIZON_MIN / HORIZON_RANGE) * 255)
+  const rows = bakeHorizonRows(flat, WIDTH, HEIGHT, LIGHT_TILE_HEIGHT / 2, LIGHT_TILE_HEIGHT / 2 + 1)
+  // The sphere curves away, so a level horizon sits a little below zero elevation.
+  for (const value of rows) assert.ok(value <= level && value >= level - 3, `${value} is not level`)
+
+  // A tall wall a few texels east of the equator's x = 512 column.
+  const walled = flat.slice()
+  for (let y = 0; y < HEIGHT; y++) for (let x = 520; x < 524; x++) walled[y * WIDTH + x] = 0.03
+  const row = LIGHT_TILE_HEIGHT / 2,
+    column = 512 / (WIDTH / LIGHT_WIDTH) - 1
+  const walls = bakeHorizonRows(walled, WIDTH, HEIGHT, row, row + 1)
+  // One row: tile 0 holds directions 0-3 (east first), tile 1 directions 4-7 (west first).
+  const east = walls[column * 4],
+    west = walls[LIGHT_WIDTH * 4 + column * 4]
+  assert.ok(east > level + 20, 'The wall raises the eastern horizon')
+  assert.ok(west <= level, 'The western horizon stays open')
+})
+
+test('horizon bands join into the same light map as one bake', () => {
+  const { field, biomes } = continent(0.8)
+  const whole = buildLandMaps(field, biomes, WIDTH, HEIGHT, SEA, 7)
+  assert.ok(validLandMaps(whole, WIDTH, HEIGHT))
+  const { shading } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
+  const relief = shadingRelief(shading, SEA)
+  const edges = [0, 100, 173, LIGHT_TILE_HEIGHT]
+  const bands = edges
+    .slice(1)
+    .map((end, index) => ({ first: edges[index], end, rows: bakeHorizonRows(relief, WIDTH, HEIGHT, edges[index], end) }))
+  const joined = assembleLight(bands, reliefTile(shading, WIDTH, HEIGHT, SEA))
+  assert.deepEqual(joined, whole.light)
+})
+
+test('look-lab valley tuning rebuilds coherent shading without changing canonical terrain or drainage routes', () => {
+  const { field, biomes } = continent(0.8)
+  const original = field.slice()
+  const normal = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
+  const flat = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7, 0)
+  assert.deepEqual(field, original)
+  assert.deepEqual(flat.rivers, normal.rivers)
+  let carved = 0
+  for (let i = 0; i < flat.shading.length; i++) {
+    assert.equal(flat.water[i * 4 + 2], 0)
+    if (normal.water[i * 4 + 2] > 4) {
+      assert.ok(flat.shading[i] > normal.shading[i])
+      carved++
+    }
+  }
+  assert.ok(carved > 100, 'The fixture has carved valleys whose shading responds to the control')
+})

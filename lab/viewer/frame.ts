@@ -1,0 +1,207 @@
+import { configurePlanetory } from 'planetory'
+import * as THREE from 'three'
+import { createPlanetSystem, type PlanetSystem, type SurfaceQuality, type WorldDescription } from 'planetory'
+import { FRAMINGS, type Framing } from './settings.js'
+import type { Orientation } from './orientation.js'
+
+configurePlanetory({ developmentOption: name => new URLSearchParams(location.search).get(name) ?? undefined })
+
+/** What the controls send: the whole world and the live view. Construction settings are in this frame's address. */
+export type FrameMessage = {
+  source: 'planet-viewer-controls'
+  world: WorldDescription
+  view: Framing
+  orientation: Orientation
+  zoom: number
+  time: number
+  revision: number
+  present: boolean
+}
+
+const address = new URLSearchParams(location.search)
+const quality = (['low', 'medium', 'high'].find(q => q === address.get('quality')) ?? 'high') as SurfaceQuality
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+renderer.outputColorSpace = THREE.SRGBColorSpace
+renderer.toneMappingExposure = 1.05
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+document.body.append(renderer.domElement)
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000)
+camera.position.set(0, 0, 1000)
+
+let system: PlanetSystem | undefined,
+  live: FrameMessage | undefined,
+  ready = false,
+  disposed = false,
+  prepMs = 0,
+  memory = 0
+const started = performance.now()
+const post = (value: object) => parent.postMessage({ source: 'planet-viewer-frame', ...value }, location.origin)
+
+window.addEventListener('message', (event: MessageEvent<FrameMessage>) => {
+  if (event.source !== parent || event.origin !== location.origin || event.data?.source !== 'planet-viewer-controls') return
+  live = event.data
+  const world = shown(live)
+  if (!system) {
+    void prepare(world)
+    return
+  }
+  if (system.canApply(world)) system.apply(world)
+  showCompanions()
+  if (ready && live.present && !disposed) {
+    draw()
+    post({ presented: live.revision })
+  }
+})
+post({ loaded: true })
+
+/** The night framing lights the planet from behind; every other framing keeps the world's sun. */
+function shown(message: FrameMessage): WorldDescription {
+  return message.view === 'night' ? { ...message.world, sunAzimuth: 160, sunElevation: 8 } : message.world
+}
+
+/** What the frame shows, for checks: built moons and ring bands. */
+function showCompanions() {
+  if (!system) return
+  document.body.dataset.moons = String(system.moons.length)
+  document.body.dataset.ringBands = String(system.ring ? system.resolved.rings.length : 0)
+}
+
+let reportedRadius = 0
+/** Orthographic framing around the planet, or around its first moon. */
+function frame() {
+  if (!system || !live) return
+  const width = innerWidth,
+    height = innerHeight
+  if (renderer.domElement.clientWidth !== width || renderer.domElement.clientHeight !== height) renderer.setSize(width, height)
+  const framing = FRAMINGS[live.view],
+    aspect = width / height
+  let half = system.radius / Math.max(framing.fill, 0.01),
+    x = framing.centre[0] * system.radius,
+    y = framing.centre[1] * system.radius
+  const moon = live.view === 'moon' ? system.moons[0] : undefined
+  if (live.view === 'moon' && !moon) half = system.radius / FRAMINGS.wide.fill
+  if (moon && moon.geometry instanceof THREE.SphereGeometry) {
+    const centre = moon.getWorldPosition(new THREE.Vector3())
+    half = moon.geometry.parameters.radius * 2.4
+    x = centre.x
+    y = centre.y
+  }
+  half /= live.zoom
+  camera.left = -half * aspect
+  camera.right = half * aspect
+  camera.top = half
+  camera.bottom = -half
+  camera.position.set(x, y, 1000)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+  const radius = (system.radius / half) * (height / 2)
+  if (Math.abs(radius - reportedRadius) > 0.01) {
+    reportedRadius = radius
+    post({ disc: { radius, zoom: live.zoom } })
+  }
+}
+
+function draw() {
+  if (!system || !live) return
+  system.root.quaternion.set(...live.orientation)
+  system.update(camera, live.time)
+  frame()
+  system.update(camera, live.time)
+  system.render(camera)
+}
+
+/** Retained material textures, deduplicated; excludes driver copies, depth and glow targets. */
+function textureBytes(scene: THREE.Scene) {
+  const textures = new Set<THREE.Texture>()
+  const visit = (value: unknown) => {
+    if (value instanceof THREE.Texture) textures.add(value)
+    else if (Array.isArray(value)) value.forEach(visit)
+  }
+  scene.traverse(object => {
+    if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Points)) return
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      Object.values(material).forEach(visit)
+      if (material instanceof THREE.ShaderMaterial) Object.values(material.uniforms).forEach(u => visit(u.value))
+    }
+  })
+  let bytes = 0
+  for (const texture of textures) {
+    const images = Array.isArray(texture.image) ? texture.image : [texture.image]
+    for (const image of images) {
+      if (!image) continue
+      const channels = texture.format === THREE.RedFormat ? 1 : texture.format === THREE.RGFormat ? 2 : 4
+      const size = texture.type === THREE.FloatType ? 4 : texture.type === THREE.HalfFloatType ? 2 : 1
+      bytes += (image.width ?? 1) * (image.height ?? 1) * (image.depth ?? 1) * channels * size * (texture.generateMipmaps ? 4 / 3 : 1)
+    }
+  }
+  return bytes
+}
+
+async function prepare(world: WorldDescription) {
+  try {
+    system = createPlanetSystem(renderer, world, { quality, sky: address.get('sky') !== '0', liveColours: true })
+    await system.ready
+    if (disposed) return
+    draw()
+    prepMs = performance.now() - started
+    memory = textureBytes(system.scene)
+    ready = true
+    showCompanions()
+    reportAt = performance.now()
+    document.body.dataset.ready = 'true'
+    post({ ready: true, prepMs, grade: system.resolved.style.grade })
+  } catch (error) {
+    if (disposed) return
+    document.body.dataset.ready = 'error'
+    post({ error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+const gl = renderer.getContext() as WebGL2RenderingContext,
+  timer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+const pending: WebGLQuery[] = [],
+  samples: number[] = []
+let frameCount = 0,
+  reportAt = performance.now(),
+  raf = 0
+function animate(now: number) {
+  if (disposed) return
+  if (ready) {
+    const query = timer && pending.length < 6 ? gl.createQuery() : null
+    if (query && timer) gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
+    draw()
+    if (query && timer) {
+      gl.endQuery(timer.TIME_ELAPSED_EXT)
+      pending.push(query)
+    }
+    while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const query = pending.shift()!
+      if (timer && !gl.getParameter(timer.GPU_DISJOINT_EXT)) samples.push(gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6)
+      gl.deleteQuery(query)
+    }
+    frameCount++
+    if (now - reportAt > 1000) {
+      samples.sort((a, b) => a - b)
+      post({
+        metrics: { fps: (frameCount * 1000) / (now - reportAt), gpu: samples.length ? samples[samples.length >> 1] : null, prepMs, memory },
+      })
+      samples.length = 0
+      frameCount = 0
+      reportAt = now
+    }
+  }
+  raf = requestAnimationFrame(animate)
+}
+raf = requestAnimationFrame(animate)
+function dispose() {
+  if (disposed) return
+  disposed = true
+  cancelAnimationFrame(raf)
+  pending.forEach(q => gl.deleteQuery(q))
+  void system?.dispose()
+  renderer.dispose()
+  renderer.forceContextLoss()
+}
+window.addEventListener('pagehide', dispose, { once: true })
+window.addEventListener('planet-viewer-dispose', dispose, { once: true })

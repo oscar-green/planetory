@@ -1,0 +1,324 @@
+import { surfaceSampling, surfaceDetail, surfaceNoise } from './sampling.js'
+import { cloudSampling } from './clouds.js'
+import { cloudLookEvaluation, cloudLookShading, weatherCloudSampling } from './cloudLook.js'
+import { latticeFbm, latticeNoiseCorners, surfaceNoiseLookup } from './detailNoise.js'
+import { surfaceAir } from './atmosphere.js'
+import { cityLightSampling, nightSampling, solidNightEmission } from './nightSide.js'
+import { worldLookSampling } from './worldLooks.js'
+import { FORGE_NOISE_CORNERS, forgeNoise } from './procedural/noise.js'
+import { biomeDetailSampling } from './biomeDetail.js'
+import { oceanSampling } from './ocean.js'
+import { solidAirComposite, solidAirLight } from './airScattering.js'
+import { planetGradeSampling } from './planetGrade.js'
+import { landDetailSampling } from './landDetail.js'
+import { customColourSampling } from './style.js'
+
+/** Cosmetic albedo only. Resolved ridges retain their original lattice values.
+ * The unresolved mean is measured from the shared seeded cosmetic lattice. */
+export const SOLID_RIDGE_FILTER = Object.freeze({ start: 0.65, end: 1.3, mean: 0.669 })
+export const solidRidgeShading = /* glsl */ `
+  vec3 ridgePoint=n*155.0+field.gbr*2.0;
+  float ridgeFootprint=max(length(dFdx(ridgePoint)),length(dFdy(ridgePoint)));
+  float ridgeFade=1.0-smoothstep(${SOLID_RIDGE_FILTER.start.toFixed(6)},${SOLID_RIDGE_FILTER.end.toFixed(6)},ridgeFootprint);
+  float ridges=mix(${SOLID_RIDGE_FILTER.mean.toFixed(6)},1.0-abs(terrainNoise(ridgePoint)*2.0-1.0),ridgeFade);
+`
+
+export const planetVertex = /* glsl */ `
+varying vec3 vDirection, vWorldNormal, vVicinityPos;
+uniform vec3 uPlanetCenter;
+void main() {
+  vDirection=normalize(position);
+  vWorldNormal=normalize(mat3(modelMatrix)*normal);
+  vVicinityPos=(modelMatrix*vec4(position,1.0)).xyz-uPlanetCenter;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+}`
+
+const common = () => /* glsl */ `
+uniform sampler2D uField, uBiomes;
+uniform highp sampler3D uSurfaceNoiseCorners;
+uniform vec3 uSun, uView, uOcean, uSnow, uSand, uRock;
+uniform float uSea, uTar, uWarmth;
+varying vec3 vDirection, vWorldNormal;
+${customColourSampling}
+vec2 sphereUv(vec3 n) {
+  float horizontal=length(n.xz);
+  return vec2(horizontal<1e-7?0.5:atan(n.z,n.x)/6.28318530718+0.5,atan(n.y,horizontal)/3.14159265359+0.5);
+}
+${surfaceSampling}
+${surfaceDetail.replace(surfaceNoise, surfaceNoiseLookup)}
+${forgeNoise.replace(FORGE_NOISE_CORNERS, latticeNoiseCorners)}
+${latticeFbm}
+${biomeDetailSampling}
+#if PLANET_DETAIL_LAYERS >= 3
+#define PLANET_RELIEF_OCTAVES 9
+#elif PLANET_DETAIL_LAYERS == 2
+#define PLANET_RELIEF_OCTAVES 6
+#else
+#define PLANET_RELIEF_OCTAVES 4
+#endif
+#ifdef PLANET_WEATHER
+${weatherCloudSampling}
+#else
+${cloudSampling}
+#endif
+${worldLookSampling}
+${landDetailSampling()}
+${surfaceAir}
+${solidAirLight}
+${planetGradeSampling}
+${oceanSampling()}
+${nightSampling}
+${cityLightSampling}
+/** Night fill: skyglow tinted by the air rather than neutral grey, plus the lit sky's light. */
+vec3 nightFill(float level) {
+  return gradeFill(level*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))
+    +groundSkylight(dot(normalize(vDirection),uSun));
+}
+vec3 bumpNormal(vec3 n, float h, float strength) {
+  vec3 dx=dFdx(n),dy=dFdy(n),r1=cross(dy,n),r2=cross(n,dx);
+  float det=dot(dx,r1);
+  return normalize(abs(det)*n-strength*sign(det)*(dFdx(h)*r1+dFdy(h)*r2));
+}
+`
+
+export const solidFragment = () => /* glsl */ `
+${common()}
+// SHADOW_DECLARATIONS
+void main() {
+  vec3 n=normalize(vDirection);
+  vec2 uv=sphereUv(n);
+  vec4 field,biome;
+  sampleCubicPair(uField,uBiomes,uv,field,biome);
+  // This is the only land/water decision. All quality tiers use the same texels,
+  // explicit B-spline reconstruction and sea level as the CPU placement sampler.
+  float h=sampleGeographyField(uv).r;
+  float heightWidth=fwidth(h);
+  float coast=smoothstep(uSea-max(0.0007,heightWidth),uSea+max(0.0007,heightWidth),h);
+  float detail=terrainDetail(n,field.gbr);
+  ${solidRidgeShading}
+  float surfaceFootprint=max(length(dFdx(n)),length(dFdy(n)));
+  float altitude=h-uSea;
+#ifdef PLANET_RIVERS
+  // Lakes, river-fed moisture and carved valleys (landDetail.ts); open ocean needs none.
+  vec4 landWater=h>uSea-0.07?sampleLandWater(uv):vec4(0.0);
+  vec2 landWet=vec2(0.0);
+#endif
+  // Beaches come and go along the shore instead of outlining every coast.
+  float shoreVariation=smoothstep(0.42,0.62,terrainNoise(n*34.0+field.gbr));
+  // Snowfields are recognised by their biome colour; frozen seas by the ice channel.
+  float snowfield=1.0-smoothstep(0.08,0.3,distance(biome.rgb,uSnow));
+  // Screen widths for biome edges, measured here: derivatives are undefined
+  // inside the land-only branch below, whose edge is every coastline.
+  float landAltitudeWidth=heightWidth/(1.0-uSea);
+  vec3 biomeMinimum=vec3(landAltitudeWidth*uClimate.z+fwidth(n.y)*uClimate.y*1.7+surfaceFootprint*0.7,
+    fwidth(field.g),landAltitudeWidth)*0.75;
+  vec3 land=vec3(0.0),landRelief=vec3(0.0);
+  float terrainLift=0.0;
+  vec4 landIce=vec4(0.0);
+  // Land detail is skipped where the pixel is entirely water.
+  if(coast>0.0) {
+    // Crisp, climate-driven biome edges and variation inside each biome, over
+    // the canonical colour (see biomeDetail.ts). Ice and the land/water decision
+    // keep the exact canonical sample; fractal detail fades below a pixel.
+    float biomeFine=latticeFbm(n+uCloudSeed*0.3+41.0,30.0,PLANET_RELIEF_OCTAVES,0.65,surfaceFootprint)*2.0;
+    float biomeVariation=latticeFbm(n+uCloudSeed*0.3-23.0,9.0,4,0.5,surfaceFootprint);
+    vec3 biomeColour=detailedBiomeColour(biome.rgb,n,h,field.g,field.b,biomeFine,biomeVariation,biomeMinimum);
+    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
+    // Broad colour variation breaks flat biome patches: brightness and a slight
+    // warm/cool shift at continental and regional scales. Colour only.
+    float macro=terrainNoise(n*5.0+field.gbr*0.4)*0.6+terrainNoise(n*17.0+3.1)*0.4;
+    float shift=terrainNoise(n*9.0-7.7)-0.5;
+    land*=(0.86+macro*0.28)*vec3(1.0+shift*0.14,1.0,1.0-shift*0.14);
+    // Screen-resolution relief from analytic-derivative noise: eroded mountains
+    // on high ground, low hills elsewhere. Its gradient is exact, so it lights
+    // crisply without the streaks of differentiating the 8-bit lattice.
+#ifdef PLANET_EROSION
+    // Gullies carved down the broad slopes, strongest on rugged ranges (landDetail.ts).
+    float mountains,creases;
+    vec3 broad;
+    vec4 hills=landErosion(n,uv,altitude,detail,biome.a,field.g,surfaceFootprint,mountains,creases,broad);
+    land*=1.0+hills.x*0.1*(0.4+mountains);
+    landRelief=hills.yzw*(0.004+0.016*mountains)*0.6;
+    // Desert strata and bare rock follow the broad slopes, not every gully wall.
+    vec3 broadRelief=broad*(0.004+0.016*mountains);
+    land=desertSurface(land,n,altitude,field.g,surfaceFootprint,broadRelief,vec4(hills.x,broad*0.5),biomeFine*0.5);
+    vec4 rockSnow=landRockSnow(altitude,detail,mountains,creases,hills.x,broadRelief-n*dot(broadRelief,n),biome.a);
+    float steep=rockSnow.z;
+    land=mix(land,uRock*(0.65+macro*0.4+detail*0.3+hills.x*0.25),rockSnow.x);
+    // Sediment and plants gather in gully floors; spurs catch more light.
+    land*=(1.0+smoothstep(0.0,0.5,creases)*0.1*mountains)*mix(vec3(1.0),vec3(0.82,0.86,0.8),smoothstep(0.0,-0.5,creases)*mountains*uVegetation);
+    float peakSnow=rockSnow.y;
+    // Ice sheets keep their outcrops on high ground only, not on every rugged slope.
+    float iceRelief=hills.x*0.6+smoothstep(0.06,0.3,altitude+detail*0.03)*0.35+steep*0.8;
+    terrainLift=hills.x*(0.004+0.016*mountains)*30.0;
+#else
+    vec4 hills=erodedd(n+uCloudSeed*0.7+17.0,7.0,PLANET_RELIEF_OCTAVES,surfaceFootprint);
+    float mountains=smoothstep(0.06,0.3,altitude+detail*0.03);
+    land*=1.0+hills.x*0.1*(0.4+mountains);
+    landRelief=hills.yzw*(0.004+0.016*mountains);
+    land=desertSurface(land,n,altitude,field.g,surfaceFootprint,landRelief,hills,biomeFine*0.5);
+    // Highlands lean toward the world's own rock colour, keeping its character;
+    // steep flanks show bare rock.
+    float steep=length(landRelief-n*dot(landRelief,n))*3.0;
+    float bareRock=max(smoothstep(0.2,0.34,altitude+detail*0.04)*0.3,smoothstep(0.18,0.42,steep)*0.55*mountains*uBiomeDetail);
+    land=mix(land,uRock*(0.65+macro*0.4+detail*0.3+hills.x*0.25),bareRock);
+    // The snow line rises with the world's warmth: hot worlds keep bare peaks.
+    float snowLine=0.37+max(0.0,uWarmth-0.85)*0.9;
+    float peakSnow=smoothstep(snowLine,snowLine+0.06,altitude+detail*0.05)*(1.0-biome.a);
+    float iceRelief=hills.x*0.6+mountains*0.35+steep*0.8;
+#endif
+    land=mix(land,uSnow,peakSnow);
+    // Sand beaches on a thin band above the waterline, where it is not icy.
+    float shoreWidth=max(0.0035,heightWidth*1.5);
+    float beach=(1.0-smoothstep(shoreWidth,shoreWidth*2.2,altitude))*(1.0-biome.a)*(1.0-uTar)*shoreVariation;
+    land=mix(land,uSand,beach*0.7*smoothstep(0.012,0.004,heightWidth));
+    landIce=glacierSurface(land,n,max(snowfield,peakSnow),iceRelief,1.0,surfaceFootprint);
+#ifdef PLANET_RIVERS
+    landIce.rgb=drainageSurface(landIce.rgb,n,uv,landWater,altitude,max(max(snowfield,peakSnow),biome.a),
+      uDesert*max(smoothstep(0.32,0.12,field.g),1.0-uVegetation),surfaceFootprint,landWet);
+    landRelief*=1.0-max(landWet.x,landWet.y);
+#endif
+    land=gradeLand(landIce.rgb,shift*0.35+(macro-0.5)*0.1,clamp(detail*0.7+hills.x*0.3,0.0,1.0));
+  }
+  vec3 water=vec3(0.0);
+  vec4 seaIce=vec4(0.0);
+  float seaIceAmount=biome.a;
+#ifdef PLANET_OCEAN
+  Sea sea=calmSea();
+#endif
+#ifdef PLANET_COST_SAVINGS
+  // A pixel entirely on land shows none of the water.
+  if(coast<1.0)
+#endif
+  {
+#ifdef PLANET_OCEAN
+  // Ocean colour by depth, temperature, biology and wind (ocean.ts).
+  float surf=smoothstep(uSea-0.004,uSea-0.0005,h)*smoothstep(0.006,0.002,heightWidth)*(0.6+0.4*detail)*shoreVariation;
+  water=oceanWater(n,h,field.g,surf,surfaceFootprint,sea);
+  seaIceAmount=seaIceCover(biome.a,n,surfaceFootprint);
+#else
+  float depth=smoothstep(uSea-0.12,uSea,h);
+  // Keep the authored ocean colour visible in deep basins as well as shelves:
+  // dark abyss, mid-depth blue, then turquoise shallows over the shelves.
+  water=mix(uOcean*vec3(0.2,0.24,0.3),uOcean*0.85,depth);
+  // Broad currents and plankton blooms swirl through open water.
+  vec3 swirl=n*6.0+vec3(terrainNoise(n*3.0+1.7),terrainNoise(n*3.0-4.4),terrainNoise(n*3.0+8.2))*1.6;
+  float currents=smoothstep(0.55,0.85,terrainNoise(swirl))*smoothstep(uSea-0.2,uSea-0.05,h);
+  water=mix(water,uOcean*1.25+vec3(0.0,0.035,0.03),currents*0.35*(1.0-uTar));
+  vec3 shallows=mix(uOcean*1.3,PLANET_SHELF*length(uOcean)*1.6,0.35);
+  // Narrow shallow shelves make coastlines legible without creating new land.
+  water=mix(water,shallows,smoothstep(uSea-0.026,uSea,h)*0.7);
+  // A thin surf line that fades out before it would be smaller than a pixel.
+  float surf=smoothstep(uSea-0.004,uSea-0.0005,h)*smoothstep(0.006,0.002,fwidth(h))*(0.6+0.4*detail);
+  water=mix(water,vec3(0.75,0.8,0.82),surf*0.18*shoreVariation*(1.0-uTar));
+  if(uTar>0.5) {
+    // Tar pits: near-black bitumen, browner where it thins at the shore.
+    water=mix(PLANET_TAR_DEEP,PLANET_TAR_SHORE,smoothstep(uSea-0.03,uSea,h));
+  }
+#endif
+  water=gradeWater(water,smoothstep(uSea-0.026,uSea,h));
+  water=mix(water,uSnow*0.8,seaIceAmount);
+  seaIce=glacierSurface(water,n,seaIceAmount,0.0,0.0,surfaceFootprint);
+  water=seaIce.rgb;
+  }
+  // Derive relief from the stable canonical height. Differentiating warped
+  // cosmetic noise or hardware-filtered UNORM heights magnifies tiny steps into
+  // hair-like streaks at close range. Fine detail belongs in albedo above.
+  float reliefHeight=h;
+#ifdef PLANET_RIVERS
+  // Valleys carved by the drainage and flat lakes; only the lighting sees them.
+  reliefHeight=landReliefHeight(h,landWater,landWet.y);
+#endif
+#ifdef PLANET_LIMB_FIX
+  // Toward the limb one pixel spans several field texels and the bump normal
+  // turns to noise, a dotted dark rim: fade it out above about a texel.
+  vec3 normal=bumpNormal(n,reliefHeight,0.034*coast*(1.0-smoothstep(0.006,0.018,surfaceFootprint)));
+#else
+  vec3 normal=bumpNormal(n,reliefHeight,0.034*coast);
+#endif
+  vec3 reliefGrad=landRelief*coast*(1.0-biome.a*0.7);
+  normal=normalize(normal-(reliefGrad-n*dot(reliefGrad,n))*3.0);
+  // Air wraps light a little past the terminator and reddens it there.
+  float wrap=groundWrap();
+  float sunDot=dot(n,uSun),diffuse=clamp((dot(normal,uSun)+wrap)/(1.0+wrap),0.0,1.0);
+  float shadow=1.0; // SHADOW_VALUE
+  float terrainLight=1.0,terrainSky=1.0;
+#ifdef PLANET_TERRAIN_SHADOWS
+  // Mountains shade the ground near the terminator; valleys see less sky.
+  vec2 terrain=terrainShadow(n,uv,uSun,terrainLift*coast,wrap);
+  terrainLight=mix(0.4,1.0,terrain.x);
+  terrainSky=1.0-terrain.y*0.35;
+#endif
+#ifdef PLANET_CLOUD_LIGHT
+  ${cloudLookEvaluation()}
+#else
+  float cloud=cloudsAt(n)*uCloudAmount;
+  float cloudGroundLight=1.0-cloud*0.24;
+  float cloudGlintTransmission=1.0;
+#endif
+  vec3 sunlight=groundSunlight(sunDot)*gradeExposure();
+  vec3 colour=mix(water,land,coast)*(nightFill(0.058)*terrainSky+1.65*diffuse*shadow*terrainLight*cloudGroundLight*sunlight*gradeShadow(mix(water,land,coast),diffuse));
+#ifdef PLANET_COST_SAVINGS
+  // Glint and sky reflection only reach water and meltwater.
+  if(coast<1.0||landIce.a>0.0)
+#endif
+  {
+#ifdef PLANET_OCEAN
+  colour+=oceanLight(n,sea,sunDot,sunlight,(1.0-coast)*(1.0-seaIceAmount),mix(seaIce.a,landIce.a,coast),shadow,cloud,cloudGlintTransmission);
+#else
+
+  vec3 halfway=normalize(uSun+uView);
+  float fresnel=0.02+0.98*pow(1.0-max(0.0,dot(n,uView)),5.0);
+  // Sharp sun glint plus a broad, wind-roughened glitter.
+  float nh=max(0.0,dot(n,halfway));
+  float glitter=pow(nh,18.0)*0.06*(0.5+terrainNoise(n*260.0)*(1.0-smoothstep(0.2,0.65,max(length(dFdx(n)),length(dFdy(n)))*260.0)));
+  float glint=(pow(nh,150.0)*(0.18+fresnel)+glitter*(1.0-uTar*0.7))*max(0.0,sunDot);
+#ifdef PLANET_CLOUD_LIGHT
+  glint*=cloudGroundLight;
+#endif
+  // Tar is glossier than water, with a faint oily thin-film sheen.
+  vec3 sheen=mix(vec3(1.0,0.91,0.74),0.6+0.4*cos(6.2832*(fresnel*2.5+vec3(0.0,0.33,0.67))),0.5*uTar);
+  colour+=sheen*glint*(1.0+uTar*1.5)*(1.0-coast)*(1.0-biome.a)*shadow*(1.0-cloud);
+  // Glacier meltwater catches the same glint.
+  colour+=sheen*glint*mix(seaIce.a,landIce.a,coast)*0.8*shadow*(1.0-cloud);
+  // Open water reflects the sky at grazing angles, tinted by the air.
+  colour+=uAirScatter*min(uAirDensity,1.2)*fresnel*0.12*smoothstep(-0.05,0.3,sunDot)*(1.0-coast)*(1.0-biome.a)*(1.0-cloud);
+#endif
+  }
+  // Dust storms veil the ground beneath the cloud layer.
+  float dust=dustAt(n,field.g);
+  if(dust>0.0) {
+    vec3 dustLit=vec3(0.86,0.5,0.22)*0.8*(nightFill(0.058)+clamp((sunDot+wrap)/(1.0+wrap),0.0,1.0)*1.5*shadow*sunlight);
+    colour=mix(colour,dustLit,dust*0.42);
+  }
+  // Composite the thin weather layer here. Clouds and their ground shadows
+  // reuse one weather evaluation, with no second sphere or transparent overdraw.
+#ifdef PLANET_CLOUD_LIGHT
+  ${cloudLookShading()}
+  float cloudOpacity=min(cloud,0.97);
+#else
+  vec3 cloudColour=mix(vec3(0.6,0.64,0.7),vec3(0.97,0.98,1.0),smoothstep(0.0,0.85,cloud));
+  // High cloud tops stay sunlit a little past the ground terminator.
+  float cloudWrap=wrap*2.5+0.03;
+  float cloudLight=clamp((sunDot+cloudWrap)/(1.0+cloudWrap),0.0,1.0);
+  cloudColour*=uCloudTint;
+  // Rings and moons shade cloud tops too; the night/ambient fill stays intact.
+  cloudColour*=nightFill(0.058)+cloudLight*1.45*shadow*sunlight;
+  float cloudOpacity=cloud*0.76;
+#endif
+  float edge=smoothstep(0.0,0.14,dot(n,uView));
+  gl_FragColor=vec4(colour,1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  if(cloud>0.001) {
+    // Match the old transparent layer's display-space blend so the cheaper
+    // single pass does not turn translucent weather into opaque white patches.
+    vec3 groundColour=gl_FragColor.rgb;
+    gl_FragColor=vec4(cloudColour,1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    gl_FragColor.rgb=mix(groundColour,gl_FragColor.rgb,cloudOpacity*edge);
+  }
+  ${solidNightEmission}
+  ${solidAirComposite}
+}`
