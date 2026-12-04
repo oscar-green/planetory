@@ -7,7 +7,6 @@ new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 ```
 
 - **Vite**: works with no configuration, in development and in production builds. Tested with Vite 8.
-- **No bundler**: works. See the [import map](index.md#no-bundler).
 - **Other bundlers**: work if they emit workers from that pattern. esbuild does not, so give it a factory.
 
 Always serve over HTTP. Workers do not load from `file:`.

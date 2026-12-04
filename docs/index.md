@@ -33,22 +33,6 @@ renderer.setAnimationLoop(time => {
 
 [Try it live](../examples/smallest/index.html?mute=1).
 
-## No bundler
-
-Planetory is plain ESM. Skip the install and load both packages from a CDN with an import map:
-
-<!-- example: examples/smallest/importmap.html#L10-L17 -->
-```html
-<script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-      "planetory": "https://cdn.jsdelivr.net/npm/planetory@0.1.4/dist/index.js"
-    }
-  }
-</script>
-```
-
 ## Rules
 
 - Await `system.ready` before the first draw. Generation runs in workers.

@@ -67,15 +67,16 @@ try {
     }
     throw new Error(`Tarball install never drew a planet: ${name}`)
   }
-  // Vite with no configuration, then no bundler at all: a plain file server and the import map.
+  // Vite with no configuration, then no bundler: Planetory and three.js from another origin, as from a CDN.
   await draws(`http://127.0.0.1:${server.httpServer.address().port}/`, 'getting-started-install')
-  // The import map loads from jsDelivr. Pin the published version, and serve the installed packages from another origin in its place.
-  const map = await readFile('examples/smallest/importmap.html', 'utf8')
-  const { version } = JSON.parse(await readFile('package.json', 'utf8'))
-  assert.ok(map.includes(`/npm/planetory@${version}/`), `the import map must load planetory@${version}`)
   plain = await staticServer(project)
   cdn = await staticServer(join(project, 'node_modules'))
-  await writeFile(join(project, 'importmap.html'), map.replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/([^@/]+)@[^/]+\//g, `${cdn.origin}/$1/`))
+  const imports = { three: `${cdn.origin}/three/build/three.module.js`, planetory: `${cdn.origin}/planetory/dist/index.js` }
+  const html = await readFile(join(project, 'index.html'), 'utf8')
+  await writeFile(
+    join(project, 'importmap.html'),
+    html.replace('</head>', `<script type="importmap">${JSON.stringify({ imports })}</script></head>`),
+  )
   await draws(`${plain.origin}/importmap.html`, 'getting-started-importmap')
   assertNoErrors(errors)
   transcript.push(

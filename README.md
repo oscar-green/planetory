@@ -10,7 +10,7 @@ Procedural planets for three.js. A kind and a seed give you terrain, oceans, air
 npm install planetory three
 ```
 
-ESM with TypeScript declarations. Works with three.js 0.155 and newer. Vite needs no configuration. Without a bundler, use an [import map](docs/index.md#no-bundler).
+ESM with TypeScript declarations. Works with three.js 0.155 and newer. Vite needs no configuration.
 
 ## Usage
 
