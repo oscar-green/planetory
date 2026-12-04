@@ -47,7 +47,8 @@ window.addEventListener('message', (event: MessageEvent<FrameMessage>) => {
     void prepare(world)
     return
   }
-  system.apply(world)
+  // A world this frame cannot fully show is on its way in another frame: keep this planet exactly as it is meanwhile.
+  if (system.canApply(world)) system.apply(world)
   showCompanions()
   if (ready && live.present && !disposed) {
     draw()

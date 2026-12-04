@@ -12,6 +12,30 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await expect(page.locator('iframe')).toHaveCount(1)
   }
   try {
+    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&view=wide', origin))
+    await settled()
+    // Another kind leaves the visible planet untouched until the new one is ready: no moons, rings, colours or light first.
+    let open
+    const held = new Promise(resolve => {
+      open = resolve
+    })
+    await page.route('**/lab/planet-viewer-frame.html?**', async route => {
+      await held
+      await route.continue().catch(() => {})
+    })
+    await page.locator('details[data-section="world"] summary').click()
+    // After the first planet's fade-in, without the badge and caption over the stage.
+    await page.waitForTimeout(600)
+    const picture = () => page.locator('#frames').screenshot({ style: '#preparing, .caption { visibility: hidden !important }' })
+    const still = await picture()
+    await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
+    await expect(page.locator('#preparing')).toBeVisible()
+    await page.waitForTimeout(600)
+    expect(await imageDifference(page, still, await picture())).toBeLessThan(0.002)
+    open()
+    await settled()
+    await page.unroute('**/lab/planet-viewer-frame.html?**')
+    expect(await imageDifference(page, still, await picture())).toBeGreaterThan(0.5)
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=2.4', origin))
     await settled()
     await page.locator('details[data-section="features"] summary').click()
