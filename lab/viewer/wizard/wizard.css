@@ -23,39 +23,6 @@
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-.wz-rail {
-  display: flex;
-  flex: 1;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.wz-rail button {
-  min-height: 28px;
-  padding: 3px 8px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--faint);
-  white-space: nowrap;
-}
-.wz-rail button small {
-  font:
-    500 10px ui-monospace,
-    'SF Mono',
-    Menlo,
-    monospace;
-  opacity: 0.75;
-}
-.wz-rail button.done {
-  color: var(--muted);
-}
-.wz-rail button.current {
-  border-color: var(--line);
-  background: var(--raised);
-  color: var(--accent);
-}
 .wz-actions {
   display: flex;
   gap: 6px;
@@ -212,14 +179,6 @@
   order: 2;
 }
 
-@media (max-width: 860px) {
-  .wz-rail {
-    display: none;
-  }
-  .wz-head {
-    justify-content: space-between;
-  }
-}
 /* Phones: the drawing above, the card below. */
 @media (max-width: 760px) {
   .wz-head {

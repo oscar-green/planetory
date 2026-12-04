@@ -234,7 +234,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const still = () => reduced.matches
 
   /* ---------------------------------------------------------------- DOM --- */
-  const rail = el('nav', { class: 'wz-rail', 'aria-label': 'Steps' })
   const layersButton = button('All layers', 'parameters', () => go('layers'), {
     class: 'wz-layers',
     title: 'Every layer as a stack of map sheets',
@@ -244,7 +243,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     'header',
     { class: 'wz-head' },
     el('h1', {}, el('img', { src: '/tidal-atlas.svg', width: 26, height: 26, alt: '' }), 'Planetory'),
-    rail,
     el('div', { class: 'wz-actions' }, layersButton, skipButton),
   )
   const canvas = el('canvas', { class: 'wz-canvas', role: 'img' })
@@ -808,7 +806,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     }
     maybePrepare()
     renderCard()
-    renderRail()
     invalidate()
   }
   /** The editor prepares the real planet while the last steps are read. */
@@ -830,7 +827,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     else reveal = undefined
     maybePrepare()
     renderCard()
-    renderRail()
     invalidate()
   }
   /* --------------------------------------------------------------- fold --- */
@@ -908,24 +904,11 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   }
 
   /* --------------------------------------------------------------- card --- */
-  function renderRail() {
-    rail.replaceChildren()
-    steps.forEach((step, k) => {
-      if (step.id === 'reveal') return
-      const b = button(step.short, undefined, () => go(step.id), {
-        class: step.id === address?.step ? 'current' : k < index() ? 'done' : '',
-        'aria-current': step.id === address?.step ? 'step' : false,
-        title: step.title,
-      })
-      b.prepend(el('small', { text: String(k + 1).padStart(2, '0') }))
-      rail.append(b)
-    })
-    layersButton.hidden = address?.step === 'layers'
-  }
   function renderCard() {
     if (!address) return
     const step = steps[index()]
     const world = address.world
+    layersButton.hidden = step.id === 'layers'
     card.replaceChildren()
     controls.classList.toggle('first', step.id === 'seed')
     card.hidden = step.id === 'reveal'
@@ -1327,7 +1310,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     return drawIn < 1 || refresh < 1 || radius !== target || (moving && !still() && frozen === undefined)
   }
 
-  /** Legend, numbered callouts and the title block. */
+  /** Legend and numbered callouts. */
   function drawPlateText(
     c: CanvasRenderingContext2D,
     map: GlobeMap,
@@ -1397,37 +1380,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         label(c, line, base.legendX + 26, row.y + 17 + j * 14, INK, a * 0.75, 'left', '10.5px ui-monospace, "SF Mono", Menlo, monospace'),
       )
     }
-    // Title block.
-    const bw = Math.min(base.legendW, 300),
-      bh = 58,
-      bx = base.legendX,
-      by = g.free.y + g.free.h - bh - 22
-    c.strokeStyle = rgba(INK, alpha * 0.35)
-    c.lineWidth = 1
-    if (keep < 1) c.setLineDash([(bw + bh) * 2 * keep, (bw + bh) * 2 + 1])
-    c.strokeRect(bx + 0.5, by + 0.5, bw, bh)
-    c.setLineDash([])
-    c.beginPath()
-    c.moveTo(bx, by + 22.5)
-    c.lineTo(bx + bw * keep, by + 22.5)
-    c.moveTo(bx + bw * 0.62, by)
-    c.lineTo(bx + bw * 0.62, by + 22 * keep)
-    c.stroke()
-    const mono = '10px ui-monospace, "SF Mono", Menlo, monospace'
-    label(c, 'PLANETORY', bx + 8, by + 11.5, INK, alpha * 0.8, 'left', `600 ${mono}`)
-    label(
-      c,
-      `PLATE ${String(active + 1).padStart(2, '0')} / ${String(layers.length).padStart(2, '0')}`,
-      bx + bw * 0.62 + 8,
-      by + 11.5,
-      INK,
-      alpha * 0.7,
-      'left',
-      mono,
-    )
-    const kind = worldKind(world.kind)!
-    label(c, `${LONG_TITLES[layers[active]].toUpperCase()}`, bx + 8, by + 34, ACC, alpha, 'left', `600 ${mono}`)
-    label(c, `${kind.label.toLowerCase()} · seed ${world.seed} · orthographic, radius 1`, bx + 8, by + 48, INK, alpha * 0.6, 'left', mono)
   }
   function badge(c: CanvasRenderingContext2D, x: number, y: number, n: number, colour: string, a: number, keep = 1) {
     if (keep >= 1) {

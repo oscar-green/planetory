@@ -233,6 +233,7 @@ export async function run({ browser, origin, artifacts }) {
     // The front door: no world in the address starts the wizard, with a drawing at once.
     await page.goto(muted('/lab/planet-viewer.html', origin))
     await expect(page.locator('#wizard')).toBeVisible()
+    await expect(page.locator('.wz-head nav')).toHaveCount(0)
     await expect(page.locator('.wz-card h2')).toHaveText('A kind and a seed')
     await expect(page.locator('.wz-next')).toHaveText('Next')
     await expect.poll(() => lit(page), { timeout: 2000 }).toBeGreaterThan(0.02)
@@ -258,10 +259,7 @@ export async function run({ browser, origin, artifacts }) {
     await expect.poll(() => step(page)).toBe('layers')
 
     // The plates step asks for a number of plates, seeded until the reader sets one.
-    await page
-      .locator('.wz-rail')
-      .getByRole('button', { name: /Plates/ })
-      .click()
+    await page.locator('.wz-hit[data-layer=plates]').click()
     await expect.poll(() => step(page)).toBe('plates')
     await settled(page)
     const plates = page.locator('#wizard input[type=number]')
@@ -304,10 +302,7 @@ export async function run({ browser, origin, artifacts }) {
     await settled(page)
 
     // A choice changes the drawing on the next frame, with no loading text or spinner while the data follows.
-    await page
-      .locator('.wz-rail')
-      .getByRole('button', { name: /Terrain/ })
-      .click()
+    await page.locator('.wz-hit[data-layer=terrain]').click()
     await expect.poll(() => step(page)).toBe('terrain')
     await settled(page)
     const before = page.url()
@@ -420,7 +415,7 @@ export async function run({ browser, origin, artifacts }) {
     }
     // A new seed, cold (nothing sketched for it), still answers on the next frame.
     await page.evaluate(() => window.planetoryWizard.forget())
-    await page.locator('.wz-rail').getByRole('button', { name: /Seed/ }).click()
+    await page.locator('.wz-hit[data-layer=seed]').click()
     await expect.poll(() => step(page)).toBe('seed')
     await settled(page)
     const seedAnswer = await answersNextFrame(page, page.locator('#wizard').getByRole('button', { name: 'Random', exact: true }))
