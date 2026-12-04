@@ -3,7 +3,7 @@ import type { PlanetFamily } from './config/planetClimates.js'
 import { GAS_PALETTES, type GasPalette } from './config/gasGiants.js'
 import { air, type PlanetAir } from './surface/airTables.js'
 import { gasAir } from './surface/atmosphere.js'
-import { night, type PlanetNight } from './surface/nightSide.js'
+import { night, NO_NIGHT, type PlanetNight } from './surface/nightSide.js'
 import { EARTHLIKE, grade, type PlanetGrade } from './surface/planetGrade.js'
 import type { PlanetStyle } from './surface/style.js'
 import { climateLook, DEFAULT_LOOK, look, type GasLook, type PlanetLook } from './surface/worldLooks.js'
@@ -106,8 +106,8 @@ export const WORLD_KINDS = [
     body: 'solid',
     family: 'continental',
     styles: [
-      { id: 'wild', label: 'Wild', night: night({ lightning: 1 }), grade: GRADE.earthlike, air: AIR.temperate },
-      { id: 'lit', label: 'Lit at night', night: night({ lightning: 1, cities: 1 }), grade: GRADE.earthlike, air: AIR.temperate },
+      { id: 'wild', label: 'Wild', night: NO_NIGHT, grade: GRADE.earthlike, air: AIR.temperate },
+      { id: 'lit', label: 'Lit at night', night: night({ cities: 1 }), grade: GRADE.earthlike, air: AIR.temperate },
     ],
   },
   {
@@ -116,7 +116,7 @@ export const WORLD_KINDS = [
     description: 'Warm, wet and lush, with heavy storms.',
     body: 'solid',
     family: 'monsoon',
-    styles: [{ id: 'lush', label: 'Lush', night: night({ lightning: 1.6 }), grade: GRADE.lush, air: AIR.humid }],
+    styles: [{ id: 'lush', label: 'Lush', night: NO_NIGHT, grade: GRADE.lush, air: AIR.humid }],
   },
   {
     id: 'steppe',
@@ -124,7 +124,7 @@ export const WORLD_KINDS = [
     description: 'Ice caps over dry, cold plains.',
     body: 'solid',
     family: 'cold-steppe',
-    styles: [{ id: 'khaki', label: 'Khaki', night: night({ lightning: 0.4 }), grade: GRADE.steppe, air: AIR.cold }],
+    styles: [{ id: 'khaki', label: 'Khaki', night: NO_NIGHT, grade: GRADE.steppe, air: AIR.cold }],
   },
   {
     id: 'islands',
@@ -133,12 +133,12 @@ export const WORLD_KINDS = [
     body: 'solid',
     family: 'island',
     styles: [
-      { id: 'sunny', label: 'Sunny', night: night({ lightning: 1.3 }), grade: GRADE.sunny, air: AIR.islands },
+      { id: 'sunny', label: 'Sunny', night: NO_NIGHT, grade: GRADE.sunny, air: AIR.islands },
       {
         id: 'stormy',
         label: 'Stormy',
         look: look({ storminess: 1.7 }),
-        night: night({ lightning: 2, cities: 0.7 }),
+        night: night({ cities: 0.7 }),
         grade: GRADE.storm,
         air: AIR.storm,
         climate: { sea: [0.56, 0.62], warmth: [1.06, 1.14], moisture: [0.64, 0.74] },
@@ -155,7 +155,7 @@ export const WORLD_KINDS = [
       {
         id: 'teal',
         label: 'Teal',
-        night: night({ lightning: 0.6, shallowsStrength: 0.8 }),
+        night: night({ shallowsStrength: 0.8 }),
         grade: GRADE.alien,
         air: AIR.alien,
         landPalette: 1,
@@ -164,7 +164,7 @@ export const WORLD_KINDS = [
         id: 'violet',
         label: 'Violet',
         look: look({ cloudTint: [0.98, 0.93, 1] }),
-        night: night({ lightning: 0.6, shallows: [0.15, 0.95, 0.9], shallowsStrength: 1 }),
+        night: night({ shallows: [0.15, 0.95, 0.9], shallowsStrength: 1 }),
         grade: GRADE.violet,
         air: AIR.violet,
         landPalette: 0,
@@ -182,7 +182,7 @@ export const WORLD_KINDS = [
         id: 'tar',
         label: 'Tar and lava',
         look: look({ liquid: 'tar', cloudTint: [1, 0.86, 0.7], cloudAmount: 0.45, dust: 0.8, vegetation: 0, desert: 1 }),
-        night: night({ lightning: 0.3, lava: 1 }),
+        night: night({ lava: 1 }),
         grade: GRADE.scorched,
         air: AIR.dusty,
         landPalette: 1,
@@ -201,7 +201,7 @@ export const WORLD_KINDS = [
         id: 'glacier',
         label: 'Glacier',
         look: look({ glacial: 1 }),
-        night: night({ lightning: 0.4 }),
+        night: NO_NIGHT,
         grade: GRADE.glacial,
         air: AIR.cold,
         climate: { sea: [0.36, 0.44], warmth: [0.5, 0.6], moisture: [0.36, 0.46] },
@@ -219,7 +219,7 @@ export const WORLD_KINDS = [
         id: 'sulphur',
         label: 'Sulphur haze',
         look: look({ cloudTint: [0.95, 0.94, 0.72], glacial: 0.7 }),
-        night: night({ lightning: 0.2, shallows: [0.35, 1, 0.3], shallowsStrength: 0.7 }),
+        night: night({ shallows: [0.35, 1, 0.3], shallowsStrength: 0.7 }),
         grade: GRADE.dark,
         air: AIR.thin,
         landPalette: 1,
