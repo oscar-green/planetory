@@ -8,9 +8,13 @@ export default defineConfig({
   cleanUrls: true,
   appearance: 'force-dark',
   outDir: '../site/docs',
-  head: [['style', {}, readFileSync(new URL('../../theme/tokens.css', import.meta.url), 'utf8')]],
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/docs/tidal-atlas.svg' }],
+    ['style', {}, readFileSync(new URL('../../theme/tokens.css', import.meta.url), 'utf8')],
+  ],
   ignoreDeadLinks: [/^(\.\/)?(\.\.\/)+(examples|lab)\//],
   themeConfig: {
+    logo: '/tidal-atlas.svg',
     nav: [
       { text: 'Wizard', link: '/../lab/planet-viewer.html?mute=1' },
       { text: 'Editor', link: '/../lab/planet-viewer.html?mute=1&kind=continents&seed=7' },
@@ -46,6 +50,7 @@ export default defineConfig({
     search: { provider: 'local' },
   },
   vite: {
+    publicDir: '../public',
     server: { allowedHosts: ['.cloudroom.run'], hmr: false },
   },
 })

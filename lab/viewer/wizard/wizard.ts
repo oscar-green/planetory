@@ -4,6 +4,7 @@ import { icon, type IconName } from '../icons.js'
 import {
   ACC,
   BG,
+  axisViewPose,
   blendTurn,
   clamp01,
   drawAxis,
@@ -20,7 +21,6 @@ import {
   prep,
   prepare,
   rgba,
-  ringPose,
   rotX,
   sheetFrame,
   sheetLabelPoint,
@@ -93,17 +93,16 @@ const FADE_MS = 520
 const DRAW_IN_MS = 1100
 /** Globe to sheets (or back) from end to end. */
 const FOLD_MS = 1400
-/** The turn of the plate into the ring view on the moons step, and back. */
-const RING_MS = 700
+/** Duration of the turn into the view that shows axial tilt. */
+const AXIS_VIEW_MS = 700
 
-const SEED_LINE = 'Planetory builds whole planets from a seed: plates, terrain, climate, water, air and weather, then renders them live.'
 const LONG_TITLES: Record<LayerId, string> = {
   seed: 'Kind and seed',
   plates: 'Tectonic plates',
   terrain: 'Terrain',
   climate: 'Climate and biomes',
   water: 'Oceans and rivers',
-  light: 'Sunlight and night',
+  light: 'Axis',
   air: 'Atmosphere',
   weather: 'Wind and weather',
   orbit: 'Moons and rings',
@@ -118,7 +117,7 @@ const SHORT_TITLES: Record<LayerId, string> = {
   terrain: 'Terrain',
   climate: 'Climate',
   water: 'Water',
-  light: 'Light',
+  light: 'Axis',
   air: 'Air',
   weather: 'Weather',
   orbit: 'Moons',
@@ -177,14 +176,8 @@ export function layerNumbers(id: LayerId, p: Prepared | undefined, world: WorldD
   const b = p.blueprint
   const resolved = resolveWorld(world)
   switch (id) {
-    case 'light': {
-      const azimuth = world.sunAzimuth ?? resolved.defaults.sunAzimuth,
-        elevation = world.sunElevation ?? resolved.defaults.sunElevation
-      return [
-        `axis tilt ${deg(b.axis.tilt)} · sun ${Math.round(azimuth)}°, ${Math.round(elevation)}° up`,
-        `one day ${Math.round((Math.PI * 2) / b.axis.spinRate)} s`,
-      ]
-    }
+    case 'light':
+      return [`axis tilt ${deg(b.axis.tilt)}`, `one day ${Math.round((Math.PI * 2) / b.axis.spinRate)} s`]
     case 'air':
       return [`scale height ${(b.air.scaleHeight * 100).toFixed(1)}% of radius`, `density ${b.air.density.toFixed(2)} × Earth-like`]
     case 'orbit': {
@@ -249,7 +242,12 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const head = el(
     'header',
     { class: 'wz-head' },
-    el('div', { class: 'wz-brand' }, icon('world'), el('strong', { text: 'Planetory' })),
+    el(
+      'div',
+      { class: 'wz-brand' },
+      el('img', { src: '/tidal-atlas.svg', width: 26, height: 26, alt: '' }),
+      el('strong', { text: 'Planetory' }),
+    ),
     rail,
     el('div', { class: 'wz-actions' }, layersButton, skipButton),
   )
@@ -257,7 +255,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const card = el('section', { class: 'wz-card', 'aria-live': 'polite' })
   /** Buttons over the drawing: each sheet of All layers, and each legend row of a plate, opens its step. */
   const hits = el('nav', { class: 'wz-hits', 'aria-label': 'Layers in the drawing' })
-  const stage = el('div', { class: 'wz-stage' }, canvas, hits, card)
+  const controls = el('div', { class: 'wz-controls' }, card)
+  const stage = el('div', { class: 'wz-stage' }, canvas, hits, controls)
   root.classList.add('wizard')
   root.replaceChildren(head, stage)
   const ctx = canvas.getContext('2d')!
@@ -282,8 +281,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   let reveal: { start: number; ready?: number; left?: boolean } | undefined
   /** Smoothed globe radius on the plate (it shrinks to fit orbits). */
   let radius = 0
-  /** How far the plate's view has turned toward the ring view (0 to 1), and where that turn is heading. */
-  let ringTurn = { from: 0, to: 0, at: 0 }
+  /** Interpolate the camera on entry to and exit from the Axis and Moons steps. */
+  let axisTurn = { from: 0, to: 0, at: 0 }
   /** The layer button under the pointer or keyboard focus, highlighted on the canvas. */
   let hot: LayerId | undefined
   let clicked: LayerId | undefined
@@ -932,15 +931,16 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     const step = steps[index()]
     const world = address.world
     card.replaceChildren()
-    card.classList.toggle('first', step.id === 'seed')
+    controls.classList.toggle('first', step.id === 'seed')
     card.hidden = step.id === 'reveal'
     if (step.id === 'reveal') return
     const total = steps.length - 1
     card.append(
       el('p', { class: 'wz-count', text: `${String(index() + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')} · ${step.short}` }),
     )
-    if (step.id === 'seed') card.append(el('h1', { class: 'wz-hero', text: SEED_LINE }))
-    card.append(el('h2', { text: step.title }), el('p', { class: 'wz-text', text: step.text }))
+    card.append(el('h2', { text: step.title }))
+    if (step.text) card.append(el('p', { class: 'wz-text', text: step.text }))
+    const kindExtras = el('div', { class: 'wz-kind-extras' })
     for (const choice of step.choices) {
       if ('count' in choice) {
         card.append(countControl(choice.count, choice.label, choice.noun, world))
@@ -965,9 +965,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
             el(
               'div',
               { class: 'wz-seed' },
-              button('', 'prev', () => setWorld(withSeed(world, world.seed - 1)), { title: 'Previous seed' }),
               input,
-              button('', 'next', () => setWorld(withSeed(world, world.seed + 1)), { title: 'Next seed' }),
               button('Random', 'dice', () => setWorld(withSeed(world, crypto.getRandomValues(new Uint32Array(1))[0])), {
                 title: 'Random seed',
               }),
@@ -995,7 +993,13 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         })
         group.append(b)
       }
-      card.append(el('div', { class: 'wz-choice' }, el('span', { class: 'wz-label', text: choice.label }), group))
+      const field = el('div', { class: 'wz-choice' }, el('span', { class: 'wz-label', text: choice.label }), group)
+      if (choice.id === 'kind') {
+        field.classList.add('wz-kind-picker')
+        field.append(kindExtras)
+        card.append(field)
+      } else if (step.id === 'seed') kindExtras.append(field)
+      else card.append(field)
     }
     const k = index()
     const next = steps[k + 1]
@@ -1123,8 +1127,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   function geometry() {
     const W = stage.clientWidth,
       H = stage.clientHeight
-    const phone = W < 760
-    const c = card.hidden ? undefined : card.getBoundingClientRect(),
+    const phone = W <= 760
+    const c = card.hidden ? undefined : controls.getBoundingClientRect(),
       s = stage.getBoundingClientRect()
     let free: Box
     if (phone) free = { x: 0, y: 0, w: W, h: c ? Math.max(200, c.top - s.top) : H }
@@ -1249,14 +1253,13 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (animating) invalidate()
   }
 
-  /** How far the plate has turned toward the ring view now (the moons step turns to it, every other step back). */
-  function ringAmount(now: number) {
-    const want = address?.step === 'orbit' ? 1 : 0
-    const at = () => ringTurn.from + (ringTurn.to - ringTurn.from) * ease(clamp01((now - ringTurn.at) / RING_MS))
-    if (want !== ringTurn.to) ringTurn = { from: at(), to: want, at: now }
+  function axisViewAmount(now: number) {
+    const want = address?.step === 'orbit' || address?.step === 'light' ? 1 : 0
+    const at = () => axisTurn.from + (axisTurn.to - axisTurn.from) * ease(clamp01((now - axisTurn.at) / AXIS_VIEW_MS))
+    if (want !== axisTurn.to) axisTurn = { from: at(), to: want, at: now }
     return still() ? want : at()
   }
-  /** The plate's globe this frame for a layer step: its geometry, ring turn, pose and map (the radius eases here). */
+  /** The plate's globe this frame for a layer step: its geometry, axis view, pose and map (the radius eases here). */
   function plateView(now: number, g: ReturnType<typeof geometry>, step: StepId) {
     const base = plateGeometry(g)
     const target = plateRadius(base, g, step)
@@ -1264,10 +1267,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (!radius || still() || current) radius = target
     radius += (target - radius) * 0.18
     if (Math.abs(target - radius) < 0.3) radius = target
-    const ring = ringAmount(now)
+    const axisView = axisViewAmount(now)
     const real = heldView ?? pose()
-    const P = ring > 0 ? blendPose(real, ringPose(real), ring) : real
-    return { base, target, ring, P, map: new GlobeMap(base.cx, base.cy, radius).turn(P) }
+    const P = axisView > 0 ? blendPose(real, axisViewPose(real), axisView) : real
+    return { base, target, axisView, P, map: new GlobeMap(base.cx, base.cy, radius).turn(P) }
   }
   /**
    * A layer step's plate. `keep` below 1 draws the plate's own marks back (the
@@ -1283,7 +1286,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     view = plateView(now, g, step),
     started = stepStarted,
   ) {
-    const { base, target, ring, map } = view
+    const { base, target, axisView, map } = view
     const active = Math.max(0, layers.indexOf(step as LayerId))
     const activeId = layers[active]
     const drawIn = still() ? 1 : ease(clamp01((now - started) / DRAW_IN_MS))
@@ -1309,8 +1312,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     }
     // Context (every layer but the active one, the axis and the legend) is drawn on its own canvas and
     // composited, settled or not, so a morph's frames and the settled drawing are made the same way.
-    const turning = (ring > 0 && ring < 1) || keep < 1
-    const key = [shownKey, step, g.W, g.H, radius.toFixed(2), dpr, ring, hot].join()
+    const turning = (axisView > 0 && axisView < 1) || keep < 1
+    const key = [shownKey, step, g.W, g.H, radius.toFixed(2), dpr, axisView, hot].join()
     if (current || turning || key !== contextKey) {
       contextKey = current || turning ? '' : key
       cctx.setTransform(dpr, 0, 0, dpr, 0, 0)

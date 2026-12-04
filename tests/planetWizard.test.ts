@@ -14,7 +14,7 @@ import {
 import { kindBody } from '../src/world.js'
 import { createBandedRing, createMoon, createVicinityShadows, PLANET_MOON_SALT, PLANET_RING_SALT, seededRandom } from '../src/companions.js'
 import { defaults, readSettings, settingsQuery } from '../lab/viewer/settings.js'
-import { GlobeMap } from '../lab/viewer/wizard/draw.js'
+import { axisViewPose, GlobeMap } from '../lab/viewer/wizard/draw.js'
 import {
   choose,
   countOf,
@@ -153,6 +153,17 @@ test('the wizard globe is turned exactly as the renderer turns the planet', () =
   }
 })
 
+test('the Axis and orbit previews show the selected tilt as the angle of the pole from vertical', () => {
+  for (const world of [solid, gas]) {
+    for (const option of ['lower', 'default', 'higher']) {
+      const r = resolveWorld(choose(world, 'tilt', option))
+      const pose = axisViewPose({ axis: { tilt: r.axisTilt, longitude: r.axisLongitude, spinPhase: r.spinPhase }, sun: r.sunDirection })
+      const [x, y] = new GlobeMap(0, 0, 1).turn(pose).screen([0, 1, 0])
+      assert.ok(Math.abs(Math.atan2(x, -y) - r.axisTilt) < 1e-9)
+    }
+  }
+})
+
 test('solid and gas worlds get their own steps, ending with all layers and the reveal', () => {
   assert.deepEqual(
     stepsFor(solid).map(s => s.id),
@@ -241,7 +252,7 @@ test('the preview has the blueprint’s plates and climate, and a blueprint reus
 
   const base = createBlueprint(solid)
   const strip = (b: ReturnType<typeof createBlueprint>) => ({ ...b, timings: undefined })
-  for (const changed of [choose(solid, 'moons', '3'), { ...solid, axisTilt: 40 }, choose(solid, 'sun', 'left')]) {
+  for (const changed of [choose(solid, 'moons', '3'), { ...solid, axisTilt: 40 }, { ...solid, sunAzimuth: -70 }]) {
     const reused = createBlueprint(changed, { reuse: base })
     assert.deepEqual(strip(reused), strip(createBlueprint(changed)))
   }
@@ -260,7 +271,7 @@ test('the front door: no world starts the wizard, a world opens the editor with 
   world = choose(world, 'land', 'higher')
   world = choose(world, 'moons', '3')
   world = choose(world, 'rings', '2')
-  world = choose(world, 'sun', 'left')
+  world = choose(world, 'tilt', 'higher')
   world = choose(world, 'liquid', 'tar')
   const editor = `?${settingsQuery({ ...defaults(), world })}`
   assert.equal(readWizard(editor), undefined)

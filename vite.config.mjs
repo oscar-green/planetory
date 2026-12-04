@@ -2,7 +2,15 @@ import { legacyDocs } from './scripts/siteRouting.mjs'
 import { defineConfig } from 'vite'
 import { readdirSync } from 'node:fs'
 export default defineConfig({
-  plugins: [legacyDocs()],
+  plugins: [
+    legacyDocs(),
+    {
+      name: 'planetory-favicon',
+      transformIndexHtml() {
+        return [{ tag: 'link', attrs: { rel: 'icon', type: 'image/svg+xml', href: '/tidal-atlas.svg' }, injectTo: 'head' }]
+      },
+    },
+  ],
   optimizeDeps: { exclude: ['planetory'] },
   resolve: { dedupe: ['three'] },
   server: {

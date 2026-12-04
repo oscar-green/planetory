@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Planetory — Tidal Atlas</title>
+  <defs>
+    <clipPath id="shore">
+      <circle cx="58" cy="69" r="44"/>
+    </clipPath>
+  </defs>
+  <circle cx="58" cy="69" r="44" fill="#205267"/>
+  <g clip-path="url(#shore)">
+    <!-- Nested coastlines turn a seed-generated island into a small relief map. -->
+    <path d="M5 22h76c1 13-4 23-16 29-8 4-18 6-21 13-3 8 5 15 0 22-6 10-25 8-39 21Z" fill="#56b5a0"/>
+    <path d="M6 22h62c-1 11-7 17-17 22-11 5-20 10-21 21-1 7 3 12 0 17-3 4-13 6-24 11Z" fill="#a2d8ab"/>
+    <path d="M6 22h47c-2 6-7 11-14 14-14 7-20 14-23 23-1 6-4 10-10 12Z" fill="#f5e7ae"/>
+    <path d="M53 119c6-11 8-17 8-25 0-13 6-20 17-24 8-3 17-3 26-11l7 55Z" fill="#56b5a0"/>
+    <path d="M68 119c4-8 5-15 5-22 0-10 5-14 14-17 9-2 15-6 21-11v50Z" fill="#a2d8ab"/>
+  </g>
+  <circle cx="101" cy="28" r="8" fill="#56b5a0"/>
+</svg>

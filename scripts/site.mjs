@@ -6,20 +6,40 @@ import { readFile, mkdir, writeFile, copyFile, stat } from 'node:fs/promises'
 import { resolve, extname, dirname, sep } from 'node:path'
 import { createServer as httpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
-import { markdownFiles } from './docs.mjs'
 
-export async function startSite({ port = 5353, docsPort = 5357 } = {}) {
-  const docs = await createDocs('docs', { host: '127.0.0.1', port: docsPort, strictPort: docsPort !== 0 })
+export async function startSite({ port, docsPort } = {}) {
+  const host = '127.0.0.1'
+  // macOS can exhaust native watchers while Vite continues serving cached modules.
+  const watch =
+    process.platform === 'darwin'
+      ? { usePolling: true, interval: 300, ignored: ['**/.artifacts/**', '**/site/**', '**/dist/**'] }
+      : undefined
+  const docs = await createDocs('docs', { host, port: docsPort ?? 5357, strictPort: Boolean(docsPort), watch })
   await docs.listen()
   const actualDocsPort = docs.httpServer.address().port
   let lab
   try {
     lab = await createLab({
-      server: { port, strictPort: port !== 0, open: false, proxy: { '/docs/': `http://127.0.0.1:${actualDocsPort}` } },
+      resolve: {
+        alias: {
+          'planetory/worker': resolve('src/worker.ts'),
+          'planetory/generator': resolve('src/generator/index.ts'),
+          planetory: resolve('src/index.ts'),
+          '../../dist': resolve('src'),
+        },
+      },
+      server: {
+        host,
+        port: port ?? 5353,
+        strictPort: Boolean(port),
+        open: false,
+        watch,
+        proxy: { '/docs/': `http://${host}:${actualDocsPort}` },
+      },
     })
     await lab.listen()
     return {
-      origin: `http://127.0.0.1:${lab.httpServer.address().port}`,
+      origin: `http://${host}:${lab.httpServer.address().port}`,
       docsPort: actualDocsPort,
       close: async () => {
         await lab.close()
@@ -27,11 +47,12 @@ export async function startSite({ port = 5353, docsPort = 5357 } = {}) {
       },
     }
   } catch (error) {
-    await docs.close()
+    await Promise.all([lab?.close(), docs.close()])
     throw error
   }
 }
 export async function buildSite() {
+  const { markdownFiles } = await import('./docs.mjs')
   await buildLab()
   await buildDocs('docs')
   // Only files linked by the guide are copied for on-demand source reading.
@@ -104,9 +125,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else {
     const site =
       mode === 'dev'
-        ? await startSite({ port: option('--port', 5353), docsPort: option('--docs-port', 5357) })
+        ? await startSite({ port: option('--port'), docsPort: option('--docs-port') })
         : await staticServer('site', option('--port', 5356))
-    console.log(`Planetory: ${site.origin}; docs backend: ${site.docsPort ?? 'static'}`)
+    console.log(`Planetory: ${site.origin}/lab/planet-viewer.html?mute=1`)
     for (const signal of ['SIGINT', 'SIGTERM'])
       process.once(signal, async () => {
         await site.close()

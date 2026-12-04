@@ -227,16 +227,9 @@ export function blendTurn(a: M3, b: M3, t: number): M3 {
 }
 export { rotX, mul }
 
-/** The ring plane's opening on the moons step (radians) and the small screen roll of its axis. */
-const RING_OPENING = 0.35,
-  RING_ROLL = -0.22
-/**
- * The view the moons step turns to: the ring plane seen 20° from its edge,
- * the planet's spin as it was, and the sun moved with the view so the same
- * side of the planet stays lit.
- */
-export function ringPose(p: Pose): Pose {
-  const axis = { tilt: p.axis.tilt < 0 ? -RING_OPENING : RING_OPENING, longitude: RING_ROLL, spinPhase: p.axis.spinPhase }
+/** View the planet slightly above its equator so the axis shows its tilt on screen and rings stay visible. */
+export function axisViewPose(p: Pose): Pose {
+  const axis = { tilt: 0.35, longitude: -p.axis.tilt, spinPhase: p.axis.spinPhase }
   const planetSun = new GlobeMap(0, 0, 1).turn(p).sun
   const m = mul(mul(rotZ(axis.longitude), rotX(axis.tilt)), rotY(axis.spinPhase))
   return { axis, sun: apply(m, planetSun) }
@@ -797,6 +790,8 @@ function drawWater(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: 
 
 /** Terminator, night hatching, slope hachures and summit shadows near the terminator. */
 function drawLight(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look) {
+  stroke(ctx, m, GRATICULE, { a: look.a, w: 1.6, c: look.c, prog: look.prog, tag: t => t === 3 })
+  look = { ...look, a: look.a * 0.45, c: INK }
   const sun = m.sun
   const term = new Builder()
   smallCircle(term, sun, Math.PI / 2, 0, 200)
@@ -822,7 +817,7 @@ function drawLight(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: 
     if (open) night.end(j)
   }
   stroke(ctx, m, night.build(), { a: look.a * (look.focus ? 0.42 : 0.2), w: 0.6, c: look.c, prog: look.prog })
-  if (look.focus && !look.sheet && m instanceof GlobeMap) sunMarker(ctx, m, look)
+
   if (p.blueprint.body !== 'solid' || look.sheet || !look.focus) return
   marks(
     p,
@@ -882,44 +877,6 @@ function slopes(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Loo
   ctx.strokeStyle = rgba(look.c, look.a * 0.75)
   ctx.lineWidth = 1.1
   ctx.stroke(shadows)
-}
-
-/** Where the sun is: a small sun outside the limb with parallel rays toward the planet. */
-function sunMarker(ctx: CanvasRenderingContext2D, m: GlobeMap, look: Look) {
-  const sv = apply(m.m, m.sun)
-  const flat = Math.hypot(sv[0], sv[1])
-  if (flat < 0.15) return
-  const ux = sv[0] / flat,
-    uy = -sv[1] / flat
-  const a = look.a * ease(look.prog)
-  const x = m.cx + ux * m.r * 1.32,
-    y = m.cy + uy * m.r * 1.32
-  ctx.strokeStyle = rgba(look.c, a)
-  ctx.lineWidth = 1
-  ctx.beginPath()
-  ctx.arc(x, y, 6, 0, TAU)
-  ctx.stroke()
-  ctx.beginPath()
-  for (let k = 0; k < 8; k++) {
-    const t = (k / 8) * TAU
-    ctx.moveTo(x + Math.cos(t) * 9, y + Math.sin(t) * 9)
-    ctx.lineTo(x + Math.cos(t) * 12, y + Math.sin(t) * 12)
-  }
-  ctx.stroke()
-  // Rays: three parallels from the sun's side, stopping short of the limb.
-  ctx.setLineDash([4, 4])
-  ctx.strokeStyle = rgba(look.c, a * 0.6)
-  ctx.beginPath()
-  for (const off of [-0.45, 0, 0.45]) {
-    const px = -uy * off * m.r,
-      py = ux * off * m.r
-    const reach = Math.sqrt(Math.max(0, 1 - off * off)) * m.r + 10
-    ctx.moveTo(m.cx + px + ux * m.r * 1.18, m.cy + py + uy * m.r * 1.18)
-    ctx.lineTo(m.cx + px + ux * reach, m.cy + py + uy * reach)
-  }
-  ctx.stroke()
-  ctx.setLineDash([])
-  label(ctx, 'SUN', x, y + 22, look.c, a * 0.85, 'center')
 }
 
 /** The air: a glow of a few scale heights, brighter toward the sun, with dashed shells at each scale height. */
@@ -1532,7 +1489,7 @@ function limbSection(ctx: CanvasRenderingContext2D, p: Prepared, m: GlobeMap, o:
       for (let s = 0; s <= N; s++) {
         const th = a0 + ((a1 - a0) * s) / N
         const e = above(at(th))
-        const r = d.r + e * ex * (e > 0 ? 1 : 0.35)
+        const r = d.r + e * ex * (e > 0 ? 0.4 : 0.35)
         const f = fade(th)
         const x = d.x + Math.cos(th) * r,
           y = d.y + Math.sin(th) * r
@@ -1663,23 +1620,8 @@ export function anchorsOf(id: LayerId, p: Prepared | undefined, m: GlobeMap): { 
       const l = p.lines.rivers
       return ends(l, i => l.values[l.starts[i + 1] - 1] > 0.4).map(({ v }) => ({ v }))
     }
-    case 'light': {
-      const out: { v: V3 }[] = []
-      const sun = m.sun,
-        u = norm(cross(sun, [0, 1, 0])),
-        w = cross(sun, u)
-      for (let k = 0; k < 24; k++) {
-        const a = (k / 24) * TAU
-        out.push({
-          v: norm([
-            u[0] * Math.cos(a) + w[0] * Math.sin(a),
-            u[1] * Math.cos(a) + w[1] * Math.sin(a),
-            u[2] * Math.cos(a) + w[2] * Math.sin(a),
-          ]),
-        })
-      }
-      return out
-    }
+    case 'light':
+      return Array.from({ length: 24 }, (_, k) => ({ v: dirOf((k / 24) * TAU, 0) }))
     case 'air': {
       // Points on the limb, sunward first: the air shows best there.
       const sv = apply(m.m, m.sun),

@@ -17,11 +17,10 @@ Run `npm run build` then `npm run docs:generate` after any change. Tests fail on
 ### Run the site
 
 ```sh
-npm run build
-npm run lab -- --port 5356 --docs-port 5357
+yarn lab
 ```
 
-Open `/docs/` on port 5356. The lab server proxies `/docs/` to VitePress. Configuration is in `docs/.vitepress/config.mjs`.
+Open the wizard URL printed in the terminal. The lab serves the current checkout and reloads as you edit. It uses port 5353 when available and picks a free port otherwise. Open `/docs/` on the same server for the VitePress guide.
 
 ```sh
 npm run build:site

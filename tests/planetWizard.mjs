@@ -202,16 +202,44 @@ export async function run({ browser, origin, artifacts }) {
     expect(text).toContain('Planetory')
   }
 
+  const checkKindLayout = async page => {
+    const kinds = page.getByRole('radiogroup', { name: 'Kind', exact: true })
+    const styles = page.getByRole('radiogroup', { name: 'Style', exact: true })
+    const seed = page.locator('.wz-seed input')
+    const bounds = await kinds.boundingBox()
+    const styleBounds = await styles.boundingBox()
+    expect(styleBounds.x).toBeGreaterThanOrEqual(bounds.x + bounds.width)
+    const tiles = await kinds.getByRole('radio').evaluateAll(nodes =>
+      nodes.map(node => {
+        const { width, height } = node.getBoundingClientRect()
+        return [Math.round(width), Math.round(height)]
+      }),
+    )
+    for (const [width, height] of tiles) {
+      expect(Math.abs(width - tiles[0][0])).toBeLessThanOrEqual(1)
+      expect(height).toBe(tiles[0][1])
+    }
+    const before = await seed.boundingBox()
+    await kinds.getByRole('radio', { name: 'Monsoon', exact: true }).click()
+    await expect(styles).toHaveCount(0)
+    expect(await seed.boundingBox()).toEqual(before)
+    await kinds.getByRole('radio', { name: 'Continents', exact: true }).click()
+    await expect(styles).toBeVisible()
+    await expect(page.locator('.wz-seed button')).toHaveCount(1)
+  }
+
   const { context, page } = await open()
   try {
     // The front door: no world in the address starts the wizard, with a drawing at once.
     await page.goto(muted('/lab/planet-viewer.html', origin))
     await expect(page.locator('#wizard')).toBeVisible()
-    await expect(page.locator('.wz-hero')).toContainText('Planetory builds whole planets')
+    await expect(page.locator('.wz-card h2')).toHaveText('A kind and a seed')
     await expect(page.locator('.wz-next')).toHaveText('Next')
     await expect.poll(() => lit(page), { timeout: 2000 }).toBeGreaterThan(0.02)
     await settled(page)
     await checkBrand(page)
+    await checkKindLayout(page)
+    await settled(page)
 
     // Walk every solid step with the Next button; each is in the address.
     const watching = watchStage(page)
@@ -395,7 +423,7 @@ export async function run({ browser, origin, artifacts }) {
     await page.locator('.wz-rail').getByRole('button', { name: /Seed/ }).click()
     await expect.poll(() => step(page)).toBe('seed')
     await settled(page)
-    const seedAnswer = await answersNextFrame(page, page.locator('#wizard').getByRole('button', { name: 'Next seed' }))
+    const seedAnswer = await answersNextFrame(page, page.locator('#wizard').getByRole('button', { name: 'Random', exact: true }))
     expect(seedAnswer.still, 'the settled drawing holds still').toBe(true)
     expect(seedAnswer.changed, 'a cold new seed shows on the next frame').toBe(true)
     expect((await quietWhileChanging(page)).seen).toEqual([])
@@ -433,6 +461,7 @@ export async function run({ browser, origin, artifacts }) {
       expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390)
       await expect(p.locator('.wz-next')).toBeInViewport()
       expect(await lit(p)).toBeGreaterThan(0.02)
+      if (id === 'seed') await checkKindLayout(p)
       await capture(p, `phone-${id}`)
     }
     await p.goto(muted('/lab/planet-viewer.html?wizard=layers&kind=giant&seed=5', origin))

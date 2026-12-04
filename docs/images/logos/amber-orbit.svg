@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Amber Orbit — Planetory logo concept</title>
+  <defs>
+    <clipPath id="globe">
+      <circle cx="64" cy="64" r="37"/>
+    </clipPath>
+    <mask id="ring-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="white"/>
+      <path d="M7 64C7 73 33 80 64 80s57-7 57-16" fill="none" stroke="black" stroke-width="12"/>
+    </mask>
+  </defs>
+  <g transform="rotate(-27 64 64)">
+    <!-- The far half of the ring passes behind the globe. -->
+    <path d="M7 64c0-10 26-18 57-18s57 8 57 18c-5-7-29-12-57-12S12 57 7 64Z" fill="#c07441"/>
+    <g mask="url(#ring-gap)">
+      <circle cx="64" cy="64" r="37" fill="#e3a857"/>
+      <g clip-path="url(#globe)">
+        <path d="M23 45c14 10 29 9 44 6 16-3 27-1 40 6v9c-15-9-24-11-40-8-19 4-32 3-44-4Z" fill="#ffe1a0"/>
+        <path d="M21 70c16 9 31 7 46 3 19-5 32-2 42 5v27H21Z" fill="#c07441"/>
+      </g>
+    </g>
+    <path d="M7 63c2 6 26 12 57 12s55-6 57-12c3 12-24 22-57 22S4 75 7 63Z" fill="#f3bf73"/>
+  </g>
+</svg>

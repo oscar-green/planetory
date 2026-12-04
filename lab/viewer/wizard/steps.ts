@@ -50,7 +50,7 @@ const RINGS: Choice = {
     { id: '2', label: 'Two bands' },
   ],
 }
-const TILT: Choice = { id: 'tilt', label: 'Axis', options: relative('Upright', 'Steep') }
+const TILT: Choice = { id: 'tilt', label: 'Tilt', options: relative('Upright', 'Steep') }
 
 const SOLID: Step[] = [
   {
@@ -111,21 +111,10 @@ const SOLID: Step[] = [
   },
   {
     id: 'light',
-    title: 'Sunlight and night side',
-    short: 'Light',
-    text: 'The sun lights one half. Mountains cast shadows near the terminator, and the night side keeps its own glow.',
-    choices: [
-      {
-        id: 'sun',
-        label: 'Sun',
-        options: [
-          { id: 'left', label: 'From the left' },
-          { id: 'front', label: 'Ahead' },
-          { id: 'right', label: 'From the right' },
-        ],
-      },
-      TILT,
-    ],
+    title: 'Axis',
+    short: 'Axis',
+    text: 'The planet spins around the line through its poles. Choose how far that axis tilts.',
+    choices: [TILT],
   },
   {
     id: 'air',
@@ -148,7 +137,7 @@ const SOLID: Step[] = [
     id: 'orbit',
     title: 'Moons and rings',
     short: 'Moons',
-    text: 'Moons and rings circle in the plane of the equator and cast real shadows on the planet.',
+    text: 'Moons and rings circle in the plane of the equator and cast shadows on the planet.',
     choices: [MOONS, RINGS],
   },
 ]
@@ -187,7 +176,7 @@ const FINAL: Step[] = [
     id: 'layers',
     title: 'All layers',
     short: 'All',
-    text: 'Every layer of this world, flat, in the order the planet is built. The drawings illustrate your choices; the editor makes the real planet.',
+    text: '',
     choices: [],
   },
   {
@@ -223,7 +212,6 @@ const RELATIVE: Record<string, Relative> = {
   turbulence: { key: 'turbulence', by: 0, lower: 0.12, higher: 0.95 },
   tilt: { key: 'axisTilt', by: 0, lower: 2, higher: 48 },
 }
-const SUN: Record<string, number> = { left: -70, front: 0, right: 70 }
 /** Glacier ice levels; the kind's default is whichever it equals, if any. */
 const ICE: Record<string, number> = { none: 0, some: 0.45, glacial: 1 }
 const BANDS: Record<string, RingBand[]> = {
@@ -280,11 +268,6 @@ export function selected(world: WorldDescription, choiceId: string): string | un
     const value = world.ice ?? resolveWorld(world).defaults.ice
     return Object.keys(ICE).find(id => ICE[id] === value)
   }
-  if (choiceId === 'sun') {
-    if (world.sunElevation !== undefined) return undefined
-    const azimuth = world.sunAzimuth ?? resolveWorld(world).defaults.sunAzimuth
-    return Object.keys(SUN).find(id => SUN[id] === azimuth)
-  }
   const rule = RELATIVE[choiceId]
   if (!rule) return undefined
   const value = world[rule.key]
@@ -317,11 +300,6 @@ export function choose(world: WorldDescription, choiceId: string, optionId: stri
     const value = ICE[optionId]
     if (value === resolveWorld({ ...world, ice: undefined }).defaults.ice) delete next.ice
     else next.ice = value
-  } else if (choiceId === 'sun') {
-    const azimuth = SUN[optionId]
-    delete next.sunElevation
-    if (azimuth === resolveWorld({ ...world, sunAzimuth: undefined }).defaults.sunAzimuth) delete next.sunAzimuth
-    else next.sunAzimuth = azimuth
   } else {
     const rule = RELATIVE[choiceId]
     if (!rule) throw new Error(`Unknown choice ${choiceId}`)
