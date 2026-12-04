@@ -36,7 +36,7 @@ import {
   type Settings,
 } from './settings.js'
 import type { FrameMessage } from './frame.js'
-import { readWizard } from './wizard/steps.js'
+import { randomSeed, readWizard, wizardQuery } from './wizard/steps.js'
 import { createWizard } from './wizard/wizard.js'
 
 function element<T extends HTMLElement>(id: string): T {
@@ -1071,8 +1071,7 @@ const wizard = createWizard(element('wizard'), {
 })
 const newPlanet = element('new-planet')
 newPlanet.prepend(icon('plus'))
-newPlanet.onclick = () =>
-  wizard.show({ step: 'seed', world: newWorld(state.world.kind, crypto.getRandomValues(new Uint32Array(1))[0]) }, true)
+newPlanet.onclick = () => wizard.show({ step: 'seed', world: newWorld(state.world.kind, randomSeed()) }, true)
 
 window.addEventListener('popstate', () => {
   const address = readWizard(location.search)
@@ -1088,8 +1087,11 @@ window.addEventListener('popstate', () => {
 if (startupProblem) status.textContent = `The address held an invalid world (${startupProblem}); showing the default one.`
 renderControls()
 const front = readWizard(location.search)
-if (front) wizard.show(front)
-else {
+if (front) {
+  // The front door picked a seed: the address keeps it, so a refresh or Back shows the same planet.
+  history.replaceState(null, '', `${location.pathname}?${wizardQuery(front)}`)
+  wizard.show(front)
+} else {
   changed()
   rebuild()
 }

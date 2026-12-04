@@ -56,7 +56,6 @@ import {
   choose,
   stepsFor,
   withCount,
-  withSeed,
   wizardQuery,
   type CountKey,
   type LayerId,
@@ -285,7 +284,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   }
   /** Buttons over the drawing: each sheet of All layers, and each legend row of a plate, opens its step. */
   const hits = el('nav', { class: 'wz-hits', 'aria-label': 'Layers in the drawing' })
-  const controls = el('div', { class: 'wz-controls' }, techBox, card)
+  const controls = el('div', { class: 'wz-controls' }, card, techBox)
   const stage = el('div', { class: 'wz-stage' }, canvas, hits, controls)
   root.classList.add('wizard')
   root.replaceChildren(head, stage)
@@ -942,10 +941,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   /* --------------------------------------------------------------- card --- */
   function renderCard() {
     if (!address) return
-    const step = steps[index()]
+    const k = index()
+    const step = steps[k]
     const world = address.world
     layersButton.hidden = step.id === 'layers'
-    card.replaceChildren()
     controls.classList.toggle('first', step.id === 'seed')
     card.hidden = step.id === 'reveal'
     const tech = techFor(step.id, worldKind(world.kind)!.body)
@@ -956,14 +955,34 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       techContent.replaceChildren(techBody(tech))
       techContent.scrollTop = 0
     }
-    if (step.id === 'reveal') return
-    const total = steps.length - 1
+    if (step.id === 'reveal') {
+      card.replaceChildren()
+      return
+    }
+    fillCard(card, steps, k, world, phone, phone && techTab)
+    sizeCard()
+    canvas.setAttribute(
+      'aria-label',
+      `${step.title}: ${layerNumbers(layers[Math.min(k, layers.length - 1)] ?? 'seed', shown, world).join(', ')}`,
+    )
+  }
+  /**
+   * One step's card: the count (and a phone's tabs) and the title, a body of
+   * text and choices (or, on a phone's second tab, how it works), and Back and
+   * Next. Only the body scrolls, so the title and the buttons stay where they are.
+   */
+  function fillCard(target: HTMLElement, list: Step[], k: number, world: WorldDescription, phone: boolean, techShown: boolean) {
+    const step = list[k]
+    const tech = techFor(step.id, worldKind(world.kind)!.body)
     const top = el(
       'div',
       { class: 'wz-top' },
-      el('p', { class: 'wz-count', text: `${String(index() + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')} · ${step.short}` }),
+      el('p', {
+        class: 'wz-count',
+        text: `${String(k + 1).padStart(2, '0')} / ${String(list.length - 1).padStart(2, '0')} · ${step.short}`,
+      }),
     )
-    const shownTech = phone && techTab ? tech : undefined
+    const shownTech = techShown ? tech : undefined
     if (phone && tech) {
       const tabs = el('div', { class: 'wz-tabs', role: 'tablist', 'aria-label': 'What the card shows' })
       for (const [on, text] of [
@@ -978,51 +997,20 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
               if (techTab === on) return
               techTab = on
               renderCard()
-              controls.scrollTop = 0
               card.querySelector<HTMLElement>('.wz-tabs .selected')?.focus()
-              invalidate()
             },
-            { role: 'tab', 'aria-selected': String(techTab === on), class: techTab === on ? 'selected' : '' },
+            { role: 'tab', 'aria-selected': String(techShown === on), class: techShown === on ? 'selected' : '' },
           ),
         )
       top.append(tabs)
     }
-    card.append(top)
-    card.append(el('h2', { text: step.title }))
-    if (shownTech) card.append(techBody(shownTech))
-    else if (step.text) card.append(el('p', { class: 'wz-text', text: step.text }))
+    const body = el('div', { class: 'wz-body' })
+    if (shownTech) body.append(techBody(shownTech))
+    else if (step.text) body.append(el('p', { class: 'wz-text', text: step.text }))
     const kindExtras = el('div', { class: 'wz-kind-extras' })
     for (const choice of shownTech ? [] : step.choices) {
       if ('count' in choice) {
-        card.append(countControl(choice.count, choice.label, choice.noun, world))
-        continue
-      }
-      if ('seed' in choice) {
-        const input = el('input', {
-          type: 'number',
-          min: 0,
-          max: 4294967295,
-          step: 1,
-          value: world.seed,
-          'aria-label': choice.label,
-          id: `wz-seed-${step.id}`,
-        })
-        input.onchange = () => setWorld(withSeed(world, Number(input.value)))
-        card.append(
-          el(
-            'div',
-            { class: 'wz-choice' },
-            el('label', { for: input.id, text: choice.label }),
-            el(
-              'div',
-              { class: 'wz-seed' },
-              input,
-              button('Random', 'dice', () => setWorld(withSeed(world, crypto.getRandomValues(new Uint32Array(1))[0])), {
-                title: 'Random seed',
-              }),
-            ),
-          ),
-        )
+        body.append(countControl(choice.count, choice.label, choice.noun, world))
         continue
       }
       const options = optionsOf(world, choice)
@@ -1048,14 +1036,13 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       if (choice.id === 'kind') {
         field.classList.add('wz-kind-picker')
         field.append(kindExtras)
-        card.append(field)
+        body.append(field)
       } else if (step.id === 'seed') kindExtras.append(field)
-      else card.append(field)
+      else body.append(field)
     }
-    const k = index()
-    const next = steps[k + 1]
+    const next = list[k + 1]
     const nav = el('div', { class: 'wz-nav' })
-    if (k > 0) nav.append(button('Back', 'prev', () => go(steps[k - 1].id), { class: 'wz-back' }))
+    if (k > 0) nav.append(button('Back', 'prev', () => go(list[k - 1].id), { class: 'wz-back' }))
     if (next)
       nav.append(
         button(
@@ -1067,11 +1054,38 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
           },
         ),
       )
-    card.append(nav)
-    canvas.setAttribute(
-      'aria-label',
-      `${step.title}: ${layerNumbers(layers[Math.min(k, layers.length - 1)] ?? 'seed', shown, world).join(', ')}`,
-    )
+    target.replaceChildren(top, el('h2', { text: step.title }), body, nav)
+  }
+  /**
+   * The card is one size on every step, the tallest any step of a solid or a
+   * gas world needs, so its title and buttons never move. A phone caps it at
+   * a share of the screen and the body scrolls inside.
+   */
+  let cardSize = { key: '', height: 0 }
+  function sizeCard() {
+    if (!address || card.hidden) return
+    const phone = phoneWidth.matches
+    const key = `${phone} ${phone ? stage.clientWidth : 0}`
+    if (key !== cardSize.key) {
+      const probe = el('section', { class: 'wz-card wz-probe', 'aria-hidden': 'true' })
+      controls.append(probe)
+      const world = address.world
+      const body = worldKind(world.kind)!.body
+      const other = choose(world, 'kind', WORLD_KINDS.find(kind => kind.body !== body)!.id)
+      let height = 0
+      for (const w of [world, other])
+        stepsFor(w).forEach((step, k, list) => {
+          if (step.id === 'reveal') return
+          fillCard(probe, list, k, w, phone, false)
+          height = Math.max(height, probe.offsetHeight)
+        })
+      probe.remove()
+      // Hidden, nothing measures: try again when the wizard shows.
+      if (height) cardSize = { key, height }
+      else return
+    }
+    const height = phone ? Math.min(cardSize.height, Math.floor(stage.clientHeight * 0.58)) : cardSize.height
+    card.style.height = `${height}px`
   }
   /** A whole-number choice: step it or type it, within its range. */
   function countControl(key: CountKey, labelText: string, noun: string, world: WorldDescription) {
@@ -1750,6 +1764,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
 
   /* ------------------------------------------------------------- public --- */
   window.addEventListener('resize', () => {
+    sizeCard()
     contextKey = ''
     invalidate()
   })

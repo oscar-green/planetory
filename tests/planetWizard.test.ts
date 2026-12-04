@@ -19,18 +19,18 @@ import {
   choose,
   countOf,
   countRange,
-  FIRST_WORLD,
+  firstWorld,
   optionsOf,
   readWizard,
   selected,
   stepsFor,
   withCount,
   wizardQuery,
-  withSeed,
 } from '../lab/viewer/wizard/steps.js'
 import { techFor } from '../lab/viewer/wizard/tech.js'
 
 const solid = newWorld('continents', 7)
+const withSeed = (world: WorldDescription, seed: number): WorldDescription => ({ ...world, seed })
 const gas = newWorld('giant', 5)
 
 /** What the renderer is asked to build: everything resolved, as comparable text. */
@@ -201,12 +201,6 @@ test('every option of every choice changes what the renderer builds and survives
   for (const world of [solid, gas, newWorld('desert', 3)]) {
     for (const step of stepsFor(world)) {
       for (const choice of step.choices) {
-        if ('seed' in choice) {
-          const next = withSeed(world, world.seed + 1)
-          assert.notEqual(rendered(next), rendered(world))
-          assert.deepEqual(readWizard(`?${wizardQuery({ step: step.id, world: next })}`), { step: step.id, world: next })
-          continue
-        }
         if ('count' in choice) {
           const { value } = countOf(world, choice.count)
           for (const by of [1, -1]) {
@@ -280,11 +274,17 @@ test('the preview has the blueprint’s plates and climate, and a blueprint reus
 })
 
 test('the front door: no world starts the wizard, a world opens the editor with the wizard’s final world', () => {
-  assert.deepEqual(readWizard(''), { step: 'seed', world: FIRST_WORLD })
-  assert.deepEqual(readWizard('?mute=1'), { step: 'seed', world: FIRST_WORLD })
+  // No world: the first kind, with the seed the front door picks (a random one unless given).
+  assert.deepEqual(readWizard('', 7), { step: 'seed', world: firstWorld(7) })
+  assert.deepEqual(readWizard('?mute=1', 7), { step: 'seed', world: firstWorld(7) })
+  assert.deepEqual(firstWorld(7), solid)
+  assert.equal(readWizard('')!.world.kind, 'continents')
+  assert.notEqual(readWizard('')!.world.seed, readWizard('')!.world.seed)
+  // No step offers the seed.
+  for (const world of [solid, gas]) for (const step of stepsFor(world)) assert.ok(step.choices.every(choice => choice.id !== 'seed'))
   // A step the kind does not have starts at the beginning; a broken world starts over.
   assert.equal(readWizard('?wizard=terrain&kind=giant&seed=3')?.step, 'seed')
-  assert.deepEqual(readWizard('?wizard=plates&kind=continents&seed=1&seaLevel=9'), { step: 'plates', world: FIRST_WORLD })
+  assert.deepEqual(readWizard('?wizard=plates&kind=continents&seed=1&seaLevel=9', 7), { step: 'plates', world: firstWorld(7) })
   let world = solid
   world = choose(world, 'land', 'higher')
   world = choose(world, 'moons', '3')
