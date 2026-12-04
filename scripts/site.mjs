@@ -6,15 +6,17 @@ import { readFile, mkdir, writeFile, copyFile, stat } from 'node:fs/promises'
 import { resolve, extname, dirname, sep } from 'node:path'
 import { createServer as httpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 
-export async function startSite({ port, docsPort } = {}) {
-  const host = '127.0.0.1'
+const loopback = '127.0.0.1'
+
+export async function startSite({ host = loopback, port, docsPort } = {}) {
   // macOS can exhaust native watchers while Vite continues serving cached modules.
   const watch =
     process.platform === 'darwin'
       ? { usePolling: true, interval: 300, ignored: ['**/.artifacts/**', '**/site/**', '**/dist/**'] }
       : undefined
-  const docs = await createDocs('docs', { host, port: docsPort ?? 5357, strictPort: Boolean(docsPort), watch })
+  const docs = await createDocs('docs', { host: loopback, port: docsPort ?? 5357, strictPort: Boolean(docsPort), watch })
   await docs.listen()
   const actualDocsPort = docs.httpServer.address().port
   let lab
@@ -34,12 +36,12 @@ export async function startSite({ port, docsPort } = {}) {
         strictPort: Boolean(port),
         open: false,
         watch,
-        proxy: { '/docs/': `http://${host}:${actualDocsPort}` },
+        proxy: { '/docs/': `http://${loopback}:${actualDocsPort}` },
       },
     })
     await lab.listen()
     return {
-      origin: `http://${host}:${lab.httpServer.address().port}`,
+      origin: new URL(lab.resolvedUrls.local[0] ?? lab.resolvedUrls.network[0]).origin,
       docsPort: actualDocsPort,
       close: async () => {
         await lab.close()
@@ -119,14 +121,17 @@ export async function staticServer(root, port = 0) {
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(resolve => server.close(resolve)) }
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const option = (name, fallback) => (process.argv.includes(name) ? Number(process.argv[process.argv.indexOf(name) + 1]) : fallback)
   const mode = process.argv[2]
   if (mode === 'build') await buildSite()
   else {
-    const site =
-      mode === 'dev'
-        ? await startSite({ port: option('--port'), docsPort: option('--docs-port') })
-        : await staticServer('site', option('--port', 5356))
+    const { values } = parseArgs({
+      args: process.argv.slice(3),
+      options: { host: { type: 'string' }, port: { type: 'string' }, 'docs-port': { type: 'string' } },
+    })
+    if (values.host === '') throw new Error('--host requires an address')
+    const port = values.port === undefined ? undefined : Number(values.port)
+    const docsPort = values['docs-port'] === undefined ? undefined : Number(values['docs-port'])
+    const site = mode === 'dev' ? await startSite({ host: values.host, port, docsPort }) : await staticServer('site', port ?? 5356)
     console.log(`Planetory: ${site.origin}/lab/planet-viewer.html?mute=1`)
     for (const signal of ['SIGINT', 'SIGTERM'])
       process.once(signal, async () => {
