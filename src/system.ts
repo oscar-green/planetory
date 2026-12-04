@@ -14,6 +14,7 @@ import {
   PLANET_RING_SALT,
   RING_BACKLIGHT,
   seededRandom,
+  SUN_LIGHT,
   VICINITY_SHADOW_GLSL,
   type Moon,
 } from './companions.js'
@@ -188,9 +189,6 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
   root.add(planet, equator)
   scene.add(root)
 
-  const ambient = new THREE.AmbientLight(0xa9b8cc, 0.58)
-  const sunLight = new THREE.DirectionalLight(0xffffff, 3.6)
-  scene.add(ambient, sunLight, sunLight.target)
   const sky = options.sky === false ? undefined : createStarSky(seedFor(resolved.world.seed, 'sky'))
   if (sky) scene.add(sky.object)
 
@@ -232,7 +230,6 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
         seed,
         index,
         shadows,
-        shadowsEnabled: true,
         ringed: Boolean(ring),
         ringOuter: ring?.outer,
         size: resolved.moonSize,
@@ -263,9 +260,7 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
   const viewSize = new THREE.Vector2()
   const sun = new THREE.Vector3(),
     toward = new THREE.Vector3(),
-    offset = new THREE.Vector3(),
-    centre = new THREE.Vector3(),
-    normal = new THREE.Vector3()
+    offset = new THREE.Vector3()
   return {
     /**
      * Everything the system draws. Add it to your own scene to share depth with
@@ -317,11 +312,9 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
         moon.mesh.position.set(Math.cos(angle) * moon.orbitRadius, 0, Math.sin(angle) * moon.orbitRadius)
         moon.mesh.rotation.y = -angle
       }
-      scene.updateMatrixWorld()
+      // The host may have moved, turned or scaled the system, or anything above it.
+      scene.updateWorldMatrix(true, true)
       sun.set(...resolved.sunDirection)
-      sunLight.color.setRGB(...resolved.sun)
-      sunLight.position.copy(sun).multiplyScalar(260)
-      sunLight.target.position.set(0, 0, 0)
       camera.getWorldDirection(toward).negate()
       view.update(sun, toward, time * lookMultiplier('weatherSpeed'))
       if (ring) {
@@ -330,19 +323,21 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
           THREE.MathUtils.smoothstep(behind, 0.1, 0.95) * RING_BACKLIGHT,
         )
       }
-      shadows.uSunDirection.value.copy(sun)
-      // Shadows work relative to the planet's centre, wherever the host has placed the system.
-      shadows.uPlanetCenter.value.copy(root.getWorldPosition(centre))
+      // Shadows are solved in the system's own frame, so they follow it wherever the host puts it.
+      const frame = shadows.uVicinityFrame.value.copy(scene.matrixWorld).invert()
+      shadows.uSunWorld.value.copy(sun)
+      shadows.uSunDirection.value.copy(sun).transformDirection(frame)
+      shadows.uSunLight.value.setRGB(...resolved.sun).multiplyScalar(SUN_LIGHT)
       shadows.uPlanetRadius.value = radius
       shadows.uRingInner.value = ring ? radius * ring.inner : 0
       shadows.uRingOuter.value = ring ? radius * ring.outer : 0
       shadows.uRingTexture.value = ring?.texture ?? EMPTY_RING_TEXTURE
-      shadows.uRingNormal.value.copy(normal.set(0, 1, 0).transformDirection(equator.matrixWorld))
-      ;[shadows.uMoonA.value, shadows.uMoonB.value].forEach((target, index) => {
+      shadows.uRingNormal.value.set(0, 1, 0).transformDirection(equator.matrixWorld).transformDirection(frame)
+      shadows.uMoons.value.forEach((target, index) => {
         const moon = moons[index]
         if (!moon) target.set(0, 0, 0, 0)
         else {
-          moon.mesh.getWorldPosition(offset).sub(centre)
+          moon.mesh.getWorldPosition(offset).applyMatrix4(frame)
           target.set(offset.x, offset.y, offset.z, moon.radius)
         }
       })

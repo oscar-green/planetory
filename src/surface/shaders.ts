@@ -26,11 +26,12 @@ export const solidRidgeShading = /* glsl */ `
 
 export const planetVertex = /* glsl */ `
 varying vec3 vDirection, vWorldNormal, vVicinityPos;
-uniform vec3 uPlanetCenter;
+uniform mat4 uVicinityFrame;
 void main() {
   vDirection=normalize(position);
   vWorldNormal=normalize(mat3(modelMatrix)*normal);
-  vVicinityPos=(modelMatrix*vec4(position,1.0)).xyz-uPlanetCenter;
+  // The system's own frame, where its shadows are solved.
+  vVicinityPos=(uVicinityFrame*(modelMatrix*vec4(position,1.0))).xyz;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
 }`
 

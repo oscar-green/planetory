@@ -125,9 +125,7 @@ export function createSurfaceView(
   if (sim) Object.assign(uniforms, sim.uniforms)
 
   const preparation = sim ?? weatherSim
-  const shadow = shadows.enabled
-    ? 'shadow=vicinityRingShade(vVicinityPos)*vicinitySphereShade(vVicinityPos,uMoonA)*vicinitySphereShade(vVicinityPos,uMoonB);'
-    : ''
+  const shadow = shadows.enabled ? 'shadow=vicinityRingShade(vVicinityPos)*vicinityMoonShade(vVicinityPos);' : ''
   const fragmentShader = gas
     ? gasSurfaceFragment({ simulation: !!sim, flow, shadows: shadows.enabled ? shadows.declarations : '', shadow })
     : solidFragment()

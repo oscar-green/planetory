@@ -247,20 +247,45 @@ test('moon and ring counts build that many objects, and live edits rebuild them 
   }
 })
 
-test('shadows follow the system when the host moves it', async () => {
-  const system = createPlanetSystem(stubRenderer(), world({ moons: 1 }), { quality: 'low', sky: false })
+test('shadows follow the system when the host moves, turns or scales it', async () => {
+  const system = createPlanetSystem(stubRenderer(), world({ moons: 4 }), { quality: 'low', sky: false })
   system.ready.catch(() => {})
   try {
     const camera = new THREE.PerspectiveCamera()
     const uniforms = (system.planet.material as THREE.ShaderMaterial).uniforms
+    const moons = () => (uniforms.uMoons.value as THREE.Vector4[]).flatMap(moon => moon.toArray())
     system.update(camera, 5)
-    const moon = uniforms.uMoonA.value.toArray() as number[]
-    system.scene.position.set(300, -40, 12)
+    const before = moons(),
+      sun = uniforms.uSunDirection.value.clone() as THREE.Vector3
+    // Every moon casts a shadow, from outside the planet.
+    for (let index = 0; index < 4; index++) {
+      assert.ok(before[index * 4 + 3] > 0)
+      assert.ok(Math.hypot(...before.slice(index * 4, index * 4 + 3)) > system.radius)
+    }
+    const parent = new THREE.Group()
+    parent.position.set(300, -40, 12)
+    parent.add(system.scene)
+    system.scene.scale.setScalar(0.25)
     system.update(camera, 5)
-    assert.deepEqual(uniforms.uPlanetCenter.value.toArray(), [300, -40, 12])
-    // The moon's shadow is placed relative to the planet's centre, so moving both changes nothing.
-    for (const [index, value] of (uniforms.uMoonA.value.toArray() as number[]).entries()) assert.ok(Math.abs(value - moon[index]) < 1e-6)
-    assert.ok(Math.hypot(moon[0], moon[1], moon[2]) > system.radius)
+    // Shadows are solved in the system's own frame, so moving and scaling it changes nothing.
+    for (const [index, value] of moons().entries()) assert.ok(Math.abs(value - before[index]) < 1e-4)
+    assert.ok(uniforms.uSunDirection.value.distanceTo(sun) < 1e-6)
+    assert.equal(uniforms.uPlanetRadius.value, system.radius)
+    // The sun stays where it is in the world when the system turns.
+    system.scene.rotation.y = Math.PI / 2
+    system.update(camera, 5)
+    assert.ok(uniforms.uSunWorld.value.distanceTo(sun) < 1e-6)
+    assert.ok(uniforms.uSunDirection.value.distanceTo(sun.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2)) < 1e-6)
+  } finally {
+    await system.dispose()
+  }
+})
+
+test('the system brings no lights into the scene it is added to', async () => {
+  const system = createPlanetSystem(stubRenderer(), world({ moons: 1 }), { quality: 'low', sky: false })
+  system.ready.catch(() => {})
+  try {
+    system.scene.traverse(object => assert.ok(!(object instanceof THREE.Light)))
   } finally {
     await system.dispose()
   }

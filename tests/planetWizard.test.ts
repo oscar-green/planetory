@@ -111,7 +111,6 @@ test('the blueprint agrees with what the renderer resolves and builds', () => {
         seed: world.seed,
         index,
         shadows,
-        shadowsEnabled: true,
         ringed: Boolean(ring),
         ringOuter: ring?.outer,
         size: resolved.moonSize,

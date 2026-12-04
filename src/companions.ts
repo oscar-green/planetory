@@ -103,51 +103,63 @@ function createEmptyRingTexture() {
  */
 export const EMPTY_RING_TEXTURE = createEmptyRingTexture()
 
+/** How many moons can cast shadows; a world has at most this many. */
+export const VICINITY_MOONS = 4
+/** Fill light on moons and rings: the sky's glow, so their night sides are not black. */
+const SKY_LIGHT = new THREE.Color(0xa9b8cc).multiplyScalar(0.58)
+/** Sunlight on moons and rings, as a multiple of the world's sun colour. */
+export const SUN_LIGHT = 3.6
+
 /**
- * Create uniforms for planet, moon and ring shadowing. Keep positions and radii updated in the
- * host's frame.
+ * The sun, and the shapes that shade it, for one planet with its moons and
+ * ring. The system writes them once a frame; every material reads them.
+ * Positions, radii and directions are in the system's own frame, with the
+ * planet's centre at the origin.
  */
 export function createVicinityShadows() {
   return {
-    /** Unit vector from the vicinity toward the sun. */
+    /** World space to the system's frame. */
+    uVicinityFrame: { value: new THREE.Matrix4() },
+    /** Unit vector toward the sun, in the system's frame. */
     uSunDirection: { value: new THREE.Vector3(0, 0, 1) },
-    uPlanetCenter: { value: new THREE.Vector3() },
+    /** The same direction in world space, for lighting. */
+    uSunWorld: { value: new THREE.Vector3(0, 0, 1) },
+    /** Sunlight and fill light on moons and rings, in linear light. */
+    uSunLight: { value: new THREE.Color(SUN_LIGHT, SUN_LIGHT, SUN_LIGHT) },
+    uSkyLight: { value: SKY_LIGHT.clone() },
     uPlanetRadius: { value: 0 },
-    /** Ring plane normal in world space; radii are zero when there is no ring. */
+    /** Ring plane normal; radii are zero when there is no ring. */
     uRingNormal: { value: new THREE.Vector3(0, 1, 0) },
     uRingInner: { value: 0 },
     uRingOuter: { value: 0 },
     uRingDensity: { value: RING_OPACITY },
     uRingTexture: { value: EMPTY_RING_TEXTURE as THREE.Texture },
     /** Moons as xyz centre plus w radius; a zero radius is an absent moon. */
-    uMoonA: { value: new THREE.Vector4() },
-    uMoonB: { value: new THREE.Vector4() },
+    uMoons: { value: Array.from({ length: VICINITY_MOONS }, () => new THREE.Vector4()) },
   }
 }
 /** The uniforms returned by `createVicinityShadows`. */
 export type VicinityShadows = ReturnType<typeof createVicinityShadows>
 
 /*
- * Everything below works in planet-relative coordinates, not world ones. The
- * vicinity sits wherever the ship has flown to, so world positions here run to
- * thousands of units, and a fragment shader that falls back to medium precision
- * — which is a mobile driver's call, not ours — cannot hold that and a metre of
- * surface detail in the same number. Subtracting the planet centre in the
- * vertex shader keeps every value in this file inside a couple of hundred.
+ * Everything below works in the system's own frame, not the world's. A host
+ * may put the system thousands of units from its origin, and turn or scale
+ * it; a fragment shader that falls back to medium precision cannot hold that
+ * and the surface's detail in the same number. Moving every position into the
+ * system's frame in the vertex shader keeps every value here inside a few
+ * hundred, and makes the shadows follow the system wherever the host puts it.
  */
 /** GLSL declarations and functions that read companion-shadow uniforms. */
 export const VICINITY_SHADOW_GLSL = /* glsl */ `
 varying vec3 vVicinityPos;
 uniform vec3 uSunDirection;
-uniform vec3 uPlanetCenter;
 uniform float uPlanetRadius;
 uniform vec3 uRingNormal;
 uniform float uRingInner;
 uniform float uRingOuter;
 uniform float uRingDensity;
 uniform sampler2D uRingTexture;
-uniform vec4 uMoonA;
-uniform vec4 uMoonB;
+uniform vec4 uMoons[${VICINITY_MOONS}];
 
 /* How much of the sun a sphere blocks from a point. The softened edge stands in
    for the sun's angular size, which is what gives a real umbra its soft rim. */
@@ -158,6 +170,13 @@ float vicinitySphereShade(vec3 position, vec4 sphere) {
   if (along <= 0.0) return 1.0;
   float offset = sqrt(max(dot(toCenter, toCenter) - along * along, 0.0));
   return smoothstep(sphere.w * 0.86, sphere.w * 1.14, offset);
+}
+
+/* Every moon's shadow. */
+float vicinityMoonShade(vec3 position) {
+  float shade = 1.0;
+  for (int i = 0; i < ${VICINITY_MOONS}; i++) shade *= vicinitySphereShade(position, uMoons[i]);
+  return shade;
 }
 
 /* Where the ray to the sun crosses the ring plane, and how dense the ring is
@@ -182,42 +201,42 @@ export type VicinityOccluders = {
 }
 
 /**
- * Patch a standard material so the vicinity's own bodies shade its direct
- * light. Only direct light is attenuated: something blocking the sun does not
- * block the sky, so ambient stays put and shadowed ground keeps its fill.
+ * Patch a standard material so it is lit by the system's own sun, shaded by
+ * the system's own bodies, and by nothing else. The host's lights, environment
+ * and fog do not reach it, and the system adds no lights to the host's scene:
+ * a moon is lit by its sun the same way in every scene. Only sunlight is
+ * shaded: something blocking the sun does not block the sky, so the fill light
+ * stays.
  */
-export function applyVicinityShadows(
-  material: THREE.MeshStandardMaterial,
-  occluders: VicinityOccluders,
-  vicinityShadows: VicinityShadows,
-  enabled: boolean,
-) {
+export function applyVicinityShadows(material: THREE.MeshStandardMaterial, occluders: VicinityOccluders, vicinityShadows: VicinityShadows) {
   const defines = [
     occluders.ring ? 'VICINITY_RING' : '',
     occluders.planet ? 'VICINITY_PLANET' : '',
     occluders.moons ? 'VICINITY_MOONS' : '',
   ].filter(Boolean)
-  if (defines.length === 0 || !enabled) return material
+  material.fog = false
 
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, vicinityShadows)
 
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vVicinityPos;\nuniform vec3 uPlanetCenter;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vVicinityPos;\nuniform mat4 uVicinityFrame;')
       .replace(
         '#include <worldpos_vertex>',
-        '#include <worldpos_vertex>\n\tvVicinityPos = (modelMatrix * vec4(transformed, 1.0)).xyz - uPlanetCenter;',
+        '#include <worldpos_vertex>\n\tvVicinityPos = (uVicinityFrame * (modelMatrix * vec4(transformed, 1.0))).xyz;',
       )
 
-    const shade = [
+    const light = [
       'float vicinityShade = 1.0;',
       occluders.ring ? 'vicinityShade *= vicinityRingShade(vVicinityPos);' : '',
       // The planet is the origin of this space, so its centre is simply zero.
       occluders.planet ? 'vicinityShade *= vicinitySphereShade(vVicinityPos, vec4(0.0, 0.0, 0.0, uPlanetRadius));' : '',
-      occluders.moons ? 'vicinityShade *= vicinitySphereShade(vVicinityPos, uMoonA);' : '',
-      occluders.moons ? 'vicinityShade *= vicinitySphereShade(vVicinityPos, uMoonB);' : '',
-      'reflectedLight.directDiffuse *= vicinityShade;',
-      'reflectedLight.directSpecular *= vicinityShade;',
+      occluders.moons ? 'vicinityShade *= vicinityMoonShade(vVicinityPos);' : '',
+      // Replace whatever the host's lights gave with the system's own sun and sky.
+      'float vicinitySun = max(dot(normal, normalize((viewMatrix * vec4(uSunWorld, 0.0)).xyz)), 0.0);',
+      'reflectedLight.directDiffuse = uSunLight * (vicinitySun * vicinityShade) * diffuseColor.rgb * RECIPROCAL_PI;',
+      'reflectedLight.indirectDiffuse = uSkyLight * diffuseColor.rgb * RECIPROCAL_PI;',
+      'reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3(0.0);',
       // Light scattered through a backlit ring is sunlight too.
       'totalEmissiveRadiance *= vicinityShade;',
     ]
@@ -225,8 +244,8 @@ export function applyVicinityShadows(
       .join('\n\t')
 
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${VICINITY_SHADOW_GLSL}`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n\t${shade}`)
+      .replace('#include <common>', `#include <common>\nuniform vec3 uSunWorld, uSunLight, uSkyLight;\n${VICINITY_SHADOW_GLSL}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n\t${light}`)
   }
 
   // Materials patched with different occluders must not share a compiled
@@ -236,125 +255,9 @@ export function applyVicinityShadows(
 }
 
 /*
- * One row of texels read outward across the ring: soft at both edges, with a
- * few darker gaps cut through it. Sampling it radially is what turns a flat
- * annulus into something that reads as banded debris rather than a disc.
+ * A cratered grey body's texture. The moon's look is procedural; the texture
+ * still prepares through the worker so preparation is unchanged.
  */
-export function createRingTexture(random: () => number) {
-  // The coarse profile keeps its original random draws in the original order,
-  // so the ring's identity and the rest of the seeded sequence are unchanged.
-  const size = RING_TEXTURE_SIZE
-  const alphas = new Float32Array(size),
-    shades = new Float32Array(size)
-  const gapCount = RING_GAPS_MIN + Math.floor(random() * RING_GAPS_RANGE)
-  const gaps = Array.from({ length: gapCount }, () => ({
-    center: 0.15 + random() * 0.7,
-    width: 0.015 + random() * 0.05,
-    depth: 0.45 + random() * 0.5,
-  }))
-  const tint = 0.72 + random() * 0.28
-
-  for (let index = 0; index < size; index += 1) {
-    const across = index / (size - 1)
-    // Fades at both rims, so the ring has no hard cut against space.
-    let alpha = Math.min(1, Math.min(across, 1 - across) * 7)
-    alpha *= 0.55 + 0.45 * Math.sin(across * Math.PI * (3 + tint * 4)) ** 2
-    for (const gap of gaps) {
-      const distance = Math.abs(across - gap.center) / gap.width
-      if (distance < 1) alpha *= 1 - gap.depth * (1 - distance)
-    }
-    alphas[index] = alpha
-    shades[index] = 190 + Math.round(random() * 40)
-  }
-
-  // Fine ringlets and a radial colour drift, derived from the profile alone:
-  // dusty and warm inside, cleaner and cooler toward the outer edge.
-  const fine = size * RING_RINGLET_FACTOR
-  const data = new Uint8Array(fine * 4)
-  for (let index = 0; index < fine; index += 1) {
-    const across = index / (fine - 1),
-      at = across * (size - 1)
-    const low = Math.floor(at),
-      high = Math.min(size - 1, low + 1),
-      blend = at - low
-    const ringlets =
-      0.78 +
-      0.22 * Math.sin(across * (97 + tint * 40)) * Math.sin(across * (311 + tint * 90) + 1.7) +
-      0.04 * Math.sin(across * 1531 + tint * 9)
-    const alpha = THREE.MathUtils.lerp(alphas[low], alphas[high], blend) * ringlets
-    const shade = THREE.MathUtils.lerp(shades[low], shades[high], blend) * (0.82 + across * 0.22)
-    const offset = index * 4
-    data[offset] = Math.round(Math.min(255, shade * (1.04 - across * 0.1)))
-    data[offset + 1] = Math.round(Math.min(255, shade * (0.94 + tint * 0.06)))
-    data[offset + 2] = Math.round(Math.min(255, shade * (0.8 + tint * 0.1 + across * 0.12)))
-    data[offset + 3] = Math.round(THREE.MathUtils.clamp(alpha, 0, 1) * 255)
-  }
-
-  const texture = new THREE.DataTexture(data, fine, 1, THREE.RGBAFormat)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.minFilter = THREE.LinearFilter
-  texture.magFilter = THREE.LinearFilter
-  texture.needsUpdate = true
-  return texture
-}
-
-/**
- * Build a seeded single ring mesh and texture for advanced composition. The caller disposes its
- * resources.
- */
-export function createRing(planetRadius: number, random: () => number, vicinityShadows: VicinityShadows, shadowsEnabled: boolean) {
-  const inner = planetRadius * RING_INNER_SCALE
-  const outer = planetRadius * RING_OUTER_SCALE
-  const geometry = new THREE.RingGeometry(inner, outer, RING_SEGMENTS, 1)
-
-  // RingGeometry's own UVs are planar, which would smear the band pattern
-  // across the disc. Rewriting u as the radial fraction samples it outward.
-  const position = geometry.getAttribute('position')
-  const uv = geometry.getAttribute('uv')
-  for (let index = 0; index < position.count; index += 1) {
-    const radius = Math.hypot(position.getX(index), position.getY(index))
-    uv.setXY(index, (radius - inner) / (outer - inner), 0.5)
-  }
-  uv.needsUpdate = true
-
-  const texture = createRingTexture(random)
-  const material = applyVicinityShadows(
-    new THREE.MeshStandardMaterial({
-      map: texture,
-      // Forward-scattered sunlight when the ring is backlit; driven per frame.
-      emissiveMap: texture,
-      emissive: 0x000000,
-      transparent: true,
-      opacity: RING_OPACITY,
-      side: THREE.DoubleSide,
-      // This planar annulus needs one draw for both visible faces.
-      forceSinglePass: true,
-      roughness: 1,
-      metalness: 0,
-      // The half of the ring behind the planet is still depth-tested away; not
-      // writing depth keeps its own two halves from culling each other.
-      depthWrite: false,
-    }),
-    { planet: true, moons: true },
-    vicinityShadows,
-    shadowsEnabled,
-  )
-
-  const ring = new THREE.Mesh(geometry, material)
-  // Built in the XY plane, laid down into the planet's equatorial plane.
-  ring.rotation.x = -Math.PI / 2
-  return ring
-}
-
-/*
- * A cratered grey body, built small and used as both colour and bump map: a
- * smooth lattice for the broad light and dark patches, then craters punched
- * over it as a dark floor with a bright rim. Cheap enough to raise at the swap
- * alongside the geometry.
- */
-export function createMoonTexture(random: () => number, tint: THREE.Color, defer = false) {
-  return moonTexture(createMoonTextureRecipe(random, tint), defer)
-}
 function moonTexture(recipe: ReturnType<typeof createMoonTextureRecipe>, defer: boolean) {
   const pixels = defer ? undefined : generateMoonPixels(recipe)
   const texture = new THREE.DataTexture(pixels?.field ?? new Uint8Array(0), MOON_TEXTURE_WIDTH, MOON_TEXTURE_HEIGHT, THREE.RGBAFormat)
@@ -418,7 +321,6 @@ export function createMoon(options: {
   seed: number
   index: number
   shadows: VicinityShadows
-  shadowsEnabled: boolean
   /** The planet has a ring the moon must orbit outside of. */
   ringed: boolean
   /** That ring's outer edge in planet radii, when it is not the seeded ring's. */
@@ -447,7 +349,6 @@ export function createMoon(options: {
         }),
         { planet: true, ring: true },
         options.shadows,
-        options.shadowsEnabled,
       ),
       moonKind(seed, index),
       seed + index * 131,
@@ -552,7 +453,6 @@ export function createBandedRing(
     }),
     { planet: true, moons: true },
     vicinityShadows,
-    true,
   )
   const ring = new THREE.Mesh(geometry, material)
   ring.rotation.x = -Math.PI / 2
