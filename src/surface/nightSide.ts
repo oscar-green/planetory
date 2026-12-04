@@ -101,14 +101,14 @@ float lightningFlash(vec3 n, float cloud) {
  */
 export const cityLightSampling = /* glsl */ `
 uniform highp sampler2D uSettlements;
-vec3 cityLights(vec3 n, vec2 uv, float land) {
+vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
   ivec2 size=textureSize(uSettlements,0);
   if(size.x<2) return vec3(0.0);
   vec2 p=uv*vec2(size)-0.5,cell=floor(p),f=p-cell;
   float cosLat=max(0.05,cos((uv.y-0.5)*3.14159265));
   // Pixel size in latitude texels.
   float texelsPerRadian=float(size.y)/3.14159265;
-  float pixel=max(length(dFdx(n)),length(dFdy(n)))*texelsPerRadian;
+  float pixel=footprint*texelsPerRadian;
   float density=0.0,road=0.0;
   const float ROAD_HALF=0.07;
   float roadWidth=max(ROAD_HALF,pixel*0.75);
@@ -128,6 +128,8 @@ vec3 cityLights(vec3 n, vec2 uv, float land) {
   }
   float light=density*${(LIGHT_SCALE * 1.8).toFixed(4)};
   if(light+road<=0.001) return vec3(0.0);
+  // Seen close, a metro's core is held below white so its blocks and lights show.
+  light=mix(light,light/(1.0+light/1.5),1.0-smoothstep(0.15,0.6,pixel));
   // Magnified light breaks into clusters: three levels of a multiplicative
   // cascade each keep a share of their parent, lit where the noise clears it,
   // and scale the rest up, so the mean holds and lit ground is uniformly bright.
@@ -145,6 +147,7 @@ vec3 cityLights(vec3 n, vec2 uv, float land) {
     detail*=mix(1.0,lit/share,resolved);
     scale*=3.0;
   }
+#if PLANET_DETAIL_LAYERS >= 2
   // Point lights where they are resolved; they average one.
   float points=1.0-smoothstep(0.25,0.6,pixel*6.0);
   if(points>0.0) {
@@ -152,10 +155,12 @@ vec3 cityLights(vec3 n, vec2 uv, float land) {
     spot=spot*spot*spot*spot;
     detail*=mix(1.0,spot*14.0,points*0.8);
   }
+#endif
   light=light*0.25+detail;
   light*=land;
-  // Sodium orange outskirts and roads, whiter where light is dense.
-  vec3 colour=mix(PLANET_CITY_DIM,PLANET_CITY_BRIGHT,smoothstep(0.8,3.0,light));
+  // Sodium orange outskirts and roads, whiter where light is dense and in some districts.
+  float white=smoothstep(0.55,0.8,terrainNoise(q*1.3+7.7))*0.7;
+  vec3 colour=mix(PLANET_CITY_DIM,PLANET_CITY_BRIGHT,max(smoothstep(0.8,3.0,light),white));
   return colour*min(light,5.0)+PLANET_CITY_DIM*road*land;
 }
 `
@@ -178,7 +183,7 @@ export const solidNightEmission = /* glsl */ `
       glow+=uShallowGlow.rgb*shelf*blooms*uShallowGlow.a*0.6*(1.0-cloud*0.7);
     }
     glow+=vec3(0.72,0.82,1.0)*lightningFlash(n,cloud)*1.4;
-    if(uCities>0.0) glow+=cityLights(n,uv,coast)*(1.0-cloud*0.75)*uCities;
+    if(uCities>0.0) glow+=cityLights(n,uv,coast,surfaceFootprint)*(1.0-cloud*0.75)*uCities;
     gl_FragColor.rgb+=glow*night;
   }
 `

@@ -125,16 +125,22 @@ switch keeps the plate geography; it does not restore the retired generator.
 
 ## Night side
 
-Shared-time storms, lightning, lava, alien blooms and experimental settlement
-lights are presentation only, independent of any application state.
-Unresolved lights preserve aggregate brightness and fade without search-boundary
-cutoffs. Settlement lights draw from a settlement map the surface worker bakes
-beside the land maps ([settlements.ts](../src/surface/settlements.ts)):
-cities placed by habitability and ranked by size, least-cost roads between
-neighbours, towns along roads and coasts. Magnified detail keeps the baked mean. Cloud occlusion and atmospheric tint remain visible. World-specific tar,
-ice, desert, vegetation and storm treatments dress existing features without
-moving canonical land, water or biomes.
+Shared-time storms, lightning, lava, alien blooms and settlement lights are
+presentation only, independent of any application state. Unresolved lights
+preserve aggregate brightness and fade without search-boundary cutoffs.
 
+Settlement lights draw from a settlement map the surface worker bakes beside the
+land maps ([settlements.ts](../src/surface/settlements.ts)): cities placed by
+habitability and ranked by size, least-cost roads between neighbours, towns
+along roads and coasts. The map stores light density and each texel's nearest
+road as a line, so roads stay thin when magnified. Magnified light breaks into
+clusters and point lights that keep the baked mean; seen close, metro cores are
+held below white so their fabric shows. `low` draws no point lights. The
+`cityLights` strength stays live.
+
+Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
+desert, vegetation and storm treatments dress existing features without moving
+canonical land, water or biomes.
 
 ## Preparation and ownership
 
