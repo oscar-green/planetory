@@ -114,7 +114,7 @@ test('solid and gas detail join staged uploads with the shared lattice without c
       assert.ok(uploads[0] instanceof DataTexture)
       assert.strictEqual(uploads[0].image.data, field)
       if (id === 'wet') {
-        assert.equal(uploads.length, 9)
+        assert.equal(uploads.length, 10)
         assert.ok(uploads[1] instanceof DataTexture)
         assert.strictEqual(uploads[1].image.data, biomes)
         assert.strictEqual(uploads[2], view.mesh.material.uniforms.uSurfaceNoise.value)
@@ -126,6 +126,7 @@ test('solid and gas detail join staged uploads with the shared lattice without c
         assert.strictEqual(uploads[6], view.mesh.material.uniforms.uRivers.value)
         assert.strictEqual(uploads[7], view.mesh.material.uniforms.uLandWater.value)
         assert.strictEqual(uploads[8], view.mesh.material.uniforms.uLandLight.value)
+        assert.strictEqual(uploads[9], view.mesh.material.uniforms.uSettlements.value)
       } else {
         // Gas presentation streaks read the same shared lattice as solid detail.
         assert.equal(uploads.length, 2)

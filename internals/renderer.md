@@ -128,7 +128,10 @@ switch keeps the plate geography; it does not restore the retired generator.
 Shared-time storms, lightning, lava, alien blooms and experimental settlement
 lights are presentation only, independent of any application state.
 Unresolved lights preserve aggregate brightness and fade without search-boundary
-cutoffs. Cloud occlusion and atmospheric tint remain visible. World-specific tar,
+cutoffs. Settlement lights draw from a settlement map the surface worker bakes
+beside the land maps ([settlements.ts](../src/surface/settlements.ts)):
+cities placed by habitability and ranked by size, least-cost roads between
+neighbours, towns along roads and coasts. Magnified detail keeps the baked mean. Cloud occlusion and atmospheric tint remain visible. World-specific tar,
 ice, desert, vegetation and storm treatments dress existing features without
 moving canonical land, water or biomes.
 

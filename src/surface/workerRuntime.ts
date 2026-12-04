@@ -100,6 +100,23 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     sea = body.terrain.sea
   const { rivers, water, shading } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
   const drained = performance.now()
+  const relief = shadingRelief(shading, sea)
+  const pool = helpersFailed ? [] : helpers.slice(0, helperCount())
+  const rows = Math.ceil(LIGHT_TILE_HEIGHT / Math.max(1, pool.length))
+  const local = () => [{ first: 0, end: LIGHT_TILE_HEIGHT, rows: bakeHorizonRows(relief, data.width, data.height, 0, LIGHT_TILE_HEIGHT) }]
+  // Helpers bake horizons while this worker settles the world for its night lights.
+  const helped =
+    pool.length < 2
+      ? undefined
+      : Promise.all(
+          pool.map((worker, index) => {
+            const first = index * rows,
+              end = Math.min(LIGHT_TILE_HEIGHT, first + rows)
+            const request: HorizonRequest = { kind: 'horizons', relief, width: data.width, height: data.height, first, end }
+            return band<Uint8Array>(worker, request).then(value => ({ first, end, rows: value }))
+          }),
+        )
+  void helped?.catch(() => {})
   const palette = {
     snow: linearColour(body.palette.snow),
     tundra: linearColour(body.palette.tundra),
@@ -108,22 +125,11 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   }
   const lights = buildSettlements(field, biomes, rivers, data.width, data.height, sea, body.terrain.seed, palette).map
   const settled = performance.now()
-  const relief = shadingRelief(shading, sea)
-  const pool = helpersFailed ? [] : helpers.slice(0, helperCount())
-  const rows = Math.ceil(LIGHT_TILE_HEIGHT / Math.max(1, pool.length))
-  const local = () => [{ first: 0, end: LIGHT_TILE_HEIGHT, rows: bakeHorizonRows(relief, data.width, data.height, 0, LIGHT_TILE_HEIGHT) }]
   let bands: { first: number; end: number; rows: Uint8Array }[]
-  if (pool.length < 2) bands = local()
+  if (!helped) bands = local()
   else
     try {
-      bands = await Promise.all(
-        pool.map((worker, index) => {
-          const first = index * rows,
-            end = Math.min(LIGHT_TILE_HEIGHT, first + rows)
-          const request: HorizonRequest = { kind: 'horizons', relief, width: data.width, height: data.height, first, end }
-          return band<Uint8Array>(worker, request).then(value => ({ first, end, rows: value }))
-        }),
-      )
+      bands = await helped
     } catch {
       helpersFailed = true
       for (const worker of helpers.splice(0)) worker.terminate()
@@ -136,6 +142,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     light: assembleLight(bands, reliefTile(shading, data.width, data.height, sea)),
     lights,
   }
+  // Horizons overlap the settlements on helpers; this is the wait after them.
   return { maps, timing: { drainage: drained - started, settlements: settled - drained, horizons: performance.now() - settled } }
 }
 
@@ -215,7 +222,9 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       }
       data.air = air?.tables
       data.airKey = air?.key
-      const landBuffers = data.land ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer] : []
+      const landBuffers = data.land
+        ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer]
+        : []
       self.postMessage(
         { data, timing },
         {

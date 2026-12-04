@@ -141,14 +141,14 @@ vec3 cityLights(vec3 n, vec2 uv, float land) {
     float resolved=1.0-smoothstep(0.3,0.75,pixel*scale);
     if(resolved<=0.0) break;
     float noise=smoothstep(0.2,0.8,terrainNoise(q*scale+float(k)*17.3)*0.7+terrainNoise(q*scale*2.3-float(k)*5.1)*0.3);
-    float lit=smoothstep(1.0-share-0.1,1.0-share+0.1,noise);
+    float lit=smoothstep(1.0-share-0.15,1.0-share+0.15,noise);
     detail*=mix(1.0,lit/share,resolved);
     scale*=3.0;
   }
   // Point lights where they are resolved; they average one.
-  float points=1.0-smoothstep(0.3,0.7,pixel*9.0);
+  float points=1.0-smoothstep(0.25,0.6,pixel*6.0);
   if(points>0.0) {
-    float spot=terrainNoise(q*9.0+3.3)*0.6+terrainNoise(q*21.0-1.7)*0.4;
+    float spot=terrainNoise(q*6.0+3.3)*0.6+terrainNoise(q*15.0-1.7)*0.4;
     spot=spot*spot*spot*spot;
     detail*=mix(1.0,spot*14.0,points*0.8);
   }

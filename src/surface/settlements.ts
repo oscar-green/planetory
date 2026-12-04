@@ -59,9 +59,15 @@ export function buildSettlements(
   sea: number,
   seed: number,
   palette?: SettlementPalette,
-  debug?: { habitable?: Float32Array },
+  debug?: { habitable?: Float32Array; phases?: Record<string, number> },
 ) {
   const count = width * height
+  let mark = performance.now()
+  const lap = (name: string) => {
+    const now = performance.now()
+    if (debug) (debug.phases ??= {})[name] = Math.round(now - mark)
+    mark = now
+  }
   const rand = random(seed ^ 0x5e771e)
   const wrapX = (x: number) => ((x % width) + width) % width
   const at = (x: number, y: number) => Math.max(0, Math.min(height - 1, y)) * width + wrapX(x)
@@ -92,25 +98,35 @@ export function buildSettlements(
   const coastDistance = new Float32Array(count)
   for (let i = 0; i < count; i++) coastDistance[i] = land[i] ? 1e6 : 0
   for (let pass = 0; pass < 2; pass++) {
-    const forward = pass === 0
-    for (let k = 0; k < count; k++) {
-      const i = forward ? k : count - 1 - k
-      if (!land[i]) continue
-      const x = i % width,
-        y = (i - x) / width,
+    const s = pass === 0 ? -1 : 1
+    for (let k = 0; k < height; k++) {
+      const y = pass === 0 ? k : height - 1 - k,
+        row = y * width,
         c = cosLat[y],
-        s = forward ? -1 : 1
-      let best = coastDistance[i]
-      best = Math.min(best, coastDistance[at(x + s, y)] + c)
-      if (y + s >= 0 && y + s < height) {
-        best = Math.min(best, coastDistance[at(x, y + s)] + 1)
-        best = Math.min(best, coastDistance[at(x - 1, y + s)] + Math.hypot(c, 1))
-        best = Math.min(best, coastDistance[at(x + 1, y + s)] + Math.hypot(c, 1))
+        diagonal = Math.sqrt(c * c + 1)
+      const other = y + s >= 0 && y + s < height ? (y + s) * width : -1
+      for (let k2 = 0; k2 < width; k2++) {
+        const x = pass === 0 ? k2 : width - 1 - k2,
+          i = row + x
+        if (!land[i]) continue
+        const xs = x + s < 0 ? width - 1 : x + s >= width ? 0 : x + s
+        let best = Math.min(coastDistance[i], coastDistance[row + xs] + c)
+        if (other >= 0) {
+          const left = x === 0 ? width - 1 : x - 1,
+            right = x === width - 1 ? 0 : x + 1
+          best = Math.min(
+            best,
+            coastDistance[other + x] + 1,
+            coastDistance[other + left] + diagonal,
+            coastDistance[other + right] + diagonal,
+          )
+        }
+        coastDistance[i] = best
       }
-      coastDistance[i] = best
     }
   }
 
+  lap('coast')
   // Habitability: 0 on water, ice, snow, desert and mountains.
   const tone = (i: number, colour: readonly [number, number, number]) => {
     const r = biomes[i * 4] / 255 - colour[0],
@@ -131,7 +147,10 @@ export function buildSettlements(
       const moisture = field[i * 4 + 1] / 255,
         ice = biomes[i * 4 + 3] / 255
       let climate = (1 - ice) * smoothstep(0.1, 0.38, moisture) * (1 - 0.35 * smoothstep(0.82, 1, moisture))
-      if (palette) climate *= 1 - Math.min(1, tone(i, palette.snow) + 0.8 * tone(i, palette.tundra) + 0.7 * tone(i, palette.rock) + 0.9 * tone(i, palette.desert))
+      if (palette)
+        climate *=
+          1 -
+          Math.min(1, tone(i, palette.snow) + 0.8 * tone(i, palette.tundra) + 0.7 * tone(i, palette.rock) + 0.9 * tone(i, palette.desert))
       const lowland = Math.exp(-altitude / 0.16) * (1 - smoothstep(0.004, 0.02, slope) * 0.85)
       const coast = 1 + 1.3 * Math.exp(-coastDistance[i] / 1.6)
       habitable[i] = climate * lowland * coast * (1 + 1.5 * riverStrength[i])
@@ -149,25 +168,43 @@ export function buildSettlements(
         }
     }
   // Regional development: whole regions are busy or nearly empty.
-  for (let y = 0; y < height; y += 1)
+  // Smooth at this scale, so a coarse grid sampled bilinearly is enough.
+  const cw = width >> 3,
+    ch = height >> 3,
+    development = new Float32Array(cw * ch)
+  for (let y = 0; y < ch; y++)
+    for (let x = 0; x < cw; x++)
+      development[y * cw + x] = smoothstep(0.32, 0.68, fbm(direction(x * 8 + 3.5, y * 8 + 3.5), 2.2, seed ^ 0xc171e5, 3))
+  for (let y = 0; y < height; y++) {
+    const fy = Math.max(0, Math.min(ch - 1.001, (y + 0.5) / 8 - 0.5)),
+      y0 = Math.floor(fy),
+      ty = fy - y0
     for (let x = 0; x < width; x++) {
       const i = y * width + x
       if (habitable[i] <= 0) continue
-      const developed = smoothstep(0.32, 0.68, fbm(direction(x, y), 2.2, seed ^ 0xc171e5, 3))
-      habitable[i] *= 0.08 + 0.92 * developed
+      const fx = (x + 0.5) / 8 - 0.5 + cw,
+        x0 = Math.floor(fx),
+        tx = fx - x0,
+        xa = x0 % cw,
+        xb = (x0 + 1) % cw
+      const top = development[y0 * cw + xa] * (1 - tx) + development[y0 * cw + xb] * tx,
+        bottom = development[(y0 + 1) * cw + xa] * (1 - tx) + development[(y0 + 1) * cw + xb] * tx
+      habitable[i] *= 0.14 + 0.86 * (top + (bottom - top) * ty)
     }
+  }
 
   if (debug) debug.habitable = habitable
+  lap('habitable')
   // Hinterland: habitability gathered over a few texels, so cities sit in good regions.
   const hinterland = boxBlur(habitable, width, height, 4)
 
   // 2. Cities: weighted candidates, ranked by a lognormal potential, spaced by size.
   let total = 0
   for (let i = 0; i < count; i++) total += habitable[i] * cosLat[(i / width) | 0]
-  const keys: { i: number; key: number }[] = []
-  for (let i = 0; i < count; i++) if (habitable[i] > 0.02) keys.push({ i, key: Math.pow(rand(), 1 / habitable[i]) })
-  keys.sort((a, b) => b.key - a.key)
-  const candidates = keys.slice(0, 2500).map(({ i }) => {
+  // Weighted sampling without replacement (Efraimidis and Spirakis): the largest keys win.
+  const key = new Float32Array(count)
+  for (let i = 0; i < count; i++) if (habitable[i] > 0.02) key[i] = Math.pow(rand(), 1 / habitable[i])
+  const candidates = Array.from(topKeys(key, 2500), i => {
     const x = i % width,
       y = (i - x) / width
     const normal = Math.sqrt(-2 * Math.log(rand() + 1e-9)) * Math.cos(Math.PI * 2 * rand())
@@ -192,6 +229,7 @@ export function buildSettlements(
   }
   const cities = places.slice()
 
+  lap('cities')
   // 3. Roads on a half-resolution grid.
   const gw = width >> 1,
     gh = height >> 1,
@@ -212,66 +250,55 @@ export function buildSettlements(
         landCount += land[i]
         altitude += Math.max(0, smooth[i] - sea)
         ice += biomes[i * 4 + 3] / 255
-        slope += Math.abs(smooth[at(fx + 1, fy)] - smooth[at(fx - 1, fy)]) / cosLat[fy] + Math.abs(smooth[at(fx, fy + 1)] - smooth[at(fx, fy - 1)])
+        slope +=
+          Math.abs(smooth[at(fx + 1, fy)] - smooth[at(fx - 1, fy)]) / cosLat[fy] + Math.abs(smooth[at(fx, fy + 1)] - smooth[at(fx, fy - 1)])
       }
       cost[y * gw + x] = landCount < 2 ? 40 : 1 + slope * 30 + (altitude / 4 / (1 - sea)) * 6 + (ice / 4) * 15
     }
   const onRoad = new Uint8Array(gcount)
   const ROAD_DISCOUNT = 0.3
 
-  // Relative neighbourhood graph among cities within reach.
-  const REACH = 70
-  const edges: { a: number; b: number; gravity: number }[] = []
-  for (let a = 0; a < cities.length; a++)
-    for (let b = a + 1; b < cities.length; b++) {
-      const d = distance(cities[a].v, cities[b].v)
-      if (d > REACH) continue
-      let blocked = false
-      for (let k = 0; k < cities.length && !blocked; k++)
-        if (k !== a && k !== b && Math.max(distance(cities[a].v, cities[k].v), distance(cities[b].v, cities[k].v)) < d * 0.97)
-          blocked = true
-      if (!blocked) edges.push({ a, b, gravity: (cities[a].size * cities[b].size) / (d * d + 25) })
-    }
-  edges.sort((p, q) => q.gravity - p.gravity)
+  lap('cost')
+  const index = new PlaceIndex(width, height, cosLat)
+  for (const city of cities) index.add(city)
 
   const heap = new MinHeap(gcount)
   const score = new Float32Array(gcount),
     stamp = new Int32Array(gcount),
     from = new Int32Array(gcount)
   let search = 0
-  const grid = (place: Place) => ({ x: Math.min(gw - 1, place.x >> 1), y: Math.min(gh - 1, place.y >> 1) })
-  const roads: { points: [number, number][]; traffic: number }[] = []
+  const grid = (place: Place) => Math.min(gh - 1, place.y >> 1) * gw + Math.min(gw - 1, place.x >> 1)
+  const gridDirection = (i: number): [number, number, number] => {
+    const x = i % gw,
+      y = (i - x) / gw
+    return direction(x * 2 + 0.5, y * 2 + 0.5)
+  }
   const traffic = new Float32Array(gcount)
-  for (const edge of edges) {
-    const start = grid(cities[edge.a]),
-      goal = grid(cities[edge.b])
-    const startIndex = start.y * gw + start.x,
-      goalIndex = goal.y * gw + goal.x
-    const gv = (x: number, y: number) => {
-      const lat = ((y + 0.5) / gh - 0.5) * Math.PI,
-        lon = ((x + 0.5) / gw - 0.5) * Math.PI * 2
-      return [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)] as [number, number, number]
-    }
-    const goalV = gv(goal.x, goal.y)
-    const straight = distance(gv(start.x, start.y), goalV) / 2
+  /** Least-cost road between two places on the half-resolution grid, in field texels; null if too costly. */
+  const route = (a: Place, b: Place, gravity: number): [number, number][] | null => {
+    const startIndex = grid(a),
+      goalIndex = grid(b)
+    if (startIndex === goalIndex) return null
+    const goalV = gridDirection(goalIndex)
+    const straight = distance(gridDirection(startIndex), goalV) / 2
     // Heuristic in grid steps at the cheapest (road) rate: admissible.
-    const heuristic = (x: number, y: number) => (distance(gv(x, y), goalV) / 2) * ROAD_DISCOUNT * 0.999
+    const heuristic = (i: number) => (distance(gridDirection(i), goalV) / 2) * ROAD_DISCOUNT * 0.999
     search++
     heap.size = 0
     stamp[startIndex] = search
     score[startIndex] = 0
     from[startIndex] = -1
-    heap.push(heuristic(start.x, start.y), startIndex)
+    heap.push(heuristic(startIndex), startIndex)
     let found = false,
       expanded = 0
-    const limit = straight * 4 + 20
+    const limit = straight * 3 + 12
     while (heap.size) {
       const i = heap.pop()
       if (i === goalIndex) {
         found = true
         break
       }
-      if (++expanded > 60000) break
+      if (++expanded > 40000) break
       const x = i % gw,
         y = (i - x) / gw
       const here = score[i]
@@ -281,113 +308,146 @@ export function buildSettlements(
         if (ny < 0 || ny >= gh) continue
         const nx = (x + DX[d] + gw) % gw,
           j = ny * gw + nx
-        const run = Math.hypot(DX[d] * gcos[y], DY[d])
-        const step = run * (cost[j] + cost[i]) * 0.5 * (onRoad[j] && onRoad[i] ? ROAD_DISCOUNT : 1)
-        const next = here + step
+        const run = d & 1 ? Math.sqrt(gcos[y] * gcos[y] + 1) : DX[d] ? gcos[y] : 1
+        const next = here + run * (cost[j] + cost[i]) * 0.5 * (onRoad[j] && onRoad[i] ? ROAD_DISCOUNT : 1)
         if (stamp[j] === search && score[j] <= next) continue
         stamp[j] = search
         score[j] = next
         from[j] = i
-        heap.push(next + heuristic(nx, ny), j)
+        heap.push(next + heuristic(j), j)
       }
     }
-    if (!found) continue
-    // Too costly (around a range or across open sea): leave the cities unlinked.
-    if (score[goalIndex] > straight * 3 + 12) continue
+    // Too costly (around a range or across open sea): leave the places unlinked.
+    if (!found || score[goalIndex] > limit) return null
     const path: number[] = []
     for (let i = goalIndex; i >= 0; i = from[i]) path.push(i)
     path.reverse()
-    // Points in field texel coordinates, unwrapped in x.
+    // Points in field texel coordinates, unwrapped in x, gently displaced so they do not follow the grid.
     const points: [number, number][] = []
-    let previous = -1
     for (const i of path) {
       const x = i % gw,
         y = (i - x) / gw
-      let fx = x * 2 + 0.5,
-        fy = y * 2 + 0.5
-      if (previous >= 0) {
+      const v = gridDirection(i)
+      let fx = x * 2 + 0.5 + (fbm(v, 60, seed ^ 0x3a1, 2) - 0.5) * 2.4
+      const fy = y * 2 + 0.5 + (fbm(v, 60, seed ^ 0x3a2, 2) - 0.5) * 2.4
+      if (points.length) {
         const px = points[points.length - 1][0]
         while (fx - px > width / 2) fx -= width
         while (fx - px < -width / 2) fx += width
       }
-      // Skip ferry legs: water cells do not get a road.
       points.push([fx, fy])
-      previous = i
       onRoad[i] = 1
-      traffic[i] += edge.gravity
+      traffic[i] += gravity
     }
-    points[0] = [cities[edge.a].x, cities[edge.a].y]
+    points[0] = [a.x + 0.5, a.y + 0.5]
+    let ex = b.x + 0.5
     const last = points[points.length - 2] ?? points[0]
-    let ex = cities[edge.b].x
     while (ex - last[0] > width / 2) ex -= width
     while (ex - last[0] < -width / 2) ex += width
-    points[points.length - 1] = [ex, cities[edge.b].y]
-    roads.push({ points, traffic: edge.gravity })
+    points[points.length - 1] = [ex, b.y + 0.5]
+    return chaikin(points)
   }
-  // Smooth each road (Chaikin) and wiggle it a little so it does not follow the grid.
-  const smoothed = roads.map(road => {
-    let p = road.points
-    for (let pass = 0; pass < 3; pass++) {
-      if (p.length < 3) break
-      const q: [number, number][] = [p[0]]
-      for (let k = 0; k < p.length - 1; k++) {
-        const [ax, ay] = p[k],
-          [bx, by] = p[k + 1]
-        q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75])
-      }
-      q.push(p[p.length - 1])
-      p = q
-    }
-    return { points: p, traffic: road.traffic }
-  })
+
+  // Trunk roads: neighbouring cities, heaviest gravity first, so later routes share trunks.
+  const roads: [number, number][][] = []
+  for (const edge of neighbourEdges(cities, 70, distance)) {
+    const a = cities[edge.a],
+      b = cities[edge.b]
+    const road = route(a, b, (a.size * b.size) / (edge.d * edge.d + 25))
+    if (road) roads.push(road)
+  }
+  lap('trunks')
   // Traffic per road point: the sum over trunks sharing its grid cell.
-  const roadTraffic = (x: number, y: number) => traffic[Math.max(0, Math.min(gh - 1, Math.floor(y / 2))) * gw + ((Math.floor(wrapX(x) / 2) + gw) % gw)]
+  const roadTraffic = (x: number, y: number) =>
+    traffic[Math.max(0, Math.min(gh - 1, Math.floor(y / 2))) * gw + ((Math.floor(wrapX(x) / 2) + gw) % gw)]
   let maxTraffic = 0
   for (let i = 0; i < gcount; i++) maxTraffic = Math.max(maxTraffic, traffic[i])
 
   // 4. Towns beaded along roads, more on busy trunks and good land.
   const smallest = cities.length ? cities[cities.length - 1].size : 0.01
-  const near = (v: [number, number, number], range: number) => {
-    for (const other of places) if (distance(v, other.v) < range + radius(other.size) * 0.8) return true
-    return false
+  const near = (v: [number, number, number], x: number, y: number, range: number) =>
+    index.any(x, y, range + 6, other => distance(v, other.v) < range + radius(other.size) * 0.8)
+  const add = (place: Place) => {
+    places.push(place)
+    index.add(place)
   }
-  for (const road of smoothed) {
-    let travelled = rand() * 3,
-      next = 2 + rand() * 3
-    for (let k = 1; k < road.points.length; k++) {
-      const [ax, ay] = road.points[k - 1],
-        [bx, by] = road.points[k]
+  /** Calls `visit` at intervals of `spacing()` texels along a road. */
+  const along = (road: [number, number][], spacing: () => number, visit: (x: number, y: number, fx: number, fy: number) => void) => {
+    let travelled = spacing() * rand(),
+      next = spacing()
+    for (let k = 1; k < road.length; k++) {
+      const [ax, ay] = road[k - 1],
+        [bx, by] = road[k]
       travelled += Math.hypot((bx - ax) * cosLat[Math.max(0, Math.min(height - 1, Math.round(by)))], by - ay)
       if (travelled < next) continue
       travelled = 0
-      next = 1.2 + rand() * 2.4
-      const x = wrapX(Math.round(bx)),
-        y = Math.max(0, Math.min(height - 1, Math.round(by)))
-      const i = y * width + x
-      if (!land[i]) continue
-      const busy = Math.sqrt(roadTraffic(bx, by) / Math.max(1e-9, maxTraffic))
-      if (rand() > 0.35 + 0.4 * busy + Math.min(0.4, hinterland[i] * 0.6)) continue
-      const v = direction(x, y)
-      if (near(v, 1.3)) continue
-      places.push({ x, y, v, size: smallest * (0.15 + 0.85 * Math.pow(rand(), 2.5)) * (1 + 3 * busy), kind: 1 })
+      next = spacing()
+      const x = wrapX(Math.floor(bx)),
+        y = Math.max(0, Math.min(height - 1, Math.floor(by)))
+      if (land[y * width + x]) visit(x, y, bx, by)
     }
   }
-  // Coastal strings: towns along settled coasts.
-  const coastal = keys.filter(({ i }) => coastDistance[i] < 1.5 && hinterland[i] > 0.15)
-  for (const { i } of coastal.slice(0, Math.round(cityCount * 4))) {
+  for (const road of roads)
+    along(
+      road,
+      () => 1.2 + rand() * 2.4,
+      (x, y, fx, fy) => {
+        const i = y * width + x
+        const busy = Math.sqrt(roadTraffic(fx, fy) / Math.max(1e-9, maxTraffic))
+        if (rand() > 0.35 + 0.4 * busy + Math.min(0.4, hinterland[i] * 0.6)) return
+        const v = direction(x, y)
+        if (near(v, x, y, 1.3)) return
+        add({ x, y, v, size: smallest * (0.15 + 0.85 * Math.pow(rand(), 2.5)) * (1 + 3 * busy), kind: 1 })
+      },
+    )
+  // Coastal strings and market towns in good country.
+  const coastalKey = key.map((value, i) => (coastDistance[i] < 1.5 && hinterland[i] > 0.12 ? value : 0))
+  for (const i of topKeys(coastalKey, Math.round(cityCount * 4))) {
     const x = i % width,
       y = (i - x) / width,
       v = direction(x, y)
-    if (near(v, 1.8)) continue
-    places.push({ x, y, v, size: smallest * (0.1 + 0.9 * Math.pow(rand(), 3)), kind: 1 })
+    if (near(v, x, y, 1.8)) continue
+    add({ x, y, v, size: smallest * (0.1 + 0.9 * Math.pow(rand(), 3)), kind: 1 })
   }
+  for (const i of topKeys(key, Math.round(cityCount * 5))) {
+    const x = i % width,
+      y = (i - x) / width,
+      v = direction(x, y)
+    if (hinterland[i] < 0.1 || near(v, x, y, 3)) continue
+    add({ x, y, v, size: smallest * (0.1 + 0.6 * Math.pow(rand(), 3)), kind: 1 })
+  }
+  lap('towns')
+
+  // Local roads between neighbouring towns; villages sit along them.
+  const towns = places.filter(place => place.kind === 1 || place.size > smallest * 2)
+  const local: [number, number][][] = []
+  for (const edge of neighbourEdges(towns, 14, distance)) {
+    const a = towns[edge.a],
+      b = towns[edge.b]
+    if (a.kind === 0 && b.kind === 0) continue
+    const road = route(a, b, 0)
+    if (road) local.push(road)
+  }
+  lap('local')
+  for (const road of local)
+    along(
+      road,
+      () => 0.8 + rand() * 1.6,
+      (x, y) => {
+        const i = y * width + x
+        if (rand() > 0.25 + Math.min(0.5, hinterland[i])) return
+        add({ x, y, v: direction(x, y), size: smallest * 0.25 * Math.pow(rand(), 1.5), kind: 2 })
+      },
+    )
+  roads.push(...local)
   // Villages scattered by habitability; no spacing, they are faint.
-  for (const { i } of keys.slice(0, Math.round(cityCount * 12))) {
+  for (const i of topKeys(key, Math.round(cityCount * 6))) {
     const x = i % width,
       y = (i - x) / width
-    places.push({ x, y, v: direction(x, y), size: smallest * 0.12 * Math.pow(rand(), 2), kind: 2 })
+    places.push({ x, y, v: direction(x, y), size: smallest * 0.15 * Math.pow(rand(), 2), kind: 2 })
   }
 
+  lap('towns')
   // 5. Bake.
   const light = new Float32Array(count)
   const splat = (cx: number, cy: number, sigma: number, amount: number) => {
@@ -413,14 +473,13 @@ export function buildSettlements(
   }
   // Roads leaving each city, as unit directions, for sprawl along them.
   const roadsFrom = new Map<Place, [number, number][]>()
-  for (const road of smoothed) {
-    const p = road.points
+  for (const p of roads) {
     if (p.length < 4) continue
     for (const [end, toward] of [
       [p[0], p[Math.min(p.length - 1, 12)]],
       [p[p.length - 1], p[Math.max(0, p.length - 13)]],
     ] as const) {
-      const city = cities.find(c => Math.abs(wrapX(end[0]) - c.x) < 0.6 && Math.abs(end[1] - c.y) < 0.6)
+      const city = cities.find(c => Math.abs(wrapX(end[0] - 0.5) - c.x) < 0.6 && Math.abs(end[1] - 0.5 - c.y) < 0.6)
       if (!city) continue
       const list = roadsFrom.get(city) ?? []
       list.push([toward[0] - end[0], toward[1] - end[1]])
@@ -466,14 +525,14 @@ export function buildSettlements(
   // Lights only on land; a harbour's glow stops at the shore.
   for (let i = 0; i < count; i++) if (!land[i]) light[i] *= 0.15
 
+  lap('splat')
   // Roads as local lines: each texel near a road keeps the nearest segment's
   // direction and signed offset, so the shader draws thin lines without blur.
   const roadDistance = new Float32Array(count).fill(ROAD_RANGE),
     roadOffset = new Float32Array(count),
     roadAngle = new Float32Array(count),
     roadLevel = new Float32Array(count)
-  for (const road of smoothed) {
-    const p = road.points
+  for (const p of roads) {
     for (let k = 1; k < p.length; k++) {
       const [ax, ay] = p[k - 1],
         [bx, by] = p[k]
@@ -512,6 +571,7 @@ export function buildSettlements(
     }
   }
 
+  lap('roads')
   const out = new Uint8Array(count * 4)
   for (let i = 0; i < count; i++) {
     const o = i * 4
@@ -522,34 +582,141 @@ export function buildSettlements(
       out[o + 3] = Math.round(Math.min(1, roadLevel[i]) * 255)
     }
   }
-  return { map: out, cities: cities.length, places: places.length, roads: smoothed.length }
+  return { map: out, cities: cities.length, places: places.length, roads: roads.length }
 }
 
 const DX = [1, 1, 0, -1, -1, -1, 0, 1]
 const DY = [0, 1, 1, 1, 0, -1, -1, -1]
 
-/** Wrapping box blur, twice. */
+/** Passes of Chaikin corner cutting. */
+function chaikin(points: [number, number][], passes = 2) {
+  let p = points
+  for (let pass = 0; pass < passes && p.length >= 3; pass++) {
+    const q: [number, number][] = [p[0]]
+    for (let k = 0; k < p.length - 1; k++) {
+      const [ax, ay] = p[k],
+        [bx, by] = p[k + 1]
+      q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75])
+    }
+    q.push(p[p.length - 1])
+    p = q
+  }
+  return p
+}
+
+/** Places bucketed by field texel position, for neighbour queries within a range in texels. */
+class PlaceIndex {
+  static readonly SIZE = 16
+  buckets = new Map<number, Place[]>()
+  columns: number
+  constructor(
+    readonly width: number,
+    readonly height: number,
+    readonly cosLat: Float32Array,
+  ) {
+    this.columns = Math.ceil(width / PlaceIndex.SIZE)
+  }
+  add(place: Place) {
+    const key = Math.floor(place.y / PlaceIndex.SIZE) * this.columns + Math.floor(place.x / PlaceIndex.SIZE)
+    const list = this.buckets.get(key)
+    if (list) list.push(place)
+    else this.buckets.set(key, [place])
+  }
+  /** True if `test` holds for any place within about `range` texels of (x, y). */
+  any(x: number, y: number, range: number, test: (place: Place) => boolean) {
+    const size = PlaceIndex.SIZE
+    const y0 = Math.max(0, Math.floor((y - range) / size)),
+      y1 = Math.min(Math.ceil(this.height / size) - 1, Math.floor((y + range) / size))
+    const c = this.cosLat[Math.max(0, Math.min(this.height - 1, Math.round(Math.abs(y - this.height / 2) + range + this.height / 2)))]
+    const reach = Math.min(this.columns, Math.ceil(range / Math.max(0.05, c) / size) + 1)
+    const column = Math.floor(x / size)
+    for (let by = y0; by <= y1; by++)
+      for (let k = -reach; k <= reach && k < this.columns - reach + 1; k++) {
+        const list = this.buckets.get(by * this.columns + ((((column + k) % this.columns) + this.columns) % this.columns))
+        if (list) for (const place of list) if (test(place)) return true
+      }
+    return false
+  }
+}
+
+type Distance = (a: [number, number, number], b: [number, number, number]) => number
+/**
+ * The relative neighbourhood graph of places closer than `reach` texels: a and b are linked
+ * unless some third place is closer to both than they are to each other.
+ */
+function neighbourEdges(list: Place[], reach: number, distance: Distance) {
+  const edges: { a: number; b: number; d: number }[] = []
+  const neighbours = list.map(() => [] as { k: number; d: number }[])
+  // Brute force within reach is fine for the few hundred to few thousand places here.
+  for (let a = 0; a < list.length; a++)
+    for (let b = a + 1; b < list.length; b++) {
+      if (Math.abs(list[a].y - list[b].y) > reach) continue
+      const d = distance(list[a].v, list[b].v)
+      if (d >= reach) continue
+      neighbours[a].push({ k: b, d })
+      neighbours[b].push({ k: a, d })
+    }
+  for (let a = 0; a < list.length; a++)
+    for (const { k: b, d } of neighbours[a]) {
+      if (b <= a) continue
+      let blocked = false
+      for (const { k, d: da } of neighbours[a]) {
+        if (k === b || da >= d) continue
+        const db = neighbours[b].find(entry => entry.k === k)
+        if (db && db.d < d) {
+          blocked = true
+          break
+        }
+      }
+      if (!blocked) edges.push({ a, b, d })
+    }
+  edges.sort((p, q) => (list[q.a].size * list[q.b].size) / (q.d * q.d + 25) - (list[p.a].size * list[p.b].size) / (p.d * p.d + 25))
+  return edges
+}
+
+/** Indices of the `k` largest positive keys, largest first. */
+function topKeys(key: Float32Array, k: number) {
+  const bins = 65536,
+    histogram = new Uint32Array(bins)
+  for (let i = 0; i < key.length; i++) if (key[i] > 0) histogram[Math.min(bins - 1, (key[i] * bins) | 0)]++
+  let threshold = bins,
+    found = 0
+  while (threshold > 0 && found < k) found += histogram[--threshold]
+  const chosen: number[] = []
+  for (let i = 0; i < key.length; i++) if (key[i] > 0 && Math.min(bins - 1, (key[i] * bins) | 0) >= threshold) chosen.push(i)
+  chosen.sort((a, b) => key[b] - key[a])
+  return chosen.slice(0, k)
+}
+
+/** Wrapping box blur, twice; the vertical pass runs row by row with column sums. */
 function boxBlur(source: Float32Array, width: number, height: number, radius: number) {
   const a = source.slice(),
     b = new Float32Array(source.length),
+    sums = new Float64Array(width),
     span = radius * 2 + 1
+  const row = (y: number) => Math.max(0, Math.min(height - 1, y)) * width
   for (let pass = 0; pass < 2; pass++) {
     for (let y = 0; y < height; y++) {
-      const row = y * width
+      const r = y * width
       let sum = 0
-      for (let k = -radius; k <= radius; k++) sum += a[row + ((k + width) % width)]
+      for (let k = -radius; k <= radius; k++) sum += a[r + ((k + width) % width)]
       for (let x = 0; x < width; x++) {
-        b[row + x] = sum / span
-        sum += a[row + ((x + radius + 1) % width)] - a[row + ((x - radius + width) % width)]
+        b[r + x] = sum / span
+        sum += a[r + ((x + radius + 1) % width)] - a[r + ((x - radius + width) % width)]
       }
     }
-    for (let x = 0; x < width; x++) {
-      const v = (y: number) => b[Math.max(0, Math.min(height - 1, y)) * width + x]
-      let sum = 0
-      for (let k = -radius; k <= radius; k++) sum += v(k)
-      for (let y = 0; y < height; y++) {
-        a[y * width + x] = sum / span
-        sum += v(y + radius + 1) - v(y - radius)
+    sums.fill(0)
+    for (let k = -radius; k <= radius; k++) {
+      const r = row(k)
+      for (let x = 0; x < width; x++) sums[x] += b[r + x]
+    }
+    for (let y = 0; y < height; y++) {
+      const out = y * width,
+        add = row(y + radius + 1),
+        remove = row(y - radius)
+      for (let x = 0; x < width; x++) {
+        a[out + x] = sums[x] / span
+        sums[x] += b[add + x] - b[remove + x]
       }
     }
   }
