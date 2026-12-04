@@ -2,7 +2,7 @@ import { lookMultiplier } from './lookTuning.js'
 import * as THREE from 'three'
 import { isGasBody, type PlanetBody } from '../generator/body.js'
 import { AIR_LUT, AIR_TOP_HEIGHTS, airOptics, airOpticsKey, solidAirTables, type PlanetAir } from './airTables.js'
-import { limbRay, surfaceAirComposite } from './atmosphere.js'
+import { limbRay, planetAirOutput, surfaceAirComposite } from './atmosphere.js'
 import type { PlanetPixels } from './data.js'
 import { planetFeature } from './features.js'
 
@@ -176,9 +176,11 @@ ${limbRay}
 uniform float uShellScale;
 ${lutSampling}
 void main() {
+  #include <logdepthbuf_fragment>
   vec3 plane=limbPoint();
   float rc=length(plane),cosSunView=dot(uSun,toViewer);
   vec4 air=airRing(rc,airCosPhi(plane,uSun-toViewer*cosSunView),cosSunView);
   float fade=1.0-smoothstep(uShellScale-uAirTop*0.3,uShellScale,rc);
   gl_FragColor=vec4(airDisplay(air.rgb)*fade,(1.0-air.a)*fade);
+  ${planetAirOutput}
 }`

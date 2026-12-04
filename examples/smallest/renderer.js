@@ -2,7 +2,6 @@
 import * as THREE from 'three'
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true })
-renderer.toneMapping = THREE.ACESFilmicToneMapping
 document.body.append(renderer.domElement)
 
 export const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 4000)

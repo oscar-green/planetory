@@ -75,7 +75,7 @@ void gasStorm(int i, inout vec3 p, inout float stormMask, inout float eye) {
 vec3 gasFlow(vec3 n, out float stormMask, out float eye) {
   vec3 p=n; stormMask=0.0; eye=0.0;
   // Literal indices let drivers inline uniform access. Keep the saved order and
-  // one shader for all storm counts, so travel/edits do not add program variants.
+  // one shader for all storm counts, so edits do not add program variants.
   ${Array.from({ length: 10 }, (_, i) => `gasStorm(${i},p,stormMask,eye);`).join('\n  ')}
   return p;
 }

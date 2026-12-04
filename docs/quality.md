@@ -1,6 +1,6 @@
 # Choose a quality
 
-Pass `quality: 'low'`, `'medium'` or `'high'` to `createPlanetSystem`.
+Pass `quality: 'low'`, `'medium'` or `'high'` to `createPlanetSystem`. The default is `'medium'`.
 
 - Low: no bloom, river lines, terrain shadows or fine gas streaks.
 - Medium: adds those, with more detail and a denser sky.

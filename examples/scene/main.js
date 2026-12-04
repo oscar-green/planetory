@@ -3,13 +3,14 @@ import { newWorld } from 'planetory'
 import { show } from '../host.js'
 
 // show() creates the renderer, camera and system, and calls system.update every frame.
-const host = await show(newWorld('continents', 7), { sky: false })
+const host = await show(newWorld('continents', 7))
 const { system, renderer, camera } = host
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color('#101219')
 scene.add(system.scene)
 
+// Your lights are for your objects. The planet has its own sun.
 const light = new THREE.DirectionalLight('#ffffff', 3)
 light.position.set(20, 30, 40)
 const cube = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), new THREE.MeshStandardMaterial({ color: '#ecaa56' }))

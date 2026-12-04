@@ -2,11 +2,11 @@ import { parseWorld } from 'planetory'
 
 export async function change(host, next) {
   next = parseWorld(next)
-  if (host.system.canApplyLive(next)) {
+  if (host.system.canApply(next)) {
     host.system.apply(next)
   } else {
     // replace keeps drawing the current system until the candidate's ready resolves.
-    await host.replace(next, { liveColours: true })
+    await host.replace(next)
   }
   return next
 }

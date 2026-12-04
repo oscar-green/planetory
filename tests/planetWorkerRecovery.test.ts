@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { getPlanetBody } from './fixtures.js'
 import { planetBodyKey } from '../src/generator/body.js'
-import { createMoonTextureRecipe, generateMoonPixels } from '../src/moonTextureData.js'
 import { AIR_TABLE_LENGTH } from '../src/surface/airTables.js'
 const body = getPlanetBody('temperate')
 class FakeWorker {
@@ -77,28 +76,4 @@ test('successful generation reuses the worker and validates exact definition and
   FakeWorker.instances[1].onmessage!({ data: { data: { ...data, air } } })
   expect(FakeWorker.instances).toHaveLength(3)
   third.cancel()
-})
-
-test('planet and moon jobs share the idle worker; cancelled moon jobs ignore late results', async () => {
-  const { requestPlanetPixels, requestMoonPixels } = await import('../src/surface/loader.js')
-  const planet = requestPlanetPixels(body)
-  await vi.advanceTimersByTimeAsync(0)
-  FakeWorker.instances[0].onmessage!({ data: { data: pixels() } })
-  await planet.data
-  const recipe = createMoonTextureRecipe(() => 0.4, { r: 0.6, g: 0.6, b: 0.6 })
-  const moon = requestMoonPixels(recipe)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(FakeWorker.instances).toHaveLength(1)
-  expect(FakeWorker.instances[0].postMessage).toHaveBeenLastCalledWith({ kind: 'moon', recipe })
-  const data = generateMoonPixels(recipe)
-  FakeWorker.instances[0].onmessage!({ data: { data } })
-  await expect(moon.data).resolves.toBe(data)
-  const cancelled = requestMoonPixels(recipe),
-    rejected = expect(cancelled.data).rejects.toThrow('cancelled')
-  await vi.advanceTimersByTimeAsync(0)
-  const late = FakeWorker.instances[0].onmessage!
-  cancelled.cancel()
-  late({ data: { data } })
-  await rejected
-  expect(FakeWorker.instances[0].terminate).toHaveBeenCalledOnce()
 })

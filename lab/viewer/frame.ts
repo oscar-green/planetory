@@ -1,10 +1,11 @@
-import { configurePlanetory } from 'planetory'
+// Development switches are not part of the package: the lab reads them from the build `planetory` resolves to.
+import { configureDevelopment } from '../../dist/runtime.js'
 import * as THREE from 'three'
 import { createPlanetSystem, type PlanetSystem, type SurfaceQuality, type WorldDescription } from 'planetory'
 import { FRAMINGS, type Framing } from './settings.js'
 import type { Orientation } from './orientation.js'
 
-configurePlanetory({ developmentOption: name => new URLSearchParams(location.search).get(name) ?? undefined })
+configureDevelopment(name => new URLSearchParams(location.search).get(name) ?? undefined)
 
 /** What the controls send: the whole world and the live view. Construction settings are in this frame's address. */
 export type FrameMessage = {
@@ -46,7 +47,7 @@ window.addEventListener('message', (event: MessageEvent<FrameMessage>) => {
     void prepare(world)
     return
   }
-  if (system.canApply(world)) system.apply(world)
+  system.apply(world)
   showCompanions()
   if (ready && live.present && !disposed) {
     draw()
@@ -104,7 +105,7 @@ function frame() {
 
 function draw() {
   if (!system || !live) return
-  system.root.quaternion.set(...live.orientation)
+  system.scene.quaternion.set(...live.orientation)
   system.update(camera, live.time)
   frame()
   system.update(camera, live.time)
@@ -140,7 +141,7 @@ function textureBytes(scene: THREE.Scene) {
 
 async function prepare(world: WorldDescription) {
   try {
-    system = createPlanetSystem(renderer, world, { quality, sky: address.get('sky') !== '0', liveColours: true })
+    system = createPlanetSystem(renderer, world, { quality, sky: address.get('sky') !== '0' })
     await system.ready
     if (disposed) return
     draw()

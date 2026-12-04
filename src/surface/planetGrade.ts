@@ -122,20 +122,12 @@ vec3 gradeShadow(vec3 albedo, float diffuse) {
   return mix(vec3(1.0),vec3(0.62,0.78,1.1),uGradeExtra.x*whiteness*(1.0-smoothstep(0.0,0.55,diffuse)));
 }
 vec3 gradeFill(vec3 fill) { return fill*1.15*uGradeFill; }
-#ifdef PLANET_SUN_TINT
-vec3 gradeExposure() { return uGradeLand.w*PLANET_SUN_TINT; }
-#else
-float gradeExposure() { return uGradeLand.w; }
-#endif
+vec3 gradeExposure() { return uGradeLand.w*uSunTint; }
 #else
 vec3 gradeLand(vec3 c, float province, float grain) { return c; }
 vec3 gradeWater(vec3 c, float shelf) { return c; }
 vec3 gradeShadow(vec3 albedo, float diffuse) { return vec3(1.0); }
 vec3 gradeFill(vec3 fill) { return fill; }
-#ifdef PLANET_SUN_TINT
-vec3 gradeExposure() { return PLANET_SUN_TINT; }
-#else
-float gradeExposure() { return 1.0; }
-#endif
+vec3 gradeExposure() { return uSunTint; }
 #endif
 `

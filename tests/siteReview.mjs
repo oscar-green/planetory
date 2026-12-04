@@ -71,7 +71,7 @@ export async function checkDocs(browser, origin, suffix) {
     }
   }
   await page.locator('.VPNavBarSearch button').click()
-  await page.locator('#localsearch-input').fill('canApplyLive')
+  await page.locator('#localsearch-input').fill('canApply')
   await expect(page.locator('.VPLocalSearchBox .result').first()).toBeVisible()
   await shot(page, `search-${suffix}`)
   await page.keyboard.press('Escape')

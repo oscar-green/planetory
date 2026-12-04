@@ -25,7 +25,7 @@ export function gasHalf(value: number) {
 /**
  * Build canonical half-float weather channels in bounded row batches. Call step until it returns
  * the completed map. Four numeric channels, before the vortex warps that compress cloud filaments.
- * Generated once during preparation, never in the flight render loop.
+ * Generated once during preparation, never in the render loop.
  */
 export function createGasWeatherBuilder(input: GasGiantDefinition) {
   const definition = parseGasGiant(input),

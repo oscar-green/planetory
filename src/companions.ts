@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { createMoonTextureRecipe, generateMoonPixels, MOON_TEXTURE_HEIGHT, MOON_TEXTURE_WIDTH } from './moonTextureData.js'
 import { applyMoonSurface, moonKind } from './surface/moonSurface.js'
 import { CELESTIAL_OCCLUDER_LAYER } from './layers.js'
+import { planetOutput, planetToneMapping } from './surface/output.js'
 
 /*
  * Rings, moons and the analytic shadows they and the planet cast on each
@@ -22,28 +22,14 @@ export const PLANET_MOON_SALT = 0x27d4eb2f
  * so a tilted ring reads as an ellipse and the depth buffer still puts a moon
  * behind the planet.
  */
-/** Default probability threshold for hosts choosing rings; high-level worlds use explicit bands. */
-export const RING_CHANCE = 0.45
-/** Default single-ring inner radius as a multiple of planet radius. */
-export const RING_INNER_SCALE = 1.32
-/** Default single-ring outer radius as a multiple of planet radius. */
-export const RING_OUTER_SCALE = 2.05
 const RING_SEGMENTS = 160
 const RING_TEXTURE_SIZE = 256
 /** Fine ringlets are resolved at this multiple of the coarse profile. */
 const RING_RINGLET_FACTOR = 4
 const RING_GAPS_MIN = 2
 const RING_GAPS_RANGE = 3
-export const RING_OPACITY = 0.66
 /** Peak forward-scattered ring glow when the sun is directly behind it. */
 export const RING_BACKLIGHT = 1.1
-/**
- * Default probability threshold for hosts choosing a first moon; high-level worlds use explicit
- * counts.
- */
-export const MOON_CHANCE = 0.62
-/** Default probability threshold for hosts choosing a second moon. */
-export const MOON_SECOND_CHANCE = 0.35
 const MOON_SEGMENTS = 64
 /* Fractions of the planet's radius. Small: the planet is mostly out of frame,
    so anything above about a tenth of it reads as a second planet. */
@@ -132,7 +118,6 @@ export function createVicinityShadows() {
     uRingNormal: { value: new THREE.Vector3(0, 1, 0) },
     uRingInner: { value: 0 },
     uRingOuter: { value: 0 },
-    uRingDensity: { value: RING_OPACITY },
     uRingTexture: { value: EMPTY_RING_TEXTURE as THREE.Texture },
     /** Moons as xyz centre plus w radius; a zero radius is an absent moon. */
     uMoons: { value: Array.from({ length: VICINITY_MOONS }, () => new THREE.Vector4()) },
@@ -157,7 +142,6 @@ uniform float uPlanetRadius;
 uniform vec3 uRingNormal;
 uniform float uRingInner;
 uniform float uRingOuter;
-uniform float uRingDensity;
 uniform sampler2D uRingTexture;
 uniform vec4 uMoons[${VICINITY_MOONS}];
 
@@ -190,7 +174,8 @@ float vicinityRingShade(vec3 position) {
   vec3 hit = position + uSunDirection * distance;
   float across = (length(hit) - uRingInner) / (uRingOuter - uRingInner);
   if (across <= 0.0 || across >= 1.0) return 1.0;
-  return 1.0 - texture2D(uRingTexture, vec2(across, 0.5)).a * uRingDensity;
+  // The finest level: this lookup sits behind branches, where a mip level cannot be derived.
+  return 1.0 - textureLod(uRingTexture, vec2(across, 0.5), 0.0).a;
 }
 `
 
@@ -244,8 +229,13 @@ export function applyVicinityShadows(material: THREE.MeshStandardMaterial, occlu
       .join('\n\t')
 
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uSunWorld, uSunLight, uSkyLight;\n${VICINITY_SHADOW_GLSL}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nuniform vec3 uSunWorld, uSunLight, uSkyLight;\n${VICINITY_SHADOW_GLSL}\n${planetOutput}`,
+      )
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n\t${light}`)
+      // Tone-mapped like the planet, whatever the renderer's setting.
+      .replace('#include <tonemapping_fragment>', planetToneMapping)
   }
 
   // Materials patched with different occluders must not share a compiled
@@ -254,34 +244,16 @@ export function applyVicinityShadows(material: THREE.MeshStandardMaterial, occlu
   return material
 }
 
-/*
- * A cratered grey body's texture. The moon's look is procedural; the texture
- * still prepares through the worker so preparation is unchanged.
- */
-function moonTexture(recipe: ReturnType<typeof createMoonTextureRecipe>, defer: boolean) {
-  const pixels = defer ? undefined : generateMoonPixels(recipe)
-  const texture = new THREE.DataTexture(pixels?.field ?? new Uint8Array(0), MOON_TEXTURE_WIDTH, MOON_TEXTURE_HEIGHT, THREE.RGBAFormat)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.minFilter = THREE.LinearMipmapLinearFilter
-  texture.magFilter = THREE.LinearFilter
-  texture.wrapS = THREE.RepeatWrapping
-  texture.generateMipmaps = true
-  texture.needsUpdate = !defer
-  return { texture, recipe }
-}
-
 /**
  * Where a moon orbits and how big it is, drawn from the moon stream in the
  * fixed order a seed always gives the same moons with. Plain numbers, in the
- * units of `planetRadius`; the texture recipe consumes its share of the stream.
+ * units of `planetRadius`.
  */
 export function moonLayout(options: {
   planetRadius: number
   random: () => number
   index: number
-  /** The planet has a ring the moon must orbit outside of. */
-  ringed: boolean
-  /** That ring's outer edge in planet radii, when it is not the seeded ring's. */
+  /** The outer edge, in planet radii, of a ring the moon must orbit outside of. */
   ringOuter?: number
   /** Multiplies the seeded size. */
   size?: number
@@ -294,11 +266,9 @@ export function moonLayout(options: {
   // Rocky bodies are never neutral grey: a little warm or a little cold.
   const temperature = random() * 2 - 1
   const seeded = { r: shade * (1 + Math.max(0, temperature) * 0.16), g: shade, b: shade * (1 + Math.max(0, -temperature) * 0.2) }
-  const recipe = createMoonTextureRecipe(random, options.tint ?? seeded)
   return {
     radius,
     seeded,
-    recipe,
     // A second moon is spaced outside the first so their paths cannot
     // overlap, and a ring pushes both clear of its outer edge — raising the
     // floor rather than scaling, which would fling them out of frame.
@@ -306,7 +276,7 @@ export function moonLayout(options: {
       planetRadius *
       Math.max(
         MOON_ORBIT_MIN + index * MOON_ORBIT_SPACING + random() * MOON_ORBIT_RANGE,
-        options.ringed ? (options.ringOuter ?? RING_OUTER_SCALE) + MOON_RING_CLEARANCE + index * MOON_ORBIT_SPACING : 0,
+        options.ringOuter === undefined ? 0 : options.ringOuter + MOON_RING_CLEARANCE + index * MOON_ORBIT_SPACING,
       ),
     /** Radians per second of clock time. */
     speed: ((Math.PI * 2) / MOON_ORBIT_SECONDS) * (MOON_ORBIT_SPEED_MIN + random() * MOON_ORBIT_SPEED_RANGE),
@@ -321,11 +291,8 @@ export function createMoon(options: {
   seed: number
   index: number
   shadows: VicinityShadows
-  /** The planet has a ring the moon must orbit outside of. */
-  ringed: boolean
-  /** That ring's outer edge in planet radii, when it is not the seeded ring's. */
+  /** The outer edge, in planet radii, of a ring the moon must orbit outside of. */
   ringOuter?: number
-  deferTexture?: boolean
   /** Multiplies the seeded size. */
   size?: number
   /** Replaces the seeded rock colour, in linear light. */
@@ -333,32 +300,22 @@ export function createMoon(options: {
 }) {
   const { seed, index } = options
   const layout = moonLayout(options)
-  const { radius, recipe } = layout
+  const { radius } = layout
   const tint = options.tint ?? new THREE.Color(layout.seeded.r, layout.seeded.g, layout.seeded.b)
-  const { texture } = moonTexture(recipe, options.deferTexture ?? false)
-  // Procedural craters and relief replace sampling the baked texture; the
-  // texture still prepares through the worker so preparation is unchanged.
+  // The surface is procedural: craters, relief and colour come from the shader.
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(radius, MOON_SEGMENTS, MOON_SEGMENTS / 2),
     applyMoonSurface(
-      applyVicinityShadows(
-        new THREE.MeshStandardMaterial({
-          map: texture,
-          roughness: 1,
-          metalness: 0,
-        }),
-        { planet: true, ring: true },
-        options.shadows,
-      ),
+      applyVicinityShadows(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), { planet: true, ring: true }, options.shadows),
       moonKind(seed, index),
       seed + index * 131,
       tint,
     ),
   )
   mesh.layers.enable(CELESTIAL_OCCLUDER_LAYER)
-  return { mesh, texture, recipe, radius, orbitRadius: layout.orbitRadius, speed: layout.speed, phase: layout.phase }
+  return { mesh, radius, orbitRadius: layout.orbitRadius, speed: layout.speed, phase: layout.phase }
 }
-/** A moon mesh, texture, radius and seeded orbit parameters. The host owns cleanup. */
+/** A moon mesh, its radius and seeded orbit parameters. The caller disposes its geometry and material. */
 export type Moon = ReturnType<typeof createMoon>
 
 export type RingBandSpec = Readonly<{ inner: number; outer: number; opacity: number; color: string }>
@@ -428,7 +385,9 @@ export function createBandedRing(
   }
   const texture = new THREE.DataTexture(data, size, 1, THREE.RGBAFormat)
   texture.colorSpace = THREE.SRGBColorSpace
-  texture.minFilter = THREE.LinearFilter
+  // Mipmaps: from far away many ringlets share a pixel, and would shimmer into moiré without them.
+  texture.generateMipmaps = true
+  texture.minFilter = THREE.LinearMipmapLinearFilter
   texture.magFilter = THREE.LinearFilter
   texture.needsUpdate = true
   const geometry = new THREE.RingGeometry(planetRadius * inner, planetRadius * outer, RING_SEGMENTS, 1)

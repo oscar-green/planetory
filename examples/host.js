@@ -35,7 +35,7 @@ export async function show(world, options = {}) {
     async replace(next, nextOptions = options) {
       const ticket = ++revision
       if (pending) void pending.dispose()
-      const candidate = createPlanetSystem(renderer, next, { quality: 'medium', ...nextOptions })
+      const candidate = createPlanetSystem(renderer, next, nextOptions)
       pending = candidate
       const started = performance.now()
       document.querySelector('#status').textContent = system ? 'Preparing; previous planet stays visible…' : 'Preparing planet…'

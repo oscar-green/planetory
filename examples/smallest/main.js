@@ -1,7 +1,7 @@
-import { createPlanetSystem, newWorld } from 'planetory'
+import { createPlanetSystem } from 'planetory'
 import { camera, renderer } from './renderer.js'
 
-const system = createPlanetSystem(renderer, newWorld('islands', 42), { quality: 'medium' })
+const system = createPlanetSystem(renderer, { kind: 'islands', seed: 42 })
 camera.position.set(0, 0, system.radius * 3.5)
 
 await system.ready

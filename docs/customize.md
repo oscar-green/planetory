@@ -1,15 +1,14 @@
 # Describe a world
 
-A world is a flat JSON object: a kind, a seed and optional overrides. Start with `newWorld(kind, seed)` and validate changes with `parseWorld`. The same world always gives the same planet, on every quality.
+A world is a flat JSON object: a kind, a seed and optional overrides. `{ kind: 'islands', seed: 42 }` is a whole world. The same world always gives the same planet, on every quality.
 
 [Run islands and the ringed giant](../examples/customize/index.html?mute=1).
 
 <!-- example: examples/customize/worlds.js -->
 ```js
-import { newWorld, parseWorld } from 'planetory'
-
-export const islands = parseWorld({
-  ...newWorld('islands', 42),
+export const islands = {
+  kind: 'islands',
+  seed: 42,
   warmth: 0.9,
   moisture: 0.65,
   seaLevel: 0.55,
@@ -17,16 +16,17 @@ export const islands = parseWorld({
   cloudCover: 0.3,
   moons: 2,
   colors: { ocean: '#13677e', forest: '#456842', clouds: '#fff4e0' },
-})
-export const giant = parseWorld({
-  ...newWorld('giant', 19),
+}
+export const giant = {
+  kind: 'giant',
+  seed: 19,
   bands: 12,
   stormCount: 3,
   moons: 2,
   axisTilt: 28,
   rings: [{ inner: 1.4, outer: 2.4, opacity: 0.7, color: '#c8b89a' }],
   colors: { band1: '#634f43', band2: '#ab8560', band3: '#dec49a', band4: '#fff0d2' },
-})
+}
 ```
 
 ## Kinds
@@ -47,7 +47,7 @@ export const giant = parseWorld({
 | `hot-giant` | gas | `burgundy` | Gas giant glowing on its night side. |
 <!-- /table -->
 
-Pass a style as the third argument: `newWorld('islands', 42, 'stormy')`. The first style is the default. `changeKind(world, kind)` keeps the seed and drops overrides the new kind does not take.
+Set `style` to pick one: `{ kind: 'islands', seed: 42, style: 'stormy' }`. The first style is the default. `changeKind(world, kind)` keeps the seed and drops overrides the new kind does not take.
 
 Seeds are whole numbers from 0 to 4294967295.
 
@@ -84,8 +84,8 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `glow` | gas | 0 to 1 | yes | Heat glow on the night side. |
 | `axisTilt` | any | 0 to 90° | yes | Tilt of the spin axis; rings and moons follow it. |
 | `spin` | any | 0 to 20 | yes | Turns per day; 1 is one turn every 40 minutes of clock time. |
-| `sunAzimuth` | any | -180 to 180° | yes | Where the sun stands around the planet: 0° faces you, 90° lights it from the right. |
-| `sunElevation` | any | -80 to 80° | yes | How far above or below the view the sun stands. |
+| `sunAzimuth` | any | -180 to 180° | yes | Where the sun stands around the planet, in world space: 0° is +z, 90° is +x. |
+| `sunElevation` | any | -80 to 80° | yes | How far the sun stands above (+y) or below the horizontal. |
 | `moons` | any | 0 to 4, whole | yes | Number of moons; their size and orbit follow the seed. |
 | `moonSize` | any | 0.5 to 2.5 | yes | Multiplies every moon’s seeded size. |
 <!-- /table -->
@@ -118,4 +118,4 @@ Pull the camera back far enough to fit the outer ring.
 
 ## Validation
 
-`parseWorld` rejects unknown fields, values out of range and fields the kind does not take. It throws `WorldError`, whose message names the field and the rule.
+`createPlanetSystem` and `parseWorld` reject unknown fields, values out of range and fields the kind does not take. They throw `WorldError`, whose message names the field and the rule.

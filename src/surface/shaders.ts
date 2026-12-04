@@ -11,7 +11,8 @@ import { oceanSampling } from './ocean.js'
 import { solidAirComposite, solidAirLight } from './airScattering.js'
 import { planetGradeSampling } from './planetGrade.js'
 import { landDetailSampling } from './landDetail.js'
-import { customColourSampling } from './style.js'
+import { colourSampling } from './style.js'
+import { planetOutput, planetSurfaceOutput } from './output.js'
 
 /** Cosmetic albedo only. Resolved ridges retain their original lattice values.
  * The unresolved mean is measured from the shared seeded cosmetic lattice. */
@@ -24,7 +25,10 @@ export const solidRidgeShading = /* glsl */ `
   float ridges=mix(${SOLID_RIDGE_FILTER.mean.toFixed(6)},1.0-abs(terrainNoise(ridgePoint)*2.0-1.0),ridgeFade);
 `
 
+// The logdepthbuf chunks are empty unless the host's renderer uses a logarithmic depth buffer.
 export const planetVertex = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_vertex>
 varying vec3 vDirection, vWorldNormal, vVicinityPos;
 uniform mat4 uVicinityFrame;
 void main() {
@@ -33,6 +37,7 @@ void main() {
   // The system's own frame, where its shadows are solved.
   vVicinityPos=(uVicinityFrame*(modelMatrix*vec4(position,1.0))).xyz;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+  #include <logdepthbuf_vertex>
 }`
 
 const common = () => /* glsl */ `
@@ -45,7 +50,7 @@ uniform vec4 uViewer;
 vec3 toViewer;
 uniform float uSea, uTar, uWarmth;
 varying vec3 vDirection, vWorldNormal;
-${customColourSampling}
+${colourSampling}
 vec2 sphereUv(vec3 n) {
   float horizontal=length(n.xz);
   return vec2(horizontal<1e-7?0.5:atan(n.z,n.x)/6.28318530718+0.5,atan(n.y,horizontal)/3.14159265359+0.5);
@@ -90,7 +95,10 @@ vec3 bumpNormal(vec3 n, float h, float strength) {
 export const solidFragment = () => /* glsl */ `
 ${common()}
 // SHADOW_DECLARATIONS
+${planetOutput}
+#include <logdepthbuf_pars_fragment>
 void main() {
+  #include <logdepthbuf_fragment>
   vec3 n=normalize(vDirection);
   toViewer=normalize(uViewer.xyz-n*uViewer.w);
   vec2 uv=sphereUv(n);
@@ -314,18 +322,11 @@ void main() {
   float cloudOpacity=cloud*0.76;
 #endif
   float edge=smoothstep(0.0,0.14,dot(n,toViewer));
-  gl_FragColor=vec4(colour,1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-  if(cloud>0.001) {
-    // Match the old transparent layer's display-space blend so the cheaper
-    // single pass does not turn translucent weather into opaque white patches.
-    vec3 groundColour=gl_FragColor.rgb;
-    gl_FragColor=vec4(cloudColour,1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    gl_FragColor.rgb=mix(groundColour,gl_FragColor.rgb,cloudOpacity*edge);
-  }
+  gl_FragColor=vec4(planetDisplay(colour),1.0);
+  // Clouds blend over the ground in display space, so translucent weather
+  // does not turn into opaque white patches.
+  if(cloud>0.001) gl_FragColor.rgb=mix(gl_FragColor.rgb,planetDisplay(cloudColour),cloudOpacity*edge);
   ${solidNightEmission}
   ${solidAirComposite}
+  ${planetSurfaceOutput}
 }`

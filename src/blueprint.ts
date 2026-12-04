@@ -95,11 +95,12 @@ type Common = {
   /**
    * How the planet is turned, as the renderer turns it at clock time t: the
    * matrix Rz(axisLongitude) · Rx(axisTilt) · Ry(spinPhase + t · spinRate)
-   * takes planet directions to view space (+x right, +y up, +z toward the
-   * viewer). Rings and moons lie in the equator: the same matrix without spin.
+   * takes planet directions to the system's frame, which is world space
+   * until the host turns `system.scene`. Rings and moons lie in the equator:
+   * the same matrix without spin.
    */
   axis: { tilt: number; longitude: number; spinPhase: number; spinRate: number }
-  /** Toward the sun in view space. */
+  /** Toward the world's own sun, in world space. */
   sun: Direction
   /** Rayleigh scale height in planet radii, and density (1 is Earth-like). */
   air: { scaleHeight: number; density: number }
@@ -849,7 +850,7 @@ function commonOf(resolved: ReturnType<typeof resolveWorld>): Common {
   const moonRandom = seededRandom((resolved.world.seed ^ PLANET_MOON_SALT) >>> 0)
   const ringOuter = rings.length ? Math.max(...rings.map(r => r.outer)) : undefined
   const moons: BlueprintMoon[] = Array.from({ length: resolved.moons }, (_, index) => {
-    const layout = moonLayout({ planetRadius: 1, random: moonRandom, index, ringed: rings.length > 0, ringOuter, size: resolved.moonSize })
+    const layout = moonLayout({ planetRadius: 1, random: moonRandom, index, ringOuter, size: resolved.moonSize })
     return { radius: layout.radius, orbit: layout.orbitRadius, phase: layout.phase, speed: layout.speed }
   })
   return {

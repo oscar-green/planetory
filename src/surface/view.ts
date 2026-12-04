@@ -22,7 +22,7 @@ import { gasSurfaceFragment } from './gasShaders.js'
 import { createLandDetail, landDetailDefines } from './landDetail.js'
 
 import { planetFeature } from './features.js'
-import { customColours, customColourUniforms, type PlanetStyle } from './style.js'
+import { colourUniforms, type PlanetStyle } from './style.js'
 import { defaultPlanetStyle } from '../kinds.js'
 
 /** The three renderer tiers: low, medium and high. Canonical geography is identical on every tier. */
@@ -83,7 +83,7 @@ export function createSurfaceView(
     ...(flow && gas ? gasFlowUniforms(body) : {}),
     ...(isGasBody(body) ? {} : biomeDetailUniforms(body)),
     ...(gas ? {} : planetGradeUniforms(style.grade)),
-    ...(gas ? {} : customColourUniforms(style)),
+    ...(gas ? {} : colourUniforms(style)),
     ...landDetail?.uniforms,
     uSun: { value: new THREE.Vector3(0, 0, 1) },
     uViewer: { value: new THREE.Vector4(0, 0, 1, 0) },
@@ -148,7 +148,6 @@ export function createSurfaceView(
           ...landDetailDefines(tier),
           ...(weatherSim ? { PLANET_WEATHER: 1 } : {}),
           ...(weatherSim && planetFeature('cloudlight') ? { PLANET_CLOUD_LIGHT: 1 } : {}),
-          ...(customColours(style) ? { PLANET_CUSTOM_COLOURS: 1 } : {}),
         },
   })
   const mesh = new THREE.Mesh(geometry, material)

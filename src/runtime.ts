@@ -1,29 +1,23 @@
-/** Host integration. Configure before constructing a system or surface. */
+/** What `configurePlanetory` accepts. */
 export type PlanetoryOptions = {
-  developmentOption?: (name: string) => string | undefined
-  requestFrame?: (callback: FrameRequestCallback) => () => void
+  /** Makes the surface worker, when your bundler cannot emit it. See the workers guide. */
   surfaceWorker?: () => Worker
-  diagnostics?: (name: string, value: unknown) => void
 }
 let options: PlanetoryOptions = {}
-/**
- * Replace the realm's host adapters before construction. Pass `{}` to restore defaults.
- * `surfaceWorker` supplies the module worker when a bundler cannot emit it; see the workers guide.
- */
+let developmentOption: ((name: string) => string | undefined) | undefined
+
+/** Set before creating a system. Pass `{}` to restore the defaults. */
 export function configurePlanetory(value: PlanetoryOptions) {
   options = { ...value }
-}
-export function devOption(name: string) {
-  return options.developmentOption?.(name)
-}
-export function requestFrame(callback: FrameRequestCallback) {
-  if (options.requestFrame) return options.requestFrame(callback)
-  const id = requestAnimationFrame(callback)
-  return () => cancelAnimationFrame(id)
 }
 export function configuredSurfaceWorker() {
   return options.surfaceWorker?.()
 }
-export function reportDiagnostic(name: string, value: unknown) {
-  options.diagnostics?.(name, value)
+
+/** For this repository's lab and tests only: named switches that turn features off and tune looks. Not part of the package's API. */
+export function configureDevelopment(read?: (name: string) => string | undefined) {
+  developmentOption = read
+}
+export function devOption(name: string) {
+  return developmentOption?.(name)
 }

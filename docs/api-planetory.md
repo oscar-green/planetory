@@ -184,7 +184,7 @@ type ColorKey = (typeof COLOR_FIELDS)[number]['key'];
 
 ## configurePlanetory
 
-Replace the realm's host adapters before construction. Pass `{}` to restore defaults. `surfaceWorker` supplies the module worker when a bundler cannot emit it; see the workers guide.
+Set before creating a system. Pass `{}` to restore the defaults.
 
 ```ts
 function configurePlanetory(value: PlanetoryOptions): void;
@@ -210,10 +210,10 @@ function createBlueprintPreview(input: WorldDescription): BlueprintPreview;
 
 ## createPlanetSystem
 
-One planet with its air, clouds, moons, rings, sunlight and an optional star sky, built from a world description on a caller's renderer. The planet starts at the origin; move it with `scene.position`. The caller owns the camera and the clock. Await `ready`, then each frame call `update(camera, seconds)` followed by either `render(camera)` or your own `renderer.render` of a scene that contains `system.scene`. Call `dispose()` when done.
+One planet with its air, clouds, moons and rings, lit by its own sun, built from a world description on a caller's renderer. The caller owns the camera and the clock. Await `ready`, then each frame call `update(camera, seconds)` followed by either `render(camera)` or your own `renderer.render` of a scene that contains `system.scene`. Call `dispose()` when done.
 
 ```ts
-function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDescription, options: PlanetSystemOptions): PlanetSystem;
+function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDescription, options?: PlanetSystemOptions): PlanetSystem;
 ```
 
 ## DAY_SECONDS
@@ -264,7 +264,7 @@ const MAX_RING_BANDS = 4
 
 ## newWorld
 
-Create a validated world with the given kind and unsigned seed. Optional style must belong to that kind.
+Shorthand for `parseWorld({ kind, seed, style })`: a validated world of a kind, with no overrides. Optional style must belong to that kind.
 
 ```ts
 function newWorld(kind: KindId, seed?: number, style?: string): WorldDescription;
@@ -310,7 +310,7 @@ type NumberKey = (typeof NUMBER_FIELDS)[number]['key'];
 
 ## parseWorld
 
-Validate and normalise a world description. Keys come out in a fixed order, colours in lower case. Errors name the first field at fault.
+Validate and normalise a world description. Keys come out in a fixed order with `format` and `version` first, colours in lower case. Errors name the first field at fault.
 
 ```ts
 function parseWorld(value: unknown): WorldDescription;
@@ -318,14 +318,11 @@ function parseWorld(value: unknown): WorldDescription;
 
 ## PlanetoryOptions
 
-Host integration. Configure before constructing a system or surface.
+What `configurePlanetory` accepts.
 
 ```ts
 type PlanetoryOptions = {
-    developmentOption?: (name: string) => string | undefined;
-    requestFrame?: (callback: FrameRequestCallback) => () => void;
     surfaceWorker?: () => Worker;
-    diagnostics?: (name: string, value: unknown) => void;
 };
 ```
 
@@ -336,7 +333,6 @@ What createPlanetSystem returns: the three.js objects of one planet and the call
 ```ts
 type PlanetSystem = {
     scene: THREE.Scene;
-    root: THREE.Group;
     planet: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
     radius: number;
     readonly moons: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>[];
@@ -344,23 +340,22 @@ type PlanetSystem = {
     readonly resolved: ResolvedWorld;
     ready: Promise<void>;
     canApply(next: WorldDescription): boolean;
-    canApplyLive(next: WorldDescription): boolean;
     apply(next: WorldDescription): void;
     update(camera: THREE.Camera, time: number): void;
     render(camera: THREE.Camera, target?: THREE.WebGLRenderTarget | null): void;
-    dispose(): Promise<void> | undefined;
+    dispose(): Promise<void>;
 };
 ```
 
 ## PlanetSystemOptions
 
-Required quality plus optional stars and precompiled live colour uniforms. Quality changes require a replacement system.
+Every option has a default.
 
 ```ts
 type PlanetSystemOptions = {
-    quality: SurfaceQuality;
+    quality?: SurfaceQuality;
     sky?: boolean;
-    liveColours?: boolean;
+    sun?: THREE.Vector3;
 };
 ```
 
@@ -555,12 +550,12 @@ Values: [src/kinds.ts](../src/kinds.ts).
 
 ## WorldDescription
 
-The JSON-safe authoring input. Required format, version, kind and seed; other fields override kind defaults.
+A world as plain JSON-safe data: a kind and a seed, plus any overrides of the kind's defaults. `{ kind: 'islands', seed: 42 }` is a whole world. `format` and `version` mark saved worlds; `parseWorld` and `worldToJson` add them.
 
 ```ts
 type WorldDescription = {
-    format: typeof WORLD_FORMAT;
-    version: typeof WORLD_VERSION;
+    format?: typeof WORLD_FORMAT;
+    version?: typeof WORLD_VERSION;
     kind: KindId;
     style?: string;
     seed: number;

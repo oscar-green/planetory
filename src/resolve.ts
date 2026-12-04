@@ -32,7 +32,7 @@ export type ResolvedWorld = Readonly<{
   /** Radians per second of clock time. */
   spinRate: number
   spinPhase: number
-  /** Unit vector toward the sun in view space: +x right, +y up, +z toward the viewer. */
+  /** Unit vector toward the sun in world space, from sunAzimuth and sunElevation: +z at 0°, +x at 90°, +y up. */
   sunDirection: readonly [number, number, number]
   /** The value every field and colour would have without its override. */
   defaults: Readonly<Record<NumberKey, number> & { colors: Record<ColorKey, string> }>

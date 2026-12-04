@@ -1,18 +1,22 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { configurePlanetory, newWorld, resolveWorld } from '../src/index.js'
+import { configureDevelopment } from '../src/runtime.js'
 import { createFramePreparation } from '../src/framePreparation.js'
 import { createSurfaceView } from '../src/surface/view.js'
 import { requestPlanetPixels } from '../src/surface/loader.js'
 
-afterEach(() => configurePlanetory({}))
+afterEach(() => {
+  configurePlanetory({})
+  configureDevelopment()
+})
 
-test('host options tune shaders after import and defaults remain unchanged', () => {
+test('development switches tune shaders after import and defaults remain unchanged', () => {
   const { body, style } = resolveWorld(newWorld('islands', 4))
   const make = () => createSurfaceView(1, body, { uniforms: {}, declarations: '', enabled: false }, { quality: 'high', style })
   const original = make()
-  configurePlanetory({ developmentOption: name => ({ lookTuning: '1', 'p.glintBrightness': '2' })[name] })
+  configureDevelopment(name => ({ lookTuning: '1', 'p.glintBrightness': '2' })[name])
   const tuned = make()
-  configurePlanetory({})
+  configureDevelopment()
   const restored = make()
   try {
     expect(tuned.mesh.material.fragmentShader).toContain('(3.6*2.000000)')
@@ -25,11 +29,10 @@ test('host options tune shaders after import and defaults remain unchanged', () 
   }
 })
 
-test('host frame clock is used and cancellation releases its pending callback', async () => {
+test('a supplied frame clock is used and cancellation releases its pending callback', async () => {
   const cancel = vi.fn()
   const clock = vi.fn(() => cancel)
-  configurePlanetory({ requestFrame: clock })
-  const preparation = createFramePreparation()
+  const preparation = createFramePreparation(clock)
   const work = vi.fn()
   const step = preparation.step(work)
   const rejected = expect(step).rejects.toThrow('cancelled')

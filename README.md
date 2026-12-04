@@ -18,10 +18,10 @@ ESM with TypeScript declarations. Works with three.js 0.155 and newer. Vite need
 
 <!-- example: examples/smallest/main.js#L1-L11 -->
 ```js
-import { createPlanetSystem, newWorld } from 'planetory'
+import { createPlanetSystem } from 'planetory'
 import { camera, renderer } from './renderer.js'
 
-const system = createPlanetSystem(renderer, newWorld('islands', 42), { quality: 'medium' })
+const system = createPlanetSystem(renderer, { kind: 'islands', seed: 42 })
 camera.position.set(0, 0, system.radius * 3.5)
 
 await system.ready
@@ -33,10 +33,10 @@ renderer.setAnimationLoop(time => {
 
 ## In your own scene
 
-Add `system.scene` to your scene and render as usual. Your objects and the planet share one depth buffer.
+Add `system.scene` to your scene and render as usual. Your objects and the planet share one depth buffer. Move, turn and scale it like any object.
 
 ```js
-const system = createPlanetSystem(renderer, world, { quality: 'medium', sky: false })
+const system = createPlanetSystem(renderer, world)
 scene.add(system.scene)
 await system.ready
 renderer.setAnimationLoop(time => {
@@ -49,9 +49,10 @@ renderer.setAnimationLoop(time => {
 
 - Await `system.ready` before the first draw. Generation runs in workers.
 - Call `system.update(camera, seconds)` before every draw.
-- The planet has radius `system.radius` and starts at the origin. Move it with `system.scene.position`. Do not scale it.
-- `system.render(camera)` draws the system alone, with star sky and bloom, and clears the canvas. To mix in your own objects, render your scene instead.
-- Set `renderer.toneMapping = THREE.ACESFilmicToneMapping`. World colours are sRGB hex.
+- The planet has radius `system.radius`. Any camera works, perspective or orthographic, from any distance outside the air.
+- The system has its own sun. It adds no lights to your scene, and your lights do not reach it. Pass `{ sun: vector }` to light it from your own star.
+- `system.render(camera)` draws the system alone, with stars and bloom, and clears the canvas. To mix in your own objects, render your scene instead.
+- Renderer settings are yours: any tone mapping, a logarithmic depth buffer and post-processing chains all work. World colours are sRGB hex.
 - Serve over HTTP. Workers do not load from `file:`.
 - Call `system.dispose()` when you are done with it.
 
@@ -60,15 +61,16 @@ renderer.setAnimationLoop(time => {
 A world is a small JSON object: a kind, a seed and optional overrides. The same world always gives the same planet.
 
 ```js
-import { newWorld, parseWorld, worldFromJson, worldToJson } from 'planetory'
+import { worldFromJson, worldToJson } from 'planetory'
 
-const world = parseWorld({
-  ...newWorld('giant', 19),
+const world = {
+  kind: 'giant',
+  seed: 19,
   bands: 12,
   moons: 2,
   rings: [{ inner: 1.4, outer: 2.4, opacity: 0.7, color: '#c8b89a' }],
   colors: { band1: '#634f43' },
-})
+}
 const saved = worldToJson(world)
 const loaded = worldFromJson(saved)
 ```
@@ -80,9 +82,9 @@ Kinds: `continents`, `monsoon`, `steppe`, `islands`, `alien`, `desert`, `ice`, `
 To change a planet that is already drawn:
 
 ```js
-if (system.canApplyLive(next)) system.apply(next)
+if (system.canApply(next)) system.apply(next)
 else {
-  const replacement = createPlanetSystem(renderer, next, { quality: 'medium' })
+  const replacement = createPlanetSystem(renderer, next)
   await replacement.ready
   void system.dispose()
   system = replacement
@@ -93,13 +95,14 @@ else {
 
 `planetory`
 
-- `createPlanetSystem(renderer, world, { quality, sky?, liveColours? })` returns a `PlanetSystem`:
+- `createPlanetSystem(renderer, world, { quality?, sky?, sun? })` returns a `PlanetSystem`:
   - `ready`: promise, resolves when the planet can be drawn.
   - `update(camera, seconds)`, `render(camera, target?)`, `dispose()`.
-  - `canApplyLive(world)`, `apply(world)`: change it without a rebuild.
-  - `scene`, `root`, `planet`, `moons`, `ring`: the three.js objects.
-  - `radius`: visible radius in scene units. `resolved`: the world with every default filled in.
-- `newWorld(kind, seed, style?)`, `parseWorld(value)`, `changeKind(world, kind)`: make and validate worlds.
+  - `canApply(world)`, `apply(world)`: change it without a rebuild.
+  - `scene`, `planet`, `moons`, `ring`: the three.js objects.
+  - `radius`: the planet's radius before your scale. `resolved`: the world with every default filled in.
+  - Options: `quality` is `'low'`, `'medium'` (default) or `'high'`. `sky: false` leaves the stars out of `render`. `sun` is a world-space direction toward your own star.
+- `parseWorld(value)`: validate a world. `newWorld(kind, seed, style?)`, `changeKind(world, kind)`: make one.
 - `worldToJson`, `worldFromJson`, `worldToParams`, `worldFromParams`: save and load. `WorldError`: what they throw.
 - `WORLD_KINDS`, `NUMBER_FIELDS`, `COLOR_FIELDS`, `RING_LIMITS`, `appliesTo(field, kind)`: data for menus and sliders.
 - `resolveWorld(world)`: every default, the generator body and the drawing style.

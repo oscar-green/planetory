@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { CELESTIAL_EMITTER_LAYER } from '../layers.js'
 import { acquireLimbShellGeometry } from './geometry.js'
 import type { PlanetAir } from './airTables.js'
+import { planetAirOutput, planetOutput } from './output.js'
 
 export type { PlanetAir }
 
@@ -89,16 +90,21 @@ export const surfaceAirComposite = /* glsl */ `
  * each takes its own ray, so the facets do not show.
  */
 export const atmosphereVertex = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_vertex>
 uniform float uShellScale;
 varying vec3 vShell;
 void main() {
   // A little outside the air's top, so the facets' flat middles clear it too.
   vShell=position*uShellScale*1.03;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(vShell,1.0);
+  #include <logdepthbuf_vertex>
 }`
 
 /** The view ray through a limb fragment: `toViewer`, and where it passes closest to the planet's centre. */
 export const limbRay = /* glsl */ `
+#include <logdepthbuf_pars_fragment>
+${planetOutput}
 uniform vec4 uViewer;
 uniform vec3 uSun;
 varying vec3 vShell;
@@ -116,6 +122,7 @@ ${limbRay}
 uniform float uShellScale;
 ${airDepth}
 void main() {
+  #include <logdepthbuf_fragment>
   // Rays that pass just inside radius 1 fill the gap at the planet's polygon silhouette.
   vec3 plane=limbPoint();
   float rc=length(plane),altitude=max(rc-1.0,0.0);
@@ -128,6 +135,7 @@ void main() {
   // Display-space light, not tone mapped: a bright backlit limb exceeds 1.0
   // and joins the celestial glow. Premultiplied, it also dims what lies behind.
   gl_FragColor=air;
+  ${planetAirOutput}
 }`
 
 /**
@@ -173,3 +181,5 @@ export function createAtmosphere(
     },
   }
 }
+
+export { planetAirOutput }

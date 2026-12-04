@@ -18,10 +18,10 @@ Works with three.js 0.155 and newer. Vite needs no configuration.
 
 <!-- example: examples/smallest/main.js#L1-L11 -->
 ```js
-import { createPlanetSystem, newWorld } from 'planetory'
+import { createPlanetSystem } from 'planetory'
 import { camera, renderer } from './renderer.js'
 
-const system = createPlanetSystem(renderer, newWorld('islands', 42), { quality: 'medium' })
+const system = createPlanetSystem(renderer, { kind: 'islands', seed: 42 })
 camera.position.set(0, 0, system.radius * 3.5)
 
 await system.ready
@@ -53,8 +53,7 @@ Planetory is plain ESM. Map the two bare names:
 
 - Await `system.ready` before the first draw. Generation runs in workers.
 - Call `system.update(camera, seconds)` before every draw.
-- Set `renderer.toneMapping = THREE.ACESFilmicToneMapping`.
-- The planet has radius `system.radius` and starts at the origin. Move it with `system.scene.position`. Do not scale it.
+- The planet has radius `system.radius` and sits at the origin of `system.scene`. Move, turn and scale that like any object.
 - Serve over HTTP. Workers do not load from `file:`.
 - Call `system.dispose()` when you are done with it.
 

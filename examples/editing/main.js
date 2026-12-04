@@ -2,7 +2,7 @@ import { newWorld } from 'planetory'
 import { show } from '../host.js'
 import { change } from './changes.js'
 let world = newWorld('continents', 7)
-const host = await show(world, { liveColours: true })
+const host = await show(world)
 // Serialize UI requests. The host also rejects stale replacement results.
 let queue = Promise.resolve()
 const edit = transform => {

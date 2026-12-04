@@ -1,4 +1,3 @@
-import { reportDiagnostic } from '../runtime.js'
 import { lookLiteral } from './lookTuning.js'
 import * as THREE from 'three'
 import type { GasGiantDefinition } from '../generator/gasDefinition.js'
@@ -23,7 +22,7 @@ import { compileForTarget } from '../shaderPreparation.js'
  * 2. Origin map: for every texel, where that gas sat a fixed time ago, found by
  *    composing short back-traces (Float32 when renderable).
  * 3. Resolve: the existing gas look evaluated at those origins, once, into a
- *    mipmapped colour texture. Flight then reads one texture.
+ *    mipmapped colour texture. Drawing then reads one texture.
  */
 /** Shared lat/long convention of the gas weather map: x east from +X toward +Z, y north. */
 const equirect = /* glsl */ `
@@ -380,9 +379,6 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     Object.values(materials).forEach(m => m.dispose())
     quad.geometry.dispose()
   }
-  function publish() {
-    reportDiagnostic('gasSim', stats)
-  }
   function prepare(renderer: THREE.WebGLRenderer): Promise<void> {
     if (disposed) return Promise.reject(new Error('Gas simulation disposed'))
     if (contextLost || renderer.getContext().isContextLost()) return Promise.reject(new Error('Gas simulation context lost'))
@@ -390,7 +386,6 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     if (uniforms.uGasSimReady.value === 1) return Promise.resolve()
     if (!renderer.extensions.has('EXT_color_buffer_float')) {
       stats.status = 'unsupported: using canonical shader'
-      publish()
       return Promise.resolve()
     }
     ownerRenderer = renderer
@@ -431,7 +426,6 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       }
       stats.bakeMs = performance.now() - started
       stats.status = 'ready'
-      publish()
     }
     pending = run()
       .catch(error => {

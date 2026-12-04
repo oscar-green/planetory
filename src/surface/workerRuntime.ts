@@ -6,7 +6,6 @@ import { terrainPlan, type TerrainPlan } from '../generator/tectonic.js'
 import type { PlanetPixels } from './data.js'
 import { airOptics, airOpticsKey, solidAirTables, type PlanetAir } from './airTables.js'
 import { readSurfaceCache, writeSurfaceCache } from './cache.js'
-import { generateMoonPixels, type MoonTextureRecipe } from '../moonTextureData.js'
 import {
   assembleLight,
   bakeHorizonRows,
@@ -26,7 +25,7 @@ type BandRequest = { kind: 'band'; body: PlanetBody; first: number; end: number;
 type HorizonRequest = { kind: 'horizons'; relief: Float32Array; width: number; height: number; first: number; end: number }
 /** A world's surface; solid worlds also get the scattering tables of the air they are dressed in. */
 export type SurfaceRequest = { kind: 'surface'; body: PlanetBody; air?: PlanetAir }
-type Request = SurfaceRequest | { kind: 'moon'; recipe: MoonTextureRecipe } | BandRequest | HorizonRequest
+type Request = SurfaceRequest | BandRequest | HorizonRequest
 /** Per-phase worker timing, sent with every surface reply for preparation benches. */
 export type SurfaceTiming = {
   cacheRead: number
@@ -146,11 +145,6 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
   self.onmessage = async (event: MessageEvent<Request>) => {
     try {
       const request = event.data
-      if ('kind' in request && request.kind === 'moon') {
-        const data = generateMoonPixels(request.recipe)
-        self.postMessage({ data }, { transfer: [data.field.buffer] })
-        return
-      }
       if ('kind' in request && request.kind === 'band') {
         const result = generateBand(request.body, request.first, request.end, request.plan)
         self.postMessage({ band: result }, { transfer: [result.field.buffer, ...(result.biomes ? [result.biomes.buffer] : [])] })

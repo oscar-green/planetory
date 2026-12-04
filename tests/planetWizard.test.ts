@@ -111,10 +111,8 @@ test('the blueprint agrees with what the renderer resolves and builds', () => {
         seed: world.seed,
         index,
         shadows,
-        ringed: Boolean(ring),
         ringOuter: ring?.outer,
         size: resolved.moonSize,
-        deferTexture: true,
       })
       const drawn = blueprint.moons[index]
       assert.ok(Math.abs(drawn.orbit - moon.orbitRadius / radius) < 1e-9, `moon ${index} orbit`)

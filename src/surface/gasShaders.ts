@@ -3,9 +3,10 @@ import { gasFlowSampling } from './gasFlow.js'
 import { gasSimSampling } from './gasSim.js'
 import { surfaceNoiseLookup } from './detailNoise.js'
 import { surfaceAir, surfaceAirComposite } from './atmosphere.js'
+import { planetOutput, planetSurfaceOutput } from './output.js'
 import { gasLookShading } from './worldLooks.js'
 
-/** The flight and lab gas material share explicit chunks, including the comparison path. */
+/** The gas material is assembled from explicit chunks, including the comparison path. */
 export function gasSurfaceFragment(options: { simulation: boolean; flow: boolean; shadows: string; shadow: string }) {
   return /* glsl */ `
 uniform vec3 uSun, uGasLook;
@@ -20,7 +21,10 @@ ${options.shadows}
 ${gasAppearanceSampling}
 ${options.flow ? gasFlowSampling() : ''}
 ${options.simulation ? gasSimSampling : ''}
+${planetOutput}
+#include <logdepthbuf_pars_fragment>
 void main() {
+  #include <logdepthbuf_fragment>
   vec3 n=normalize(vDirection);
   toViewer=normalize(uViewer.xyz-n*uViewer.w);
   float stormMask=0.0,eye=0.0;
@@ -38,8 +42,8 @@ void main() {
   float shadow=1.0; ${options.shadow}
   vec3 thermal=vec3(0.75,0.13,0.04)*uGasLook.z*(1.0-smoothstep(-0.25,0.05,sunDot))*(0.008+0.03*smoothstep(0.55,0.15,dot(albedo,vec3(0.4))));
   gl_FragColor=vec4(albedo*(0.055*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45)+diffuse*1.48*shadow*airTint(sunDot,0.35))+thermal,1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  gl_FragColor.rgb=planetDisplay(gl_FragColor.rgb);
   ${surfaceAirComposite}
+  ${planetSurfaceOutput}
 }`
 }

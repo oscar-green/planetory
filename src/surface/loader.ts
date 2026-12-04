@@ -1,11 +1,10 @@
 import { configuredSurfaceWorker } from '../runtime.js'
 import { planetBodyKey, type PlanetBody } from '../generator/body.js'
 import { validPlanetReply, type PlanetPixels } from './data.js'
-import { validMoonPixels, type MoonPixels, type MoonTextureRecipe } from '../moonTextureData.js'
 import type { SurfaceRequest, SurfaceTiming } from './workerRuntime.js'
 import type { PlanetAir } from './airTables.js'
 
-// Reuse the warmed worker across initial entry and jumps. Keep only one idle worker.
+// Reuse the warmed worker from one planet to the next. Keep only one idle worker.
 let idle: Worker | undefined
 function release(worker: Worker) {
   worker.onmessage = worker.onerror = worker.onmessageerror = null
@@ -94,9 +93,4 @@ export function requestPlanetPixelsTimed(body: PlanetBody, air?: PlanetAir) {
     value => (timing = value),
   )
   return { ...request, timing: () => timing }
-}
-
-/** Request moon pixels asynchronously, using the shared worker loader when available. */
-export function requestMoonPixels(recipe: MoonTextureRecipe) {
-  return requestPixels<MoonPixels>({ kind: 'moon', recipe }, value => validMoonPixels(value, recipe))
 }

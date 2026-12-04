@@ -2,27 +2,26 @@ import * as THREE from 'three'
 import { CELESTIAL_EMITTER_LAYER, CELESTIAL_OCCLUDER_LAYER } from './layers.js'
 
 /*
- * Selective glow for the celestial layer on the canvas. The sky draws to the
- * canvas as usual. Only deliberate emitters (sun, atmosphere
- * limbs, on CELESTIAL_EMITTER_LAYER) are drawn again into a small half-float
- * buffer, behind black occluders (planet, moons) so bodies still hide them.
- * Light above 1.0 there spreads through a dual-filter mip chain and is added to
- * the canvas before ships, stations and UI draw, so those stay sharp. The
- * buffer is flagged like the canvas, so emitters reuse their warmed canvas
- * programs. Offscreen travel targets and the low quality tier skip the glow.
+ * The system's own draw: the sky scene, then a glow of its air.
  *
- * On high-density screens the sky itself draws below native density (see
- * skyResolution.ts) into a buffer of the same kind as its destination, then
- * stretches into it: canvas-flagged display colour for the canvas, linear for
- * travel targets. Programs, colours and point-sprite sizes match the full-size
- * draw. Canvas and travel share the nominal density; canvas zoom temporarily
- * reduces it until the first still frame.
+ * Only deliberate emitters (atmosphere limbs, on CELESTIAL_EMITTER_LAYER) are
+ * drawn again into a small half-float buffer, behind black occluders (planet,
+ * moons) so bodies still hide them. Light above 1.0 there spreads through a
+ * dual-filter mip chain and is added to the picture. The buffer is flagged
+ * like the canvas, so emitters reuse their canvas programs. Render targets
+ * and the low quality tier skip the glow.
+ *
+ * On high-density screens the sky itself draws below native density into a
+ * buffer of the same kind as its destination, then stretches into it:
+ * canvas-flagged display colour for the canvas, linear for render targets.
+ * Programs, colours and point-sprite sizes match the full-size draw.
+ * Orthographic zoom temporarily reduces the density until the first still frame.
  *
  * On the canvas the reduced sky also refreshes one half per frame (left, then
- * right) into a history buffer: stars and dust are fixed on screen and the
- * planet only drifts with parallax, so the stretch shifts the older half by
- * the planet's screen motion since it was drawn. Zoom or rotation changes,
- * resizes, planet jumps, frame gaps and travel redraw it whole.
+ * right) into a history buffer: the planet only drifts slowly, so the stretch
+ * shifts the older half by the planet's screen motion since it was drawn.
+ * Zoom or rotation changes, resizes, frame gaps and render targets redraw it
+ * whole.
  */
 const LEVELS = 6
 const THRESHOLD = 1.0
@@ -128,7 +127,8 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
   let source: THREE.WebGLRenderTarget | undefined
   const mips: THREE.WebGLRenderTarget[] = []
   const quadScene = new THREE.Scene(),
-    quadCamera = new THREE.Camera(),
+    // A real projection camera: a reversed depth buffer has the renderer update its projection.
+    quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
     geometry = new THREE.PlaneGeometry(2, 2)
   const material = (
     fragmentShader: string,
@@ -153,7 +153,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     { blending: THREE.NoBlending },
   )
   const plainCopy = material(plainCopyShader, { uInput: { value: null } }, { blending: THREE.NoBlending })
-  let canvasSky: THREE.WebGLRenderTarget | undefined, travelSky: THREE.WebGLRenderTarget | undefined
+  let canvasSky: THREE.WebGLRenderTarget | undefined, targetSky: THREE.WebGLRenderTarget | undefined
   // The canvas sky's history and the state of its alternating half refresh.
   let skyHistory: THREE.WebGLRenderTarget | undefined
   const refresh = {
@@ -187,8 +187,8 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     source = undefined
     canvasSky?.dispose()
     canvasSky = undefined
-    travelSky?.dispose()
-    travelSky = undefined
+    targetSky?.dispose()
+    targetSky = undefined
     skyHistory?.dispose()
     skyHistory = undefined
     refresh.valid = false
@@ -213,7 +213,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     }
   }
   function skyBuffer(destination: THREE.WebGLRenderTarget | null, scale: number) {
-    let buffer = destination === null ? canvasSky : travelSky
+    let buffer = destination === null ? canvasSky : targetSky
     if (!buffer) {
       if (destination === null) {
         // Multisampled like the canvas, so limbs and coastlines stay smooth.
@@ -222,7 +222,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
         // for the glow source; half float stores the display colour exactly.
         ;(buffer as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
       } else {
-        buffer = travelSky = new THREE.WebGLRenderTarget(1, 1, {
+        buffer = targetSky = new THREE.WebGLRenderTarget(1, 1, {
           minFilter: THREE.LinearFilter,
           magFilter: THREE.LinearFilter,
           depthBuffer: true,
@@ -253,10 +253,15 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
   }
   /**
    * Draws the sky into `destination`, or at reduced density into a buffer that
-   * the caller finishes with `finishSky`. Objects flagged `fullDensitySky`
-   * (pinpoint stars) are left out of the buffer and drawn sharp afterwards.
+   * the caller finishes with `finishSky`. `sharp` objects (pinpoint stars) are
+   * in no scene: they are drawn at full density behind the sky's bodies.
    */
-  function drawSky(sky: THREE.Scene, camera: THREE.Camera, destination: THREE.WebGLRenderTarget | null): ReducedSky | undefined {
+  function drawSky(
+    sky: THREE.Scene,
+    camera: THREE.Camera,
+    destination: THREE.WebGLRenderTarget | null,
+    sharp: THREE.Object3D[],
+  ): ReducedSky | undefined {
     const projection = camera.projectionMatrix.elements,
       previous = refresh.projection.elements,
       ratio = projection[0] / previous[0]
@@ -273,12 +278,14 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     if (scale > 0.999) {
       renderer.setRenderTarget(destination)
       renderer.render(sky, camera)
+      // The sky's depth is still bound, so its bodies hide the stars behind them.
+      renderer.autoClear = false
+      for (const object of sharp) renderer.render(object, camera)
+      renderer.autoClear = true
       return undefined
     }
-    const sharp: THREE.Object3D[] = []
     let anchor: THREE.Object3D | undefined
     sky.traverseVisible(object => {
-      if (object.userData.fullDensitySky) sharp.push(object)
       // The planet's surface carries the parallax the stale half follows.
       if (!anchor && (object.name === 'solid-planet' || object.name === 'gas-planet')) anchor = object
     })
@@ -343,15 +350,9 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
       else refresh.anchors[half].copy(anchorNow)
     }
     try {
-      sharp.forEach(object => {
-        object.visible = false
-      })
       renderer.setRenderTarget(buffer)
       renderer.render(sky, camera)
     } finally {
-      sharp.forEach(object => {
-        object.visible = true
-      })
       buffer.scissorTest = false
     }
     if (destination !== null || !skyHistory) return { buffer, sharp, stale: -1, offset: noOffset }
@@ -412,20 +413,23 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
   }
 
   return {
-    /** Draw the sky into `destination` (null = canvas, with glow), leaving that target bound. */
-    render(sky: THREE.Scene, camera: THREE.Camera, destination: THREE.WebGLRenderTarget | null) {
+    /**
+     * Draw the sky into `destination` (null = canvas, with glow), leaving that target bound.
+     * `sharp` objects are drawn behind it at full density.
+     */
+    render(sky: THREE.Scene, camera: THREE.Camera, destination: THREE.WebGLRenderTarget | null, sharp: THREE.Object3D[] = []) {
       const enabled = destination === null && supported && !disposed && options.bloom()
       const autoClear = renderer.autoClear
       if (!enabled) {
         renderer.autoClear = true
-        const reduced = drawSky(sky, camera, destination)
+        const reduced = drawSky(sky, camera, destination, sharp)
         if (reduced) finishSky(sky, camera, reduced, destination)
         renderer.autoClear = autoClear
         renderer.setRenderTarget(destination)
         return
       }
       renderer.autoClear = true
-      const reduced = drawSky(sky, camera, destination)
+      const reduced = drawSky(sky, camera, destination, sharp)
       renderer.getDrawingBufferSize(size)
       ensureTargets(size.x, size.y, options.skyScale())
       const layers = camera.layers.mask,

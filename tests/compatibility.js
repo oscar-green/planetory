@@ -14,7 +14,7 @@ try {
   const camera = new THREE.OrthographicCamera(-32, 32, 24, -24, 1, 4000)
   camera.position.set(0, 0, 1000)
   const rings = kind === 'giant' ? { rings: [{ inner: 1.4, outer: 2.4, opacity: 0.7, color: '#c8b89a' }] } : {}
-  const system = createPlanetSystem(renderer, { ...newWorld(kind, 7), moons: 1, ...rings }, { quality: 'high', sky: compositor })
+  const system = createPlanetSystem(renderer, { ...newWorld(kind, 7), moons: 1, ...rings }, { quality: 'high' })
   const scene = new THREE.Scene()
   scene.add(system.scene)
   await system.ready

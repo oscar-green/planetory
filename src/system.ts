@@ -3,7 +3,7 @@ import { isGasBody, type PlanetBody } from './generator/body.js'
 import { requestPlanetPixels } from './surface/loader.js'
 import { lookMultiplier } from './surface/lookTuning.js'
 import { createSurfaceView, type SurfaceQuality } from './surface/view.js'
-import { updateCustomColours, customColours, styleColours, type PlanetStyle } from './surface/style.js'
+import { updateColours, type PlanetStyle } from './surface/style.js'
 import { seedFor } from './generator/noise.js'
 import {
   createBandedRing,
@@ -29,20 +29,18 @@ export const PLANET_RADIUS = 10
 /** Sky pixels per CSS pixel on each quality, for each viewport. */
 const SKY_DENSITY: Record<SurfaceQuality, number> = { low: 0.6, medium: 0.75, high: 0.9 }
 
-/**
- * Required quality plus optional stars and precompiled live colour uniforms. Quality changes
- * require a replacement system.
- */
+/** Every option has a default. */
 export type PlanetSystemOptions = {
-  quality: SurfaceQuality
-  /** A field of background stars. */
+  /** Detail and cost: 'low', 'medium' or 'high'. Defaults to 'medium'. A different quality needs a new system. */
+  quality?: SurfaceQuality
+  /** Background stars in `render`. On unless false. Stars are never part of `scene`. */
   sky?: boolean
   /**
-   * Build the shader with colour uniforms even when the world keeps every
-   * default colour, so later lava, tar, shallows, city and sunlight colour
-   * edits apply live. Without it, the first such edit needs a new system.
+   * A direction toward your own sun, in world space. The system reads it on
+   * every update, in place of the world's sunAzimuth and sunElevation: keep the
+   * vector and change it as your sun or the planet moves.
    */
-  liveColours?: boolean
+  sun?: THREE.Vector3
 }
 
 /** Construction inputs, excluding fields implemented by live uniforms or companions. */
@@ -85,7 +83,7 @@ function liveUniforms(uniforms: Record<string, THREE.IUniform>, style: PlanetSty
   if (uniforms.uShallowGlow) uniforms.uShallowGlow.value.w = style.night.shallowsStrength
   if (uniforms.uCloudTint) uniforms.uCloudTint.value.set(...style.look.cloudTint).multiplyScalar(lookMultiplier('cloudBrightness'))
   if (uniforms.uGasLook) uniforms.uGasLook.value.set(style.gas.turbulence, style.gas.ice, style.gas.thermal)
-  updateCustomColours(uniforms, style)
+  updateColours(uniforms, style)
 }
 
 /** Grade multipliers apply once, over the style's own grade. */
@@ -108,14 +106,13 @@ function tuneGrade(uniforms: Record<string, THREE.IUniform>) {
 /** What createPlanetSystem returns: the three.js objects of one planet and the calls that drive it. */
 export type PlanetSystem = {
   /**
-   * Everything the system draws. Add it to your own scene to share depth with
-   * your objects, and set its position to move the planet. Do not scale it.
+   * The planet with its air, moons and ring, centred on its own origin. Add it
+   * to your scene, then move, turn and scale it like any object; keep the scale
+   * the same on every axis. It holds no lights and no stars.
    */
   scene: THREE.Scene
-  /** Turn this to turn the whole system; the sun stays where it is. */
-  root: THREE.Group
   planet: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
-  /** The planet's visible radius in scene units. */
+  /** The planet's radius in `scene`'s own units, before any scale you give it. */
   radius: number
   readonly moons: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>[]
   /** The ring, one annulus carrying every band, or undefined without rings. */
@@ -124,73 +121,67 @@ export type PlanetSystem = {
   readonly resolved: ResolvedWorld
   /** Resolves once the surface is generated, uploaded and its programs prepared. Rejects if disposed first. */
   ready: Promise<void>
-  /** @deprecated Checks colour support only. Use canApplyLive. */
-  canApply(next: WorldDescription): boolean
   /**
-   * Whether apply(next) is safe for this built system: all construction fields
-   * match and its shader supports the requested live colours. Validates next.
-   * Conservative: an explicit construction override may require a rebuild even
-   * when it equals the default. Renderer options require a separate rebuild.
+   * Whether apply(next) can show this world without a new system: true when
+   * only live fields differ from the built world. Validates next. Conservative:
+   * setting a field that needs a rebuild to its default value still asks for one.
    */
-  canApplyLive(next: WorldDescription): boolean
-  /** Apply a world whose preparation fields match the built one: uniforms, light, moons and rings. */
+  canApply(next: WorldDescription): boolean
+  /** Show a world that canApply accepts: colours, weather, light, moons and rings change in place. */
   apply(next: WorldDescription): void
-  /** Pose and light the system for a clock time in seconds. Call before every draw. */
+  /** Pose and light the system for a camera and a clock time in seconds. Call before every draw. */
   update(camera: THREE.Camera, time: number): void
   /**
-   * Draw the system alone through the sky compositor: reduced-density sky and
-   * bloom of the air's limb. Clears its destination, so it is not an overlay.
+   * Draw the system alone: stars, the planet and a bloom of its air. Clears its
+   * destination, so it is not an overlay. To mix in your own objects, add
+   * `scene` to your scene and render that instead.
    */
   render(camera: THREE.Camera, target?: THREE.WebGLRenderTarget | null): void
   /** Cancel pending work and free everything the system created. Stop drawing it first. */
-  dispose(): Promise<void> | undefined
+  dispose(): Promise<void>
 }
 
 /**
- * One planet with its air, clouds, moons, rings, sunlight and an optional
- * star sky, built from a world description on a caller's renderer. The planet
- * starts at the origin; move it with `scene.position`. The caller owns the
- * camera and the clock.
+ * One planet with its air, clouds, moons and rings, lit by its own sun, built
+ * from a world description on a caller's renderer. The caller owns the camera
+ * and the clock.
  *
  * Await `ready`, then each frame call `update(camera, seconds)` followed by
  * either `render(camera)` or your own `renderer.render` of a scene that
  * contains `system.scene`. Call `dispose()` when done.
  */
-export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDescription, options: PlanetSystemOptions): PlanetSystem {
+export function createPlanetSystem(
+  renderer: THREE.WebGLRenderer,
+  world: WorldDescription,
+  options: PlanetSystemOptions = {},
+): PlanetSystem {
+  const quality = options.quality ?? 'medium'
   let resolved = tuned(resolveWorld(world))
   const builtPreparation = preparationKey(resolved.world)
   const { body } = resolved
   const scene = new THREE.Scene()
+  // Shown by `render`; a scene inside another scene has no background.
   scene.background = new THREE.Color(0x020203)
   const shadows = createVicinityShadows()
-  shadows.uRingDensity.value = 1
   const view = createSurfaceView(
     PLANET_RADIUS,
     body,
     { uniforms: shadows, declarations: VICINITY_SHADOW_GLSL, enabled: true },
-    {
-      quality: options.quality,
-      style: options.liveColours ? { ...resolved.style, colours: styleColours(resolved.style) } : resolved.style,
-    },
+    { quality, style: resolved.style },
   )
   const planet = view.mesh
   planet.rotation.order = 'ZXY'
   const uniforms = (planet.material as THREE.ShaderMaterial).uniforms
   tuneGrade(uniforms)
   liveUniforms(uniforms, resolved.style)
-  const customProgram = options.liveColours || customColours(resolved.style)
   const radius = PLANET_RADIUS * planet.scale.x
 
-  /** Turned by the caller's trackball; everything else hangs from it. */
-  const root = new THREE.Group()
   /** Carries the axis tilt but not the spin, so rings stay put while the surface turns. */
   const equator = new THREE.Group()
   equator.rotation.order = 'ZXY'
-  root.add(planet, equator)
-  scene.add(root)
-
+  scene.add(planet, equator)
+  // Drawn by `render` only: a host's scene has its own sky.
   const sky = options.sky === false ? undefined : createStarSky(seedFor(resolved.world.seed, 'sky'))
-  if (sky) scene.add(sky.object)
 
   let moons: Moon[] = [],
     ring: ReturnType<typeof createBandedRing> | undefined,
@@ -198,7 +189,6 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
   function disposeCompanions() {
     for (const moon of moons) {
       moon.mesh.geometry.dispose()
-      moon.texture.dispose()
       ;(moon.mesh.material as THREE.Material).dispose()
     }
     if (ring) {
@@ -230,7 +220,6 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
         seed,
         index,
         shadows,
-        ringed: Boolean(ring),
         ringOuter: ring?.outer,
         size: resolved.moonSize,
         tint,
@@ -242,18 +231,18 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
   buildCompanions()
 
   const glow = createCelestialGlow(renderer, {
-    bloom: () => options.quality !== 'low',
-    skyScale: () => Math.min(1, SKY_DENSITY[options.quality] / Math.max(renderer.getPixelRatio(), 1e-3)),
+    bloom: () => quality !== 'low',
+    skyScale: () => Math.min(1, SKY_DENSITY[quality] / Math.max(renderer.getPixelRatio(), 1e-3)),
   })
 
-  let disposed = false
+  let disposal: Promise<void> | undefined
   const request = requestPlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
   const ready = request.data.then(async data => {
-    if (disposed) throw new Error('Planet preparation cancelled')
+    if (disposal) throw new Error('Planet preparation cancelled')
     view.install(data)
     if (view.prepare) await view.prepare(renderer, 0)
     await prepareLookMaps(planet, body)
-    if (disposed) throw new Error('Planet preparation cancelled')
+    if (disposal) throw new Error('Planet preparation cancelled')
     planet.visible = true
   })
 
@@ -262,48 +251,27 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
     toward = new THREE.Vector3(),
     offset = new THREE.Vector3()
   return {
-    /**
-     * Everything the system draws. Add it to your own scene to share depth with
-     * your objects, and set its position to move the planet. Do not scale it.
-     */
     scene,
-    /** Turn this to turn the whole system; the sun stays where it is. */
-    root,
     planet,
-    /** The planet's visible radius in scene units. */
     radius,
     get moons() {
       return moons.map(moon => moon.mesh)
     },
-    /** The ring, one annulus carrying every band, or undefined without rings. */
     get ring() {
       return ring?.ring
     },
     get resolved() {
       return resolved
     },
-    /** Resolves once the surface is generated, uploaded and its programs prepared. */
     ready,
-    /** @deprecated Checks colour support only. Use canApplyLive. */
-    canApply(next: WorldDescription) {
-      return customProgram || !customColours(tuned(resolveWorld(next)).style)
+    canApply(next: WorldDescription): boolean {
+      return !disposal && builtPreparation === preparationKey(next)
     },
-    /**
-     * Whether apply(next) is safe for this built system: all construction fields
-     * match and its shader supports the requested live colours. Validates next.
-     * Conservative: an explicit construction override may require a rebuild even
-     * when it equals the default. Renderer options require a separate rebuild.
-     */
-    canApplyLive(next: WorldDescription): boolean {
-      return !disposed && builtPreparation === preparationKey(next) && (customProgram || !customColours(tuned(resolveWorld(next)).style))
-    },
-    /** Apply a world whose preparation fields match the built one: uniforms, light, moons and rings. */
     apply(next: WorldDescription) {
       resolved = { ...tuned(resolveWorld(next)), body }
       liveUniforms(uniforms, resolved.style)
       buildCompanions()
     },
-    /** Pose and light the system for a clock time in seconds. Call before every draw. */
     update(camera: THREE.Camera, time: number) {
       planet.rotation.set(resolved.axisTilt, resolved.spinPhase + time * resolved.spinRate, resolved.axisLongitude)
       equator.rotation.set(resolved.axisTilt, 0, resolved.axisLongitude)
@@ -314,7 +282,8 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
       }
       // The host may have moved, turned or scaled the system, or anything above it.
       scene.updateWorldMatrix(true, true)
-      sun.set(...resolved.sunDirection)
+      if (options.sun) sun.copy(options.sun).normalize()
+      else sun.set(...resolved.sunDirection)
       view.update(sun, camera, time * lookMultiplier('weatherSpeed'))
       if (ring) {
         // From the planet toward the camera.
@@ -343,27 +312,22 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
           target.set(offset.x, offset.y, offset.z, moon.radius)
         }
       })
-      if (sky) {
-        renderer.getSize(viewSize)
-        sky.update(camera, Math.max(viewSize.x, viewSize.y))
-      }
     },
-    /**
-     * Draw the system alone through the sky compositor: reduced-density sky and
-     * bloom of the air's limb. Clears its destination, so it is not an overlay.
-     */
     render(camera: THREE.Camera, target: THREE.WebGLRenderTarget | null = null) {
-      glow.render(scene, camera, target)
+      if (sky) {
+        if (target) viewSize.set(target.width, target.height)
+        else renderer.getSize(viewSize)
+        sky.update(camera, viewSize.x, viewSize.y)
+      }
+      glow.render(scene, camera, target, sky ? [sky.object] : [])
     },
-    /** Cancel pending work and free everything the system created. Stop drawing it first. */
     dispose() {
-      if (disposed) return
-      disposed = true
+      if (disposal) return disposal
       request.cancel()
       disposeCompanions()
       sky?.dispose()
       glow.dispose()
-      return view.dispose()
+      return (disposal = view.dispose() ?? Promise.resolve())
     },
   }
 }

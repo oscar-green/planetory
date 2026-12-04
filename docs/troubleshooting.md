@@ -4,7 +4,7 @@
 
 - Await `system.ready`, and show its rejection.
 - Call `update` before every draw.
-- Put the camera outside the planet: `system.radius * 3.5` away is a good start.
+- Put the camera outside the planet: `system.radius * 3.5` from its centre is a good start.
 - WebGL2 is required.
 
 ## Worker did not load
@@ -19,8 +19,8 @@ Planetory and your code must import the same copy. Check with `npm ls three`.
 
 ## Colours look wrong
 
-- Set `renderer.toneMapping = THREE.ACESFilmicToneMapping` and keep the default sRGB output.
 - World colours are sRGB hex. Do not convert them.
+- Colours are authored for ACES filmic tone mapping. The planet applies it itself when your renderer has no tone mapping. If you set another curve, the planet follows it and looks different.
 
 ## Slow first picture
 
@@ -28,4 +28,4 @@ The first planet generates terrain, starts workers and compiles shaders. Lower q
 
 ## An edit did nothing
 
-Check `system.canApplyLive(next)` before `apply(next)`. A new seed or kind needs a new system. See [live changes](editing.md).
+Check `system.canApply(next)` before `apply(next)`. A new seed or kind needs a new system. See [live changes](editing.md).

@@ -72,7 +72,7 @@ async function runExamples(browser, origin, suffix, interactions = true) {
       const saved = await page.inputValue('#json')
       await page.fill('#json', '{"seed":-1}')
       await page.click('#load')
-      await expect(page.locator('#error')).toContainText('format')
+      await expect(page.locator('#error')).toContainText('kind must be one of')
       await assertPlanet(page)
       await page.fill('#json', saved)
       await page.click('#load')

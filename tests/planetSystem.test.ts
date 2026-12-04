@@ -291,41 +291,67 @@ test('the system brings no lights into the scene it is added to', async () => {
   }
 })
 
-test('shader colour edits reach uniforms in place once the colour program is built', async () => {
-  const system = createPlanetSystem(stubRenderer(), world({ colors: { lava: '#ff0000' } }), { quality: 'low', sky: false })
+test("shader colour edits reach uniforms in place, and an untouched world keeps the shader's own colours", async () => {
+  const system = createPlanetSystem(stubRenderer(), world({}), { quality: 'low', sky: false })
   system.ready.catch(() => {})
   try {
     const uniforms = (system.planet.material as THREE.ShaderMaterial).uniforms
-    assert.ok(uniforms.uLavaColour.value.x > 0.9 && uniforms.uLavaColour.value.y < 0.01)
-    const next = world({ colors: { lava: '#00ff00', cities: '#0000ff' }, lava: 0.8 })
+    const own = () =>
+      ['uLavaColour', 'uTarDeep', 'uTarShore', 'uShelfColour', 'uShallowColour', 'uCityDim', 'uCityBright', 'uSunTint'].map(name =>
+        uniforms[name].value.toArray(),
+      )
+    const untouched = own()
+    assert.deepEqual(untouched[1], [0.01, 0.009, 0.008])
+    assert.deepEqual(untouched[6], [1, 0.86, 0.62])
+    const next = world({ colors: { lava: '#00ff00', cities: '#0000ff', sun: '#ff0000' }, lava: 0.8 })
     assert.ok(system.canApply(next))
     system.apply(next)
     assert.ok(uniforms.uLavaColour.value.y > 0.9)
-    assert.ok(uniforms.uCityColour.value.z > 0.9)
+    assert.ok(uniforms.uCityDim.value.z > 0.9)
+    assert.ok(uniforms.uSunTint.value.x > 0.9 && uniforms.uSunTint.value.y < 0.01)
     assert.equal(uniforms.uLava.value, 0.8)
-    // The colour program also shows the default colours, so dropping every override applies in place.
+    // Dropping every override puts the shader's own colours back exactly.
     assert.ok(system.canApply(world({})))
     system.apply(world({}))
-    assert.ok(uniforms.uLavaColour.value.x > 0.99 && uniforms.uLavaColour.value.y > 0.3)
+    assert.deepEqual(own(), untouched)
   } finally {
     await system.dispose()
   }
-  // The plain program has no colour uniforms: the first shader colour needs a new system.
-  const plain = createPlanetSystem(stubRenderer(), world({}), { quality: 'low', sky: false })
-  plain.ready.catch(() => {})
-  assert.equal(plain.canApply(world({ colors: { sun: '#ff0000' } })), false)
-  await plain.dispose()
-  // With live colours the uniform program is built up front and every colour edit applies in place.
-  const live = createPlanetSystem(stubRenderer(), world({}), { quality: 'low', sky: false, liveColours: true })
-  live.ready.catch(() => {})
+})
+
+test('the host can supply its own sun, and every option has a default', async () => {
+  const sun = new THREE.Vector3(0, 0, -2)
+  const system = createPlanetSystem(stubRenderer(), world({}), { sun, sky: false })
+  system.ready.catch(() => {})
   try {
-    const uniforms = (live.planet.material as THREE.ShaderMaterial).uniforms
-    assert.ok(live.canApply(world({ colors: { sun: '#ff0000' } })))
-    live.apply(world({ colors: { sun: '#ff0000' } }))
-    assert.ok(uniforms.uSunTint.value.x > 0.9 && uniforms.uSunTint.value.y < 0.01)
-    live.apply(world({}))
-    assert.ok(uniforms.uSunTint.value.y > 0.99)
+    const camera = new THREE.PerspectiveCamera()
+    const uniforms = (system.planet.material as THREE.ShaderMaterial).uniforms
+    system.update(camera, 0)
+    assert.deepEqual(uniforms.uSunWorld.value.toArray(), [0, 0, -1])
+    sun.set(3, 0, 0)
+    system.update(camera, 0)
+    assert.deepEqual(uniforms.uSunWorld.value.toArray(), [1, 0, 0])
+    // A perspective camera is a place, in planet radii in the planet's frame.
+    camera.position.set(0, 0, system.radius * 3)
+    system.update(camera, 0)
+    assert.equal(uniforms.uViewer.value.w, 1)
+    assert.ok(Math.abs(uniforms.uViewer.value.length() - Math.hypot(3, 1)) < 1e-4)
+    // An orthographic camera is a direction.
+    system.update(new THREE.OrthographicCamera(), 0)
+    assert.equal(uniforms.uViewer.value.w, 0)
+    assert.equal(await system.dispose(), undefined)
+    assert.equal(system.dispose(), system.dispose())
   } finally {
-    await live.dispose()
+    await system.dispose()
   }
+})
+
+test('a hand-written world needs only a kind and a seed; a saved one must be a format this reader knows', () => {
+  const plain = parseWorld({ kind: 'giant', seed: 19, bands: 12 })
+  assert.deepEqual(plain, { format: 'planetory-world', version: 1, kind: 'giant', seed: 19, bands: 12 })
+  assert.deepEqual(parseWorld(JSON.parse(worldToJson({ kind: 'giant', seed: 19, bands: 12 }))), plain)
+  assert.deepEqual(newWorld('giant', 19), parseWorld({ kind: 'giant', seed: 19 }))
+  assert.throws(() => parseWorld({ kind: 'giant', seed: 19, version: 2 }), WorldError)
+  assert.throws(() => parseWorld({ kind: 'giant', seed: 19, format: 'other' }), WorldError)
+  assert.throws(() => parseWorld({ kind: 'giant' }), WorldError)
 })

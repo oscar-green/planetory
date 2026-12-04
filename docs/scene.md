@@ -1,19 +1,20 @@
 # Put a planet in your scene
 
-`createPlanetSystem` builds its own scene: planet, air, moons, rings and a sun light. Add `system.scene` to yours and render as usual. Your objects and the planet then share one depth buffer.
+`system.scene` holds the planet, its air, moons and ring. Add it to your scene and render as usual. Your objects and the planet share one depth buffer.
 
 [Run this example](../examples/scene/index.html?mute=1). The cube passes in front of the planet.
 
-<!-- example: examples/scene/main.js#L5-L20 -->
+<!-- example: examples/scene/main.js#L5-L21 -->
 ```js
 // show() creates the renderer, camera and system, and calls system.update every frame.
-const host = await show(newWorld('continents', 7), { sky: false })
+const host = await show(newWorld('continents', 7))
 const { system, renderer, camera } = host
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color('#101219')
 scene.add(system.scene)
 
+// Your lights are for your objects. The planet has its own sun.
 const light = new THREE.DirectionalLight('#ffffff', 3)
 light.position.set(20, 30, 40)
 const cube = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), new THREE.MeshStandardMaterial({ color: '#ecaa56' }))
@@ -26,21 +27,39 @@ host.draw = () => renderer.render(scene, camera)
 
 ## Two ways to draw
 
-- `renderer.render(yourScene, camera)`: the planet among your objects. No star sky compositing, no bloom.
-- `system.render(camera)`: the system alone, with reduced-resolution sky and bloom. It clears the canvas, so it is not an overlay.
+- `renderer.render(yourScene, camera)`: the planet among your objects. No stars and no bloom: the sky is yours.
+- `system.render(camera)`: the system alone, with stars and bloom. It clears the canvas, so it is not an overlay.
 
 Call `system.update(camera, seconds)` before either.
 
 ## Position and size
 
-- The planet starts at the origin. Move it with `system.scene.position`.
-- `system.radius` is the visible radius in scene units. Place things relative to it.
-- `system.root` can rotate. Scaling is not supported: it breaks shadows.
+- Move, turn and scale `system.scene` like any object. Keep the scale the same on every axis.
+- `system.radius` is the planet's radius before your scale. Place things relative to it.
+- Any camera works, perspective or orthographic, from any distance outside the air.
 - Ring radii are multiples of the planet radius. World angles are degrees.
 
 ## Light
 
-The surface is lit by the world's own sun: set `sunAzimuth` and `sunElevation` on the world. Your scene lights do not reach the surface. They do light the moons and rings.
+The planet, its moons and ring are lit by one sun, and by nothing else. The system adds no lights to your scene, and your lights, environment and fog do not reach it.
+
+By default the sun comes from the world: `sunAzimuth` and `sunElevation`, in world space. To light the planet from your own star, pass a direction and keep it up to date:
+
+```js
+const sun = new THREE.Vector3()
+const system = createPlanetSystem(renderer, world, { sun })
+
+// Each frame, before system.update: from the planet toward your star.
+sun.subVectors(star.position, system.scene.position)
+```
+
+## Renderer settings
+
+The planet looks the same however your renderer is set up:
+
+- Tone mapping: none or ACES filmic give the authored look. Another curve grades the planet like the rest of your scene.
+- Post-processing: in a chain that ends with an output pass, such as `EffectComposer` with `OutputPass`, the planet matches its direct picture closely.
+- Depth: logarithmic and reversed depth buffers work.
 
 ## Disposal
 

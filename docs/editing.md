@@ -8,11 +8,11 @@ import { parseWorld } from 'planetory'
 
 export async function change(host, next) {
   next = parseWorld(next)
-  if (host.system.canApplyLive(next)) {
+  if (host.system.canApply(next)) {
     host.system.apply(next)
   } else {
     // replace keeps drawing the current system until the candidate's ready resolves.
-    await host.replace(next, { liveColours: true })
+    await host.replace(next)
   }
   return next
 }
@@ -22,12 +22,10 @@ export async function change(host, next) {
 
 ## Live or rebuild
 
-- Live: spin, tilt, sun position, moons, rings, cloud tint and the strength fields. The [field tables](customize.md#number-fields) mark each one.
+- Live: spin, tilt, sun position, moons, rings, the strength fields, and the cloud, lava, tar, shallows, city and sunlight colours. The [field tables](customize.md#number-fields) mark each one.
 - Rebuild: seed, kind, style, liquid, climate, plates, air and terrain colours. Also `quality` and `sky`, which are options, not world fields.
 
-`canApplyLive(next)` is conservative. It can ask for a rebuild when an override equals the default. It returns false after disposal.
-
-Pass `liveColours: true` when you create the system if you plan to edit the lava, tar, shallows, city or sunlight colours live. Without it, the first such edit needs a rebuild.
+`canApply(next)` is conservative. It can ask for a rebuild when an override equals the default. It returns false after disposal.
 
 ## Replacing safely
 

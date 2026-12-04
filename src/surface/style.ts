@@ -35,70 +35,45 @@ export type StyleColours = Readonly<{
   sun?: Rgb
 }>
 
-/** True when a style replaces any fixed shader colour. One program then serves every choice. */
-export const customColours = (style: PlanetStyle) => Boolean(style.colours && Object.values(style.colours).some(Boolean))
-
-const DEFAULT_COLOURS = {
-  lava: [1, 0.32, 0.06],
-  tar: [0.055, 0.036, 0.02],
-  shallows: [0.1, 0.62, 0.6],
-  cities: [1, 0.55, 0.2],
-  sun: [1, 1, 1],
-} as const satisfies Record<keyof StyleColours, Rgb>
-
-/** The colours a style shows, its replacements over the shader's own. */
-export function styleColours(style: PlanetStyle): Required<StyleColours> {
-  return { ...DEFAULT_COLOURS, ...Object.fromEntries(Object.entries(style.colours ?? {}).filter(([, value]) => value)) }
-}
-
-/** Uniforms for replaced colours; none when the style keeps the shader's own. */
-export function customColourUniforms(style: PlanetStyle): Record<string, THREE.IUniform> {
-  if (!customColours(style)) return {}
-  const c = styleColours(style)
+/*
+ * The surface's fixed colours are uniforms, so every colour edit applies to a
+ * running planet. Where a style replaces none, each uniform holds exactly the
+ * colour the shader always used, so an untouched world looks as it always did.
+ */
+const scaled = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
+const whitened = (c: Rgb, k: number): Rgb => [c[0] + (1 - c[0]) * k, c[1] + (1 - c[1]) * k, c[2] + (1 - c[2]) * k]
+function shaderColours(style: PlanetStyle): Record<string, Rgb> {
+  const c = style.colours ?? {}
   return {
-    uLavaColour: { value: new THREE.Vector3(...c.lava) },
-    uTarColour: { value: new THREE.Vector3(...c.tar) },
-    uShallowColour: { value: new THREE.Vector3(...c.shallows) },
-    uCityColour: { value: new THREE.Vector3(...c.cities) },
-    uSunTint: { value: new THREE.Vector3(...c.sun) },
+    uLavaColour: c.lava ?? [1, 0.32, 0.06],
+    uTarDeep: c.tar ? scaled(c.tar, 0.18) : [0.01, 0.009, 0.008],
+    uTarShore: c.tar ?? [0.055, 0.036, 0.02],
+    uShelfColour: c.shallows ?? [0.16, 0.62, 0.6],
+    uShallowColour: c.shallows ?? [0.1, 0.62, 0.6],
+    uCityDim: c.cities ?? [1, 0.55, 0.2],
+    uCityBright: c.cities ? whitened(c.cities, 0.6) : [1, 0.86, 0.62],
+    uSunTint: c.sun ?? [1, 1, 1],
   }
 }
 
-/** Writes a style's colours into uniforms made by `customColourUniforms`. */
-export function updateCustomColours(uniforms: Record<string, THREE.IUniform>, style: PlanetStyle) {
-  const c = styleColours(style)
-  for (const [name, value] of [
-    ['uLavaColour', c.lava],
-    ['uTarColour', c.tar],
-    ['uShallowColour', c.shallows],
-    ['uCityColour', c.cities],
-    ['uSunTint', c.sun],
-  ] as const)
+/** Uniforms for the surface's fixed colours, a style's replacements over the shader's own. */
+export function colourUniforms(style: PlanetStyle): Record<string, THREE.IUniform<THREE.Vector3>> {
+  return Object.fromEntries(Object.entries(shaderColours(style)).map(([name, value]) => [name, { value: new THREE.Vector3(...value) }]))
+}
+
+/** Writes a style's colours into uniforms made by `colourUniforms`. */
+export function updateColours(uniforms: Record<string, THREE.IUniform>, style: PlanetStyle) {
+  for (const [name, value] of Object.entries(shaderColours(style)))
     if (uniforms[name]?.value instanceof THREE.Vector3) uniforms[name].value.set(...value)
 }
 
-/*
- * Without PLANET_CUSTOM_COLOURS every name expands to the literal the shader
- * always used, so the default program is the original one.
- */
-export const customColourSampling = /* glsl */ `
-#ifdef PLANET_CUSTOM_COLOURS
-uniform vec3 uLavaColour, uTarColour, uShallowColour, uCityColour, uSunTint;
+export const colourSampling = /* glsl */ `
+uniform vec3 uLavaColour, uTarDeep, uTarShore, uShelfColour, uShallowColour, uCityDim, uCityBright, uSunTint;
 #define PLANET_LAVA uLavaColour
-#define PLANET_TAR_DEEP (uTarColour*0.18)
-#define PLANET_TAR_SHORE uTarColour
-#define PLANET_SHELF uShallowColour
+#define PLANET_TAR_DEEP uTarDeep
+#define PLANET_TAR_SHORE uTarShore
+#define PLANET_SHELF uShelfColour
 #define PLANET_SHALLOWS uShallowColour
-#define PLANET_CITY_DIM uCityColour
-#define PLANET_CITY_BRIGHT mix(uCityColour,vec3(1.0),0.6)
-#define PLANET_SUN_TINT uSunTint
-#else
-#define PLANET_LAVA vec3(1.0,0.32,0.06)
-#define PLANET_TAR_DEEP vec3(0.010,0.009,0.008)
-#define PLANET_TAR_SHORE vec3(0.055,0.036,0.020)
-#define PLANET_SHELF vec3(0.16,0.62,0.6)
-#define PLANET_SHALLOWS vec3(0.1,0.62,0.6)
-#define PLANET_CITY_DIM vec3(1.0,0.55,0.2)
-#define PLANET_CITY_BRIGHT vec3(1.0,0.86,0.62)
-#endif
+#define PLANET_CITY_DIM uCityDim
+#define PLANET_CITY_BRIGHT uCityBright
 `

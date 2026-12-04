@@ -25,12 +25,13 @@ export const WORLD_VERSION = 1
 export type RingBand = { inner: number; outer: number; opacity: number; color: string }
 
 /**
- * The JSON-safe authoring input. Required format, version, kind and seed; other fields override
- * kind defaults.
+ * A world as plain JSON-safe data: a kind and a seed, plus any overrides of the
+ * kind's defaults. `{ kind: 'islands', seed: 42 }` is a whole world. `format`
+ * and `version` mark saved worlds; `parseWorld` and `worldToJson` add them.
  */
 export type WorldDescription = {
-  format: typeof WORLD_FORMAT
-  version: typeof WORLD_VERSION
+  format?: typeof WORLD_FORMAT
+  version?: typeof WORLD_VERSION
   kind: KindId
   /** One of the kind's starting styles; the first when absent. */
   style?: string
@@ -332,7 +333,7 @@ export const NUMBER_FIELDS = [
   {
     key: 'sunAzimuth',
     label: 'Sun direction',
-    help: 'Where the sun stands around the planet: 0° faces you, 90° lights it from the right.',
+    help: 'Where the sun stands around the planet, in world space: 0° is +z, 90° is +x.',
     group: 'body',
     applies: 'any',
     min: -180,
@@ -344,7 +345,7 @@ export const NUMBER_FIELDS = [
   {
     key: 'sunElevation',
     label: 'Sun height',
-    help: 'How far above or below the view the sun stands.',
+    help: 'How far the sun stands above (+y) or below the horizontal.',
     group: 'body',
     applies: 'any',
     min: -80,
@@ -447,14 +448,17 @@ function colour(value: unknown, label: string) {
 }
 
 /**
- * Validate and normalise a world description. Keys come out in a fixed order,
- * colours in lower case. Errors name the first field at fault.
+ * Validate and normalise a world description. Keys come out in a fixed order
+ * with `format` and `version` first, colours in lower case. Errors name the
+ * first field at fault.
  */
 export function parseWorld(value: unknown): WorldDescription {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new WorldError('A world description must be a JSON object')
   const v = value as Record<string, unknown>
-  if (v.format !== WORLD_FORMAT) throw new WorldError(`format must be "${WORLD_FORMAT}" (got ${describe(v.format)})`)
-  if (v.version !== WORLD_VERSION)
+  // A world written by hand needs neither; a saved one must be one this reader understands.
+  if (v.format !== undefined && v.format !== WORLD_FORMAT)
+    throw new WorldError(`format must be "${WORLD_FORMAT}" (got ${describe(v.format)})`)
+  if (v.version !== undefined && v.version !== WORLD_VERSION)
     throw new WorldError(`version ${describe(v.version)} is not supported; this reader understands version ${WORLD_VERSION}`)
   const known = new Set(['format', 'version', 'kind', 'style', 'seed', 'liquid', 'rings', 'colors', ...NUMBER_FIELDS.map(f => f.key)])
   for (const key of Object.keys(v)) if (!known.has(key)) throw new WorldError(`Unknown field "${key}"`)
@@ -545,11 +549,11 @@ export function worldFromJson(text: string): WorldDescription {
 }
 
 /**
- * Create a validated world with the given kind and unsigned seed. Optional style must belong to
- * that kind.
+ * Shorthand for `parseWorld({ kind, seed, style })`: a validated world of a kind, with no
+ * overrides. Optional style must belong to that kind.
  */
 export function newWorld(kind: KindId, seed = 1, style?: string): WorldDescription {
-  return parseWorld({ format: WORLD_FORMAT, version: WORLD_VERSION, kind, seed, ...(style ? { style } : {}) })
+  return parseWorld({ kind, seed, ...(style ? { style } : {}) })
 }
 
 /** Drop the overrides a kind does not take, for switching kinds without losing the rest. */

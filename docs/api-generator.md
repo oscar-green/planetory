@@ -24,7 +24,7 @@ function createGasSampler(value: GasGiantDefinition): (direction: Direction) => 
 
 ## createGasWeatherBuilder
 
-Build canonical half-float weather channels in bounded row batches. Call step until it returns the completed map. Four numeric channels, before the vortex warps that compress cloud filaments. Generated once during preparation, never in the flight render loop.
+Build canonical half-float weather channels in bounded row batches. Call step until it returns the completed map. Four numeric channels, before the vortex warps that compress cloud filaments. Generated once during preparation, never in the render loop.
 
 ```ts
 function createGasWeatherBuilder(input: GasGiantDefinition): {
