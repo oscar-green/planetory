@@ -69,6 +69,8 @@ export async function staticServer(root, port = 0) {
       if ((await stat(path).catch(() => undefined))?.isDirectory()) path += '/index.html'
       else if (!extname(path)) path += '.html'
       const data = await readFile(path)
+      // Like a CDN, so a test can load the package from another origin.
+      res.setHeader('access-control-allow-origin', '*')
       res.setHeader(
         'content-type',
         {

@@ -24,7 +24,7 @@ async function command(cwd, args) {
   transcript.push(result.stdout, result.stderr)
   return result.stdout
 }
-let server, browser, plain
+let server, browser, plain, cdn
 try {
   const packed = JSON.parse(await command(process.cwd(), ['pack', '--json', '--ignore-scripts']))[0]
   const guide = await readFile('docs/index.md', 'utf8')
@@ -44,7 +44,6 @@ try {
       args.map(arg => (arg === 'planetory' ? resolve(packed.filename) : arg)),
     )
   }
-  await copyFile('examples/smallest/importmap.html', join(project, 'importmap.html'))
   await copyFile('examples/smallest/standalone.html', join(project, 'index.html'))
   await copyFile('examples/smallest/main.js', join(project, 'main.js'))
   await copyFile('examples/smallest/renderer.js', join(project, 'renderer.js'))
@@ -70,11 +69,17 @@ try {
   }
   // Vite with no configuration, then no bundler at all: a plain file server and the import map.
   await draws(`http://127.0.0.1:${server.httpServer.address().port}/`, 'getting-started-install')
+  // The import map loads from jsDelivr. Pin the published version, and serve the installed packages from another origin in its place.
+  const map = await readFile('examples/smallest/importmap.html', 'utf8')
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+  assert.ok(map.includes(`/npm/planetory@${version}/`), `the import map must load planetory@${version}`)
   plain = await staticServer(project)
+  cdn = await staticServer(join(project, 'node_modules'))
+  await writeFile(join(project, 'importmap.html'), map.replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/([^@/]+)@[^/]+\//g, `${cdn.origin}/$1/`))
   await draws(`${plain.origin}/importmap.html`, 'getting-started-importmap')
   assertNoErrors(errors)
   transcript.push(
-    `PASS: Chrome ${browser.version()} drew a nonblank planet with Vite and with an import map, without page errors.`,
+    `PASS: Chrome ${browser.version()} drew a nonblank planet with Vite and with a cross-origin import map, without page errors.`,
     `Project: ${project}`,
   )
   console.log(transcript.slice(-2).join('\n'))
@@ -87,4 +92,5 @@ try {
   await browser?.close()
   await server?.close()
   await plain?.close()
+  await cdn?.close()
 }

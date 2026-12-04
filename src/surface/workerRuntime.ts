@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { crossOriginWorker } from '../crossOrigin.js'
 import { isGasBody, parsePlanetBody, type PlanetBody } from '../generator/body.js'
 import type { PlanetDefinition } from '../generator/definition.js'
 import { assembleBands, FIELD_HEIGHT, generateBand, generatePlanetPixels, type FieldBand } from '../generator/surfaceField.js'
@@ -49,7 +50,11 @@ function startHelpers(count: number) {
   else
     try {
       while (helpers.length < count)
-        helpers.push(createHelper?.() ?? new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }))
+        helpers.push(
+          createHelper?.() ??
+            crossOriginWorker('./worker.js', import.meta.url) ??
+            new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }),
+        )
     } catch {
       helpersFailed = true
     }

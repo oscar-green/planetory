@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { crossOriginWorker } from './crossOrigin.js'
 import { isGasBody, type PlanetBody } from './generator/body.js'
 import { lookMultiplier } from './surface/lookTuning.js'
 import type { LandMaps } from './surface/landMaps.js'
@@ -36,7 +37,8 @@ export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody) {
     seed: body.seed,
     valleyStrength: valleys,
   }
-  const worker = new Worker(new URL('./tuningWorker.js', import.meta.url), { type: 'module' })
+  const worker =
+    crossOriginWorker('./tuningWorker.js', import.meta.url) ?? new Worker(new URL('./tuningWorker.js', import.meta.url), { type: 'module' })
   try {
     const land = await new Promise<LandMaps>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Valley preparation timed out')), 120000)

@@ -1,4 +1,5 @@
 import { configuredSurfaceWorker } from '../runtime.js'
+import { crossOriginWorker } from '../crossOrigin.js'
 import { planetBodyKey, type PlanetBody } from '../generator/body.js'
 import { validPlanetReply, type PlanetPixels } from './data.js'
 import type { SurfaceRequest, SurfaceTiming } from './workerRuntime.js'
@@ -40,7 +41,11 @@ function requestPixels<T>(input: unknown, validate: (value: unknown) => value is
         }
       }
       try {
-        worker = idle ?? configuredSurfaceWorker() ?? new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+        worker =
+          idle ??
+          configuredSurfaceWorker() ??
+          crossOriginWorker('./worker.js', import.meta.url) ??
+          new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
         idle = undefined
         const owner = worker
         worker.onmessage = (event: MessageEvent<{ data?: unknown; error?: string; timing?: SurfaceTiming }>) => {
