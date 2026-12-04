@@ -47,6 +47,7 @@ try {
   await copyFile('examples/smallest/importmap.html', join(project, 'importmap.html'))
   await copyFile('examples/smallest/standalone.html', join(project, 'index.html'))
   await copyFile('examples/smallest/main.js', join(project, 'main.js'))
+  await copyFile('examples/smallest/renderer.js', join(project, 'renderer.js'))
   const { createServer } = await import(pathToFileURL(join(project, 'node_modules/vite/dist/node/index.js')))
   server = await createServer({ root: project, server: { host: '127.0.0.1', port: 0, open: false } })
   await server.listen()

@@ -4,8 +4,8 @@
 
 - Await `system.ready`, and show its rejection.
 - Call `update` before every draw.
-- Put the camera outside the planet: `system.radius * 3.5` away, looking at the planet, with the far plane beyond it.
-- Check the console for WebGL2 or worker errors.
+- Put the camera outside the planet: `system.radius * 3.5` away is a good start.
+- WebGL2 is required.
 
 ## Worker did not load
 
@@ -15,13 +15,12 @@
 
 ## Two copies of three.js
 
-Run `npm ls three`. Planetory and your code must import the same copy. In Vite, `resolve.dedupe: ['three']` fixes a linked or workspace package.
+Planetory and your code must import the same copy. Check with `npm ls three`.
 
 ## Colours look wrong
 
 - Set `renderer.toneMapping = THREE.ACESFilmicToneMapping` and keep the default sRGB output.
 - World colours are sRGB hex. Do not convert them.
-- Do not tone map twice in a postprocessing chain.
 
 ## Slow first picture
 

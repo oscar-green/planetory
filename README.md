@@ -14,27 +14,15 @@ ESM with TypeScript declarations. Works with three.js 0.155 and newer. Vite need
 
 ## Usage
 
-<!-- example: examples/smallest/main.js#L1-L25 -->
+`renderer` and `camera` are your own three.js renderer and camera.
+
+<!-- example: examples/smallest/main.js#L1-L11 -->
 ```js
-import * as THREE from 'three'
 import { createPlanetSystem, newWorld } from 'planetory'
+import { camera, renderer } from './renderer.js'
 
-const renderer = new THREE.WebGLRenderer({ antialias: true })
-renderer.toneMapping = THREE.ACESFilmicToneMapping
-document.body.append(renderer.domElement)
-
-const world = newWorld('islands', 42)
-const system = createPlanetSystem(renderer, world, { quality: 'medium' })
-
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 4000)
+const system = createPlanetSystem(renderer, newWorld('islands', 42), { quality: 'medium' })
 camera.position.set(0, 0, system.radius * 3.5)
-function resize() {
-  renderer.setSize(innerWidth, innerHeight)
-  camera.aspect = innerWidth / innerHeight
-  camera.updateProjectionMatrix()
-}
-resize()
-addEventListener('resize', resize)
 
 await system.ready
 renderer.setAnimationLoop(time => {

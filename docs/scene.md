@@ -44,4 +44,4 @@ The surface is lit by the world's own sun: set `sunAzimuth` and `sunElevation` o
 
 ## Disposal
 
-Stop drawing, then call `system.dispose()`. It frees everything the system created. You dispose your own objects and the renderer. Do not dispose the system's resources by traversing your scene.
+Stop drawing, then call `system.dispose()`. It frees everything the system created. Do not dispose the system's resources by traversing your scene.

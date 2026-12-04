@@ -10,53 +10,19 @@ Planetory draws a procedural planet with air, weather, moons and rings on your t
 npm install planetory three
 ```
 
-Works with three.js 0.155 and newer.
+Works with three.js 0.155 and newer. Vite needs no configuration.
 
 ## First planet
 
-`index.html`:
+`renderer` and `camera` are your own three.js renderer and camera.
 
-<!-- example: examples/smallest/standalone.html -->
-```html
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My planet</title>
-    <style>
-      html,body{margin:0;background:#121213}canvas{display:block}
-    </style>
-  </head>
-  <body>
-    <script type="module" src="./main.js"></script>
-  </body>
-</html>
-```
-
-`main.js`:
-
-<!-- example: examples/smallest/main.js#L1-L25 -->
+<!-- example: examples/smallest/main.js#L1-L11 -->
 ```js
-import * as THREE from 'three'
 import { createPlanetSystem, newWorld } from 'planetory'
+import { camera, renderer } from './renderer.js'
 
-const renderer = new THREE.WebGLRenderer({ antialias: true })
-renderer.toneMapping = THREE.ACESFilmicToneMapping
-document.body.append(renderer.domElement)
-
-const world = newWorld('islands', 42)
-const system = createPlanetSystem(renderer, world, { quality: 'medium' })
-
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 4000)
+const system = createPlanetSystem(renderer, newWorld('islands', 42), { quality: 'medium' })
 camera.position.set(0, 0, system.radius * 3.5)
-function resize() {
-  renderer.setSize(innerWidth, innerHeight)
-  camera.aspect = innerWidth / innerHeight
-  camera.updateProjectionMatrix()
-}
-resize()
-addEventListener('resize', resize)
 
 await system.ready
 renderer.setAnimationLoop(time => {
@@ -65,11 +31,11 @@ renderer.setAnimationLoop(time => {
 })
 ```
 
-Run `npx vite` and open the address it prints. Vite needs no configuration. [Try it live](../examples/smallest/index.html?mute=1).
+[Try it live](../examples/smallest/index.html?mute=1).
 
 ## No bundler
 
-Planetory is plain ESM. Map the two bare names and serve the folder with any static HTTP server:
+Planetory is plain ESM. Map the two bare names:
 
 <!-- example: examples/smallest/importmap.html#L10-L17 -->
 ```html
@@ -87,6 +53,7 @@ Planetory is plain ESM. Map the two bare names and serve the folder with any sta
 
 - Await `system.ready` before the first draw. Generation runs in workers.
 - Call `system.update(camera, seconds)` before every draw.
+- Set `renderer.toneMapping = THREE.ACESFilmicToneMapping`.
 - The planet has radius `system.radius` and starts at the origin. Move it with `system.scene.position`. Do not scale it.
 - Serve over HTTP. Workers do not load from `file:`.
 - Call `system.dispose()` when you are done with it.
