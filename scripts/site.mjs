@@ -40,8 +40,10 @@ export async function startSite({ host = loopback, port, docsPort } = {}) {
       },
     })
     await lab.listen()
+    const [origin, ...networkOrigins] = [...lab.resolvedUrls.local, ...lab.resolvedUrls.network].map(url => new URL(url).origin)
     return {
-      origin: new URL(lab.resolvedUrls.local[0] ?? lab.resolvedUrls.network[0]).origin,
+      origin,
+      networkOrigins,
       docsPort: actualDocsPort,
       close: async () => {
         await lab.close()
@@ -124,8 +126,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const mode = process.argv[2]
   if (mode === 'build') await buildSite()
   else {
+    const args = process.argv.slice(3).map((arg, index, allArgs) => {
+      const next = allArgs[index + 1]
+      return arg === '--host' && (next === undefined || next.startsWith('-')) ? '--host=0.0.0.0' : arg
+    })
     const { values } = parseArgs({
-      args: process.argv.slice(3),
+      args,
       options: { host: { type: 'string' }, port: { type: 'string' }, 'docs-port': { type: 'string' } },
     })
     if (values.host === '') throw new Error('--host requires an address')
@@ -133,6 +139,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const docsPort = values['docs-port'] === undefined ? undefined : Number(values['docs-port'])
     const site = mode === 'dev' ? await startSite({ host: values.host, port, docsPort }) : await staticServer('site', port ?? 5356)
     console.log(`Planetory: ${site.origin}/lab/planet-viewer.html?mute=1`)
+    for (const origin of site.networkOrigins ?? []) console.log(`  Network: ${origin}/lab/planet-viewer.html?mute=1`)
     for (const signal of ['SIGINT', 'SIGTERM'])
       process.once(signal, async () => {
         await site.close()

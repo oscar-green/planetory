@@ -22,7 +22,9 @@ yarn lab
 
 Open the wizard URL printed in the terminal. The lab serves the current checkout and reloads as you edit. It uses port 5353 when available and picks a free port otherwise. Open `/docs/` on the same server for the VitePress guide.
 
-To open the lab from another device on your tailnet, pass this computer's Tailscale IP. Replace the example address with yours and open the printed URL on the other device.
+Run `yarn lab --host` to listen on all IPv4 interfaces. Open the printed network URL that uses this computer's Tailscale IP from another device on your tailnet.
+
+To listen only on your Tailscale interface, pass its IP explicitly. Replace the example address with yours.
 
 ```sh
 yarn lab --host 100.100.100.101
