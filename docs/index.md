@@ -2,7 +2,7 @@
 
 Planetory draws a procedural planet with air, weather, moons and rings on your three.js renderer. You pick a kind and a seed. You own the camera and the clock.
 
-![A generated Planetory world](images/planet.png)
+![A generated Planetory world](images/planet.webp)
 
 ## Install
 

@@ -2,7 +2,7 @@
 
 Procedural planets for three.js. A kind and a seed give you terrain, oceans, air, weather, moons and rings.
 
-![A generated planet](docs/images/planet.png)
+![A generated planet](docs/images/planet.webp)
 
 ## Install
 

@@ -77,6 +77,7 @@ export async function staticServer(root, port = 0) {
           '.html': 'text/html',
           '.css': 'text/css',
           '.png': 'image/png',
+          '.webp': 'image/webp',
           '.svg': 'image/svg+xml',
           '.json': 'application/json',
           '.ts': 'text/plain',
