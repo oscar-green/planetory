@@ -133,7 +133,7 @@ Settlement lights draw from a settlement map the surface worker bakes beside the
 land maps ([settlements.ts](../src/surface/settlements.ts)): cities placed by
 habitability and ranked by size, least-cost roads between neighbours, towns
 along roads and coasts. The map stores light density and each texel's nearest
-road as a line, so roads stay thin when magnified. Magnified light breaks into
+road as a line, so roads stay thin when magnified. Magnified light gathers into soft
 clusters and point lights that keep the baked mean; seen close, metro cores are
 held below white so their fabric shows. `low` draws no point lights. The
 `cityLights` strength stays live.

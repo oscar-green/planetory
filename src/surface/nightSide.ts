@@ -95,9 +95,9 @@ float lightningFlash(vec3 n, float cloud) {
  * (settlements.ts): light density plus roads stored as local lines. The four
  * texels around a point are fetched once; density is filtered bilinearly and
  * each texel's road line is evaluated at the point, so roads stay thin when
- * magnified. Magnified light breaks into lit blocks and dark gaps with a
- * street grain, keeping its mean; unresolved roads spread to about a pixel at
- * the same total light, so nothing shimmers.
+ * magnified. Magnified light gathers into soft clusters and then point
+ * lights, keeping its mean; unresolved roads spread to about a pixel at the
+ * same total light, so nothing shimmers.
  */
 export const cityLightSampling = /* glsl */ `
 uniform highp sampler2D uSettlements;
@@ -130,22 +130,25 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
   if(light+road<=0.001) return vec3(0.0);
   // Seen close, a metro's core is held below white so its blocks and lights show.
   light=mix(light,light/(1.0+light/1.5),1.0-smoothstep(0.15,0.6,pixel));
-  // Magnified light breaks into clusters: three levels of a multiplicative
-  // cascade each keep a share of their parent, lit where the noise clears it,
-  // and scale the rest up, so the mean holds and lit ground is uniformly bright.
+  // Magnified light gathers into clusters: three levels of a lognormal cascade,
+  // each a smooth lumpy multiplier that averages one, so the mean holds and
+  // every cluster has a bright middle and a soft edge rather than a cut-out.
+  // Sparse light gathers hard into a few places; dense light only ripples.
   vec3 q=n*texelsPerRadian;
   // A quarter stays as smooth glow, so clusters keep a halo.
   float detail=light*0.75;
-  float built=clamp(light/2.4,0.012,0.82);
-  float share=pow(built,0.3333);
+  float gather=mix(10.0,3.5,smoothstep(0.02,1.2,light));
   float scale=1.6;
+  mat3 turn=mat3(1.0);
   for(int k=0;k<3;k++) {
     float resolved=1.0-smoothstep(0.3,0.75,pixel*scale);
     if(resolved<=0.0) break;
-    float noise=smoothstep(0.2,0.8,terrainNoise(q*scale+float(k)*17.3)*0.7+terrainNoise(q*scale*2.3-float(k)*5.1)*0.3);
-    float lit=smoothstep(1.0-share-0.15,1.0-share+0.15,noise);
-    detail*=mix(1.0,lit/share,resolved);
-    scale*=3.0;
+    vec3 at=turn*q*scale;
+    float noise=terrainNoise(at+float(k)*17.3)*0.7+terrainNoise(at*2.3-float(k)*5.1)*0.3-0.5;
+    // The noise is near normal with deviation 0.145; subtracting half the variance keeps the mean at one.
+    float strength=gather*resolved;
+    detail*=exp(strength*noise-strength*strength*0.0105);
+    scale*=3.0;turn=FORGE_TURN*turn;
   }
 #if PLANET_DETAIL_LAYERS >= 2
   // Point lights where they are resolved; they average one.
