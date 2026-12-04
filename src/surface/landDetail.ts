@@ -54,13 +54,16 @@ export function createLandDetail() {
     rivers: blank(THREE.NearestFilter, [0, 0, 128, 128]),
     water: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     light: blank(THREE.LinearFilter, [0, 0, 0, 0]),
+    lights: blank(THREE.NearestFilter, [0, 0, 0, 0]),
   }
   const uniforms = {
     uRivers: { value: empty.rivers as THREE.Texture },
     uLandWater: { value: empty.water as THREE.Texture },
     uLandLight: { value: empty.light as THREE.Texture },
+    /** The settlement map night lights draw from (settlements.ts). */
+    uSettlements: { value: empty.lights as THREE.Texture },
   }
-  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light]
+  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights]
   function map(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, filter: THREE.MagnificationTextureFilter) {
     const texture = new THREE.DataTexture(pixels, width, height)
     texture.wrapS = THREE.RepeatWrapping
@@ -77,11 +80,12 @@ export function createLandDetail() {
     /** Uploads to stage with the surface. */
     install(data: PlanetPixels): THREE.Texture[] {
       const land: LandMaps | undefined = data.land
-      if (!land) return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value]
+      if (!land) return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value, uniforms.uSettlements.value]
       uniforms.uRivers.value = map(land.rivers, data.width, data.height, THREE.NearestFilter)
       uniforms.uLandWater.value = map(land.water, data.width, data.height, THREE.LinearFilter)
       uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * 3, THREE.LinearFilter)
-      return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value]
+      uniforms.uSettlements.value = map(land.lights, data.width, data.height, THREE.NearestFilter)
+      return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value, uniforms.uSettlements.value]
     },
     dispose() {
       textures.forEach(texture => texture.dispose())

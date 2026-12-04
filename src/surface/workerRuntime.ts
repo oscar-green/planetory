@@ -3,7 +3,7 @@ import { crossOriginWorker } from '../crossOrigin.js'
 import { isGasBody, parsePlanetBody, type PlanetBody } from '../generator/body.js'
 import type { PlanetDefinition } from '../generator/definition.js'
 import { assembleBands, FIELD_HEIGHT, generateBand, generatePlanetPixels, type FieldBand } from '../generator/surfaceField.js'
-import { terrainPlan, type TerrainPlan } from '../generator/tectonic.js'
+import { linearColour, terrainPlan, type TerrainPlan } from '../generator/tectonic.js'
 import type { PlanetPixels } from './data.js'
 import { airOptics, airOpticsKey, solidAirTables, type PlanetAir } from './airTables.js'
 import { readSurfaceCache, writeSurfaceCache } from './cache.js'
@@ -19,6 +19,7 @@ import {
   type LandMaps,
   type LandTiming,
 } from './landMaps.js'
+import { buildSettlements } from './settlements.js'
 
 /** A band of field rows for a helper worker; solid bands carry the world's plan. */
 type BandRequest = { kind: 'band'; body: PlanetBody; first: number; end: number; plan?: TerrainPlan }
@@ -99,6 +100,14 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     sea = body.terrain.sea
   const { rivers, water, shading } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
   const drained = performance.now()
+  const palette = {
+    snow: linearColour(body.palette.snow),
+    tundra: linearColour(body.palette.tundra),
+    rock: linearColour(body.palette.rock),
+    desert: linearColour(body.palette.desert),
+  }
+  const lights = buildSettlements(field, biomes, rivers, data.width, data.height, sea, body.terrain.seed, palette).map
+  const settled = performance.now()
   const relief = shadingRelief(shading, sea)
   const pool = helpersFailed ? [] : helpers.slice(0, helperCount())
   const rows = Math.ceil(LIGHT_TILE_HEIGHT / Math.max(1, pool.length))
@@ -125,8 +134,9 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     rivers,
     water,
     light: assembleLight(bands, reliefTile(shading, data.width, data.height, sea)),
+    lights,
   }
-  return { maps, timing: { drainage: drained - started, horizons: performance.now() - drained } }
+  return { maps, timing: { drainage: drained - started, settlements: settled - drained, horizons: performance.now() - settled } }
 }
 
 // A reused worker builds each kind of air once.
@@ -184,7 +194,15 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
           field: data.field.slice(),
           ...(data.biomes ? { biomes: data.biomes.slice() } : {}),
           ...(data.land
-            ? { land: { ...data.land, rivers: data.land.rivers.slice(), water: data.land.water.slice(), light: data.land.light.slice() } }
+            ? {
+                land: {
+                  ...data.land,
+                  rivers: data.land.rivers.slice(),
+                  water: data.land.water.slice(),
+                  light: data.land.light.slice(),
+                  lights: data.land.lights.slice(),
+                },
+              }
             : {}),
         })
       const timing: SurfaceTiming = {
@@ -197,7 +215,7 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       }
       data.air = air?.tables
       data.airKey = air?.key
-      const landBuffers = data.land ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer] : []
+      const landBuffers = data.land ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer] : []
       self.postMessage(
         { data, timing },
         {
