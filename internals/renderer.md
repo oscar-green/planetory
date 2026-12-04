@@ -81,7 +81,14 @@ while ambient night fill remains. Cloud ambient light uses a restrained world
 grade independently of ground skylight; air composites over both. Ground
 coupling reads the current canonical height and moisture, including plate terrain;
 no weather snapshot is pinned to a former terrain field.
-Moon detail is drawn by the moon's shader in the moon's own frame.
+Moon detail is drawn by the moon's shader in the moon's own frame
+([moonSurface.ts](../src/surface/moonSurface.ts)). Moons are built like the
+planets: one terrain of highlands, basins and impacts, a flood level that fills
+its lowlands with plains (lava seas, clean ice, molten rock that glows), and a
+kind that is only a palette and a few numbers over that shared geology. Craters
+have ages; ones older than the plains survive there as ghosts. Sunlight on a
+moon follows a lunar-Lambert law, so a full moon is not limb-darkened, and its
+night side is nearly as dark as a planet's.
 
 ## Atmosphere
 

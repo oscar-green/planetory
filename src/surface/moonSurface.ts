@@ -19,103 +19,190 @@ export function moonKind(planetSeed: number, index: number): MoonKind {
   return 'grey'
 }
 
+type Rgb = readonly [number, number, number]
+/**
+ * A kind is a palette and a few numbers over one shared geology, the way a
+ * planet's climate dresses one shared terrain. Colours multiply the moon's tint.
+ */
+type MoonLook = Readonly<{
+  /** Old cratered highlands, and the shade their provinces drift toward. */
+  high: Rgb
+  highAlt: Rgb
+  /** The plains that flood the lowlands, and a second unit of them. */
+  low: Rgb
+  lowAlt: Rgb
+  /** Fresh ejecta and rays. */
+  fresh: Rgb
+  /** Stain on ground just above the plains, and its strength. */
+  halo: readonly [number, number, number, number]
+  /** Height the plains rise to, in the broad terrain's units: higher floods more. */
+  flood: number
+  /** Light the plains give off themselves: molten rock. */
+  glow?: Rgb
+  /** How bright rays and fresh ejecta are, 0..1. */
+  rays: number
+  /** Crater density, 0..1. */
+  craters: number
+  /** Highland ruggedness. */
+  rugged: number
+}>
+const LOOKS: Readonly<Record<MoonKind, MoonLook>> = {
+  // Bright anorthosite highlands, dark basalt seas.
+  grey: {
+    high: [1.02, 1.01, 1],
+    highAlt: [0.86, 0.86, 0.87],
+    low: [0.4, 0.41, 0.45],
+    lowAlt: [0.5, 0.48, 0.46],
+    fresh: [1.45, 1.45, 1.45],
+    halo: [0.6, 0.6, 0.62, 0.25],
+    flood: -0.06,
+    rays: 0.35,
+    craters: 1,
+    rugged: 1,
+  },
+  // Dusty ochre uplands over dark, wind-swept basalt plains.
+  rust: {
+    high: [1.08, 0.76, 0.55],
+    highAlt: [0.84, 0.56, 0.4],
+    low: [0.52, 0.36, 0.29],
+    lowAlt: [0.66, 0.44, 0.32],
+    fresh: [1.35, 1.05, 0.82],
+    halo: [0.9, 0.6, 0.42, 0.3],
+    flood: -0.12,
+    rays: 0.3,
+    craters: 0.9,
+    rugged: 1.2,
+  },
+  // Old, dirty ice highlands and young, clean ice plains.
+  icy: {
+    high: [1.02, 0.97, 0.9],
+    highAlt: [0.8, 0.72, 0.63],
+    low: [1.3, 1.34, 1.4],
+    lowAlt: [1.16, 1.24, 1.34],
+    fresh: [1.5, 1.52, 1.55],
+    halo: [1.2, 1.2, 1.2, 0.25],
+    flood: 0.03,
+    rays: 0.4,
+    craters: 0.5,
+    rugged: 0.7,
+  },
+  // Dark basalt crust stained with sulphur, around seas of molten rock.
+  volcanic: {
+    high: [0.4, 0.35, 0.31],
+    highAlt: [0.95, 0.7, 0.34],
+    low: [0.07, 0.06, 0.06],
+    lowAlt: [0.12, 0.075, 0.06],
+    fresh: [1.2, 1.1, 0.9],
+    halo: [1.0, 0.5, 0.2, 0.7],
+    glow: [1.0, 0.26, 0.03],
+    flood: -0.14,
+    rays: 0.2,
+    craters: 0.3,
+    rugged: 1.2,
+  },
+  // Carbon-dark regolith; impacts dig up bright ice.
+  dark: {
+    high: [0.3, 0.285, 0.27],
+    highAlt: [0.38, 0.33, 0.29],
+    low: [0.22, 0.22, 0.23],
+    lowAlt: [0.27, 0.255, 0.25],
+    fresh: [1.5, 1.5, 1.55],
+    halo: [0.4, 0.4, 0.4, 0],
+    flood: -0.2,
+    rays: 0.35,
+    craters: 1,
+    rugged: 1,
+  },
+}
+
 /*
  * Procedural albedo and exactly-lit relief for a moon, evaluated per fragment
- * in the moon's own frame. Multi-scale impact craters (bowls, rims, peaks,
- * ejecta, rays), plus per-kind features: Europa-like lineae, Io-like calderas,
- * Mars-like dust, or dark carbonaceous regolith. Craters fade before they would
- * be smaller than a pixel.
+ * in the moon's own frame, built the way the planets are: one terrain, a level
+ * that floods it, and colour that follows the result. Broad highlands and
+ * basins plus the largest impacts make the terrain; plains (lava seas, or
+ * clean ice) fill everything below the flood level, so they have real shores,
+ * fill old craters and leave islands. Later, smaller impacts land on both.
+ * Detail fades before it would be smaller than a pixel.
  */
 const moonSampling = /* glsl */ `
-uniform int uMoonKind;
 uniform float uMoonSeed;
-uniform vec3 uMoonTint;
+uniform vec3 uMoonTint, uMoonHigh, uMoonHighAlt, uMoonLow, uMoonLowAlt, uMoonFresh, uMoonGlow;
+uniform vec4 uMoonHalo, uMoonShape;
 ${forgeNoise}
 ${forgeCraters}
-vec3 moonSurface(vec3 b, float fp, out vec3 grad) {
+const float MOON_RELIEF = 0.02;
+vec3 moonSurface(vec3 b, float fp, out vec3 grad, out float glow) {
   vec3 o = forgeHash3(vec3(uMoonSeed, 7.0, 1.0)) * 64.0;
-  float fresh = 0.0, floorMask = 0.0;
-  float density = uMoonKind == 2 ? 0.12 : uMoonKind == 3 ? 0.0 : 1.0;
-  vec4 h = fbmd(b + o, 2.5, 6, 0.5, fp) * 0.008;
-  float maria = uMoonKind == 0 ? smoothstep(0.0, 0.18, fbmd(b + o + 40.0, 1.1, 4, 0.55, fp).x) : 0.0;
-  if (density > 0.0) {
-    h += craterOctave(b, 3.0, 0.45 * density, uMoonSeed + 1.0, fp, fresh, floorMask);
-    h += craterOctave(b, 7.0, 0.45 * density, uMoonSeed + 2.0, fp, fresh, floorMask) * (1.0 - maria * 0.8);
-    h += craterOctave(b, 16.0, 0.55 * density, uMoonSeed + 3.0, fp, fresh, floorMask);
-    h += craterOctave(b, 37.0, 0.65 * density, uMoonSeed + 4.0, fp, fresh, floorMask);
-    h += craterOctave(b, 85.0, 0.7 * density, uMoonSeed + 5.0, fp, fresh, floorMask);
-  }
-  vec4 mottle = fbmd(b + o + 90.0, 12.0, 5, 0.55, fp);
-  vec3 albedo = uMoonTint * (0.85 + 0.3 * (mottle.x * 0.5 + 0.5));
-  if (uMoonKind == 0) albedo = mix(albedo, albedo * vec3(0.45, 0.46, 0.5), maria);
-  if (uMoonKind == 1) albedo *= mix(vec3(1.25, 0.72, 0.5), vec3(0.75, 0.48, 0.36), smoothstep(-0.1, 0.25, fbmd(b + o + 20.0, 1.8, 5, 0.55, fp).x));
-  if (uMoonKind == 4) albedo *= vec3(0.42, 0.4, 0.38);
-  if (uMoonKind == 2) {
-    albedo = mix(vec3(0.7, 0.62, 0.52), vec3(0.78, 0.8, 0.82), smoothstep(-0.2, 0.5, mottle.x)) * (uMoonTint.g + 0.3);
-    // Rust-stained chaos regions, then lineae: long fractures that each follow
-    // an arc of a great or small circle, gently bent, tapering to nothing at
-    // both ends. Bands narrower than a pixel fade instead of breaking into dashes.
-    albedo *= mix(vec3(1.0), vec3(0.8, 0.66, 0.55), smoothstep(-0.05, 0.45, fbmd(b + o + 55.0, 1.5, 5, 0.55, fp).x) * 0.55);
-    vec3 bent = normalize(b + 0.035 * noised(b * 1.1 + o + 50.0).yzw + 0.003 * noised(b * 8.0 + o).yzw);
-    float stain = 0.0;
-    for (int i = 0; i < 22; i++) {
-      vec3 r = forgeHash3(vec3(uMoonSeed, float(i), 3.0)), s = forgeHash3(vec3(uMoonSeed, float(i), 9.0));
-      vec3 t = forgeHash3(vec3(uMoonSeed, float(i), 15.0));
-      vec3 axis = normalize(r * 2.0 - 0.99);
-      float offset = (s.x - 0.5) * 0.8;
-      vec3 across = normalize(cross(axis, vec3(0.31, 1.0, 0.17)));
-      vec3 mid = (across * cos(t.y * 6.2832) + cross(axis, across) * sin(t.y * 6.2832)) * sqrt(1.0 - offset * offset) + axis * offset;
-      float span = mix(0.45, 1.9, s.z);
-      float reach = smoothstep(cos(span), cos(span * 0.55), dot(bent, mid));
-      float width = mix(0.0035, 0.02, t.x * t.x * t.x) * (0.35 + 0.65 * reach);
-      float soft = max(width, fp * 1.2);
-      float d = abs(dot(bent, axis) - offset);
-      float band = (1.0 - smoothstep(soft * 0.4, soft, d)) * reach * width / soft;
-      // Broad bands carry a paler stripe down the middle.
-      band *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, soft * 0.3, d)) * smoothstep(0.008, 0.015, width);
-      stain = 1.0 - (1.0 - stain) * (1.0 - band * mix(0.3, 0.8, s.y));
-    }
-    albedo = mix(albedo, albedo * vec3(0.52, 0.35, 0.26), stain);
-  }
-  if (uMoonKind == 3) {
-    vec4 t = fbmd(b + o + 30.0, 2.2, 6, 0.55, fp);
-    albedo = mix(vec3(0.8, 0.66, 0.22), vec3(0.72, 0.36, 0.12), smoothstep(-0.2, 0.4, t.x));
-    // Pale sulphur-dioxide frost plains.
-    albedo = mix(albedo, vec3(0.86, 0.82, 0.66), smoothstep(0.1, 0.5, fbmd(b + o + 70.0, 3.1, 5, 0.55, fp).x) * 0.55);
-    // Vents sit at hashed directions rather than in lattice cells, so a plume
-    // ring is whole however far it reaches. Each is a ragged dark caldera in
-    // an apron of cooled flows; about half also wear a ring of plume fallout.
-    float flow = fbmd(b + o + 110.0, 9.0, 4, 0.55, fp).x;
-    for (int i = 0; i < 20; i++) {
-      vec3 r = forgeHash3(vec3(uMoonSeed, float(i), 21.0)), s = forgeHash3(vec3(uMoonSeed, float(i), 27.0));
-      float size = mix(0.012, 0.038, s.x * s.x);
-      float d = distance(b, normalize(r * 2.0 - 0.99)) / size;
-      if (d > 8.0) continue;
-      float ring = exp(-pow((d * (1.0 + 0.3 * flow) - mix(3.0, 4.6, s.z)) / 1.1, 2.0)) * step(0.5, s.y);
-      albedo = mix(albedo, s.y > 0.85 ? vec3(0.9, 0.86, 0.72) : vec3(0.62, 0.17, 0.06), ring * 0.7);
-      // Flows run out furthest where the noise dips, so no two aprons match.
-      albedo *= 1.0 - 0.7 * (1.0 - smoothstep(0.0, 1.0, (d - 1.0) / 2.6 + flow * 1.6 + 0.25));
-      float edge = max(0.15, fp / size);
-      albedo = mix(albedo, vec3(0.05, 0.04, 0.035), 1.0 - smoothstep(1.0 - edge, 1.0 + edge, d * (1.0 + 0.4 * flow)));
-    }
-  }
-  albedo *= 1.0 - floorMask * 0.08;
-  albedo = mix(albedo, albedo * 1.5, clamp(fresh, 0.0, 1.0) * 0.5);
+  float fresh = 0.0, floorMask = 0.0, density = uMoonShape.y;
+  vec4 h = fbmd(b + o, 1.15, 6, 0.52, fp) * MOON_RELIEF;
+  vec4 basins = craterOctave(b, 2.6, 0.5 * density, uMoonSeed + 1.0, fp, 0.0, fresh, floorMask);
+  // The shore is where the terrain crosses the flood level; dividing by the
+  // slope turns height into distance, so it is one soft pixel wide at any zoom.
+  // Basins count for less than their depth: one alone in the highlands stays dry.
+  vec4 sill = h + basins * 0.4;
+  float level = uMoonShape.x * MOON_RELIEF, above = sill.x - level;
+  float slope = max(length(sill.yzw - b * dot(sill.yzw, b)), 0.02);
+  float plain = 1.0 - smoothstep(-1.0, 1.0, above / (slope * max(fp * 0.8, 0.0012)));
+  fresh *= 1.0 - plain; floorMask *= 1.0 - plain;
+  h += basins + erodedd(b + o + 30.0, 6.0, 7, fp) * 0.006 * uMoonShape.z;
+  h = mix(h, vec4(level, vec3(0.0)), plain);
+  h += craterOctave(b, 5.5, 0.7 * density, uMoonSeed + 2.0, fp, plain, fresh, floorMask);
+  h += craterOctave(b, 11.0, 0.85 * density, uMoonSeed + 3.0, fp, plain, fresh, floorMask);
+  h += craterOctave(b, 20.0, density, uMoonSeed + 4.0, fp, plain, fresh, floorMask);
+  h += craterOctave(b, 36.0, density, uMoonSeed + 5.0, fp, plain, fresh, floorMask);
+  h += craterOctave(b, 64.0, density, uMoonSeed + 6.0, fp, plain, fresh, floorMask);
+  h += craterOctave(b, 115.0, density, uMoonSeed + 7.0, fp, plain, fresh, floorMask);
+
+  float province = fbmd(b + o + 90.0, 2.4, 5, 0.55, fp).x;
+  float grain = fbmd(b + o + 140.0, 26.0, 4, 0.6, fp).x;
+  vec3 high = mix(uMoonHigh, uMoonHighAlt, smoothstep(-0.2, 0.3, province));
+  // Ground just above the plains is stained by them.
+  high = mix(high, uMoonHalo.rgb, uMoonHalo.a * exp(-max(above, 0.0) / (0.12 * MOON_RELIEF)));
+  vec3 low = mix(uMoonLow, uMoonLowAlt, smoothstep(-0.06, 0.06, fbmd(b + o + 200.0, 3.2, 4, 0.5, fp).x));
+  vec3 albedo = mix(high * (1.0 + 0.1 * grain), low * (1.0 + 0.05 * grain), plain);
+  // Steep walls shed their dust and show brighter rock.
+  albedo *= 1.0 + 0.12 * min(length(h.yzw - b * dot(h.yzw, b)), 0.6) - floorMask * 0.06;
+  // Molten plains glow along their shores and where the crust is thin.
+  float hot = smoothstep(0.28, 0.62, fbmd(b + o + 260.0, 9.0, 5, 0.55, fp).x);
+  glow = plain * (0.015 + 0.985 * max(hot * hot, exp(min(above, 0.0) / (slope * 0.006))));
+  albedo = mix(albedo, uMoonFresh, clamp(fresh, 0.0, 1.0) * uMoonShape.w);
   grad = h.yzw;
-  return albedo;
+  return min(albedo * uMoonTint, vec3(0.96));
 }
 `
 
+/*
+ * Dusty airless ground is not a matte ball: it throws light back toward the
+ * sun, so a full moon is nearly as bright at its edge as at its centre
+ * (lunar-Lambert, McEwen 1991). Applied to the system's own sunlight; the fill
+ * light is cut so the night side is as dark as a planet's.
+ */
+const MOON_PHOTOMETRY = /* glsl */ `
+  vec3 moonSmooth = normalize(vNormal), moonView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+  float moonSunward = max(dot(moonSmooth, normalize((viewMatrix * vec4(uSunWorld, 0.0)).xyz)), 0.0);
+  reflectedLight.directDiffuse *= min(0.35 + 1.3 / (moonSunward + max(dot(moonSmooth, moonView), 0.0) + 0.12), 2.0);
+  reflectedLight.indirectDiffuse *= 0.4;`
+
 export function applyMoonSurface(material: THREE.MeshStandardMaterial, kind: MoonKind, seed: number, tint: THREE.Color) {
+  const look = LOOKS[kind]
   const uniforms = {
-    uMoonKind: { value: MOON_KINDS.indexOf(kind) },
     uMoonSeed: { value: (seed % 997) + 1 },
     uMoonTint: { value: new THREE.Vector3(tint.r, tint.g, tint.b) },
+    uMoonHigh: { value: new THREE.Vector3(...look.high) },
+    uMoonHighAlt: { value: new THREE.Vector3(...look.highAlt) },
+    uMoonLow: { value: new THREE.Vector3(...look.low) },
+    uMoonLowAlt: { value: new THREE.Vector3(...look.lowAlt) },
+    uMoonFresh: { value: new THREE.Vector3(...look.fresh) },
+    uMoonHalo: { value: new THREE.Vector4(...look.halo) },
+    // The flood level wanders with the seed, so moons of one kind differ in how much is sea.
+    uMoonShape: { value: new THREE.Vector4(look.flood + (((seed * 37) % 101) / 100 - 0.5) * 0.12, look.craters, look.rugged, look.rays) },
+    uMoonGlow: { value: new THREE.Vector3(...(look.glow ?? [0, 0, 0])) },
   }
   const previous = material.onBeforeCompile.bind(material)
   material.onBeforeCompile = (shader, renderer) => {
     previous(shader, renderer)
     Object.assign(shader.uniforms, uniforms)
+    const sunLit = shader.fragmentShader.includes('uSunWorld')
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMoonDir, vMoonX, vMoonY, vMoonZ;')
       .replace(
@@ -130,8 +217,13 @@ export function applyMoonSurface(material: THREE.MeshStandardMaterial, kind: Moo
         '#include <map_fragment>',
         `
   vec3 moonDir = normalize(vMoonDir), moonGrad;
-  float moonFootprint = max(length(dFdx(moonDir)), length(dFdy(moonDir)));
-  diffuseColor.rgb *= moonSurface(moonDir, moonFootprint, moonGrad);`,
+  float moonFootprint = max(length(dFdx(moonDir)), length(dFdy(moonDir))), moonGlow;
+  diffuseColor.rgb *= moonSurface(moonDir, moonFootprint, moonGrad, moonGlow);`,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+  totalEmissiveRadiance += uMoonGlow * moonGlow;${sunLit ? MOON_PHOTOMETRY : ''}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
