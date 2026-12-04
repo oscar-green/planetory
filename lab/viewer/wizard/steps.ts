@@ -26,11 +26,8 @@ export type LayerId =
 export type StepId = LayerId | 'layers' | 'reveal'
 
 export type Option = { id: string; label: string }
-/** Pick one option, step through seeds, or set a count (a whole-number field of the world). */
-export type Choice =
-  | { id: string; label: string; options: Option[] }
-  | { id: 'seed'; label: string; seed: true }
-  | { id: CountKey; label: string; count: CountKey; noun: string }
+/** Pick one option, or set a count (a whole-number field of the world). The seed is not a choice: the front door picks one. */
+export type Choice = { id: string; label: string; options: Option[] } | { id: CountKey; label: string; count: CountKey; noun: string }
 export type CountKey = 'plates' | 'stormCount'
 export type Step = { id: StepId; title: string; short: string; text: string; choices: Choice[] }
 
@@ -39,7 +36,6 @@ const relative = (lower: string, higher: string): Option[] => [
   { id: 'default', label: 'Default' },
   { id: 'higher', label: higher },
 ]
-const SEED: Choice = { id: 'seed', label: 'Seed', seed: true }
 const MOONS: Choice = { id: 'moons', label: 'Moons', options: [0, 1, 2, 3, 4].map(n => ({ id: String(n), label: String(n) })) }
 const RINGS: Choice = {
   id: 'rings',
@@ -57,8 +53,11 @@ const SOLID: Step[] = [
     id: 'seed',
     title: 'A kind and a seed',
     short: 'Seed',
-    text: 'Every world starts as a kind of planet and a number. The same two always build the same planet.',
-    choices: [{ id: 'kind', label: 'Kind', options: [] }, { id: 'style', label: 'Style', options: [] }, SEED],
+    text: '',
+    choices: [
+      { id: 'kind', label: 'Kind', options: [] },
+      { id: 'style', label: 'Style', options: [] },
+    ],
   },
   {
     id: 'plates',
@@ -143,7 +142,7 @@ const SOLID: Step[] = [
 ]
 
 const GAS: Step[] = [
-  { ...SOLID[0], text: 'A gas giant has no ground: only cloud bands, winds and storms around a deep atmosphere.' },
+  SOLID[0],
   {
     id: 'bands',
     title: 'Cloud bands',
@@ -176,7 +175,7 @@ const FINAL: Step[] = [
     id: 'layers',
     title: 'All layers',
     short: 'All',
-    text: '',
+    text: 'Every layer of the planet as a map sheet. Choose a sheet to go back to its step.',
     choices: [],
   },
   {
@@ -318,10 +317,6 @@ function changeKindKeepingSeed(world: WorldDescription, kind: KindId) {
   return parseWorld(next)
 }
 
-export function withSeed(world: WorldDescription, seed: number): WorldDescription {
-  return parseWorld({ ...world, seed: seed >>> 0 })
-}
-
 /* -------------------------------------------------------------- counts --- */
 
 /** The count's range in the world format. */
@@ -346,26 +341,28 @@ export function withCount(world: WorldDescription, key: CountKey, value: number)
 
 /* ------------------------------------------------------------- address --- */
 
-/** The world the front door starts from. */
-export const FIRST_WORLD: WorldDescription = newWorld('continents', 7)
+/** The world the front door starts from: the first kind with a seed nobody chose. */
+export const firstWorld = (seed: number): WorldDescription => newWorld('continents', seed >>> 0)
+export const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
 
 export type WizardAddress = { step: StepId; world: WorldDescription }
 
 /**
  * Where the page starts: the wizard when the address names a wizard step or
- * no world at all, otherwise the editor. A broken wizard world starts over.
+ * no world at all, otherwise the editor. No world, or a broken wizard world,
+ * starts over from `seed` (a random one unless given).
  */
-export function readWizard(search: string): WizardAddress | undefined {
+export function readWizard(search: string, seed = randomSeed()): WizardAddress | undefined {
   const q = new URLSearchParams(search)
   const step = q.get('wizard')
   const hasWorld = [...q.keys()].some(key => key !== 'mute' && key !== 'wizard')
   if (step === null && hasWorld) return undefined
-  let world = FIRST_WORLD
+  let world = firstWorld(seed)
   if (q.has('kind'))
     try {
       world = worldFromParams(new URLSearchParams([...q].filter(([key]) => key !== 'mute' && key !== 'wizard')))
     } catch {
-      world = FIRST_WORLD
+      world = firstWorld(seed)
     }
   const steps = stepsFor(world)
   return { step: steps.find(s => s.id === step)?.id ?? 'seed', world }

@@ -9,7 +9,9 @@ chooses a new seed. **All layers** and **Skip to editor** remain available.
 
 Solid steps cover seed, plates, terrain, climate, water, light, air, weather,
 companions and all layers. Gas steps cover seed, bands, flow, storms, companions
-and all layers. Only the first step offers the seed. Choices edit the world
+and all layers. No step asks for the seed: an address with no world gets the
+first kind and a random seed, written to the address at once so a refresh shows
+the same planet; the seed can be set in the editor. Choices edit the world
 description. The plates step asks for a number of plates and the storms step for
 a number of storms (`plates` and `stormCount`, see the world format). The field
 states its minimum and maximum, − and + switch off at the ends, and a typed
@@ -20,13 +22,20 @@ Every step but the reveal has technical notes, **How it works**
 (`lab/viewer/wizard/tech.ts`): a sentence of context and the named techniques
 the package uses for that layer of the real planet (not for the wizard's
 illustrations), short enough to read in the step and specific enough to look
-up. On a desktop they sit in a box of their own above the step card, open at
-first; its heading folds the box down to that heading and the choice is
-remembered (`localStorage`, `planetory.wizard.tech`). A window too short for
-both squeezes the notes, never the card. At phone width there is no second box:
-the card has two tabs, **Step** and **How it works**, and the second replaces
-the step's text and choices with the notes. The tab is kept from step to step,
-and Back and Next stay in view on both.
+up.
+
+On a desktop the left column holds the step card at the top and How it works
+at the bottom. The card is the same size on every step, the tallest any step of
+a solid or a gas world needs (measured, not a constant), so its title and its
+Back and Next buttons never move. How it works is as tall as its text, or as
+the room under the card when that is less, and then its text scrolls inside
+the box with the scrollbar clear of the rounded corners; its heading folds the
+box down to that heading and the choice is remembered (`localStorage`,
+`planetory.wizard.tech`). At phone width there is no second box: the card has
+two tabs, **Step** and **How it works**, and the second replaces the step's
+text and choices with the notes. The card keeps one size there too (at most 58%
+of the screen) and only its body scrolls; the title, the tabs and the buttons
+stay still. The tab is kept from step to step.
 
 In **All layers** each sheet, with its label, is a button that opens its step;
 on the layer steps each row of the legend does the same. They take pointer
@@ -123,7 +132,7 @@ world, globe framing and clock zero, paused. The editor prepares underneath the
 last step; the reveal waits for readiness. Back from the editor returns to the
 layers step. Reduced motion disables drawing animations, sliding and curling;
 the reveal cuts to the prepared editor. At phone width the drawing sits above a
-card with a sticky Next action.
+card whose Back and Next stay at its foot.
 
 ## `createBlueprint(world, options?)`
 
@@ -177,8 +186,10 @@ transferring them relinquishes ownership in the sending realm.
 `npm run test:browser` checks the wizard's solid and gas walks, choices and
 counts that change the drawing on the next frame with no loading text, counts
 that clamp and switch their buttons off at the ends, sheets and legend rows
-that open their steps by pointer, keyboard and tap, how it works (folded and
-unfolded on a desktop, as the card's second tab on a phone), history,
+that open their steps by pointer, keyboard and tap, a card whose title and
+buttons stay in place on every step, how it works (under the card, folded and
+unfolded on a desktop; as the card's second tab on a phone, where only the body
+scrolls), a front door that picks its own seed, history,
 shared links, reveal world identity, phone width, reduced motion and continuously
 visible stage, then the editor and zoom/seam checks in real Chrome.
 `npm run test:browser -- --only zoom --repeat 3` repeats the unchanged seam limit

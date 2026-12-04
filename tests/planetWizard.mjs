@@ -205,7 +205,7 @@ export async function run({ browser, origin, artifacts }) {
   const checkKindLayout = async page => {
     const kinds = page.getByRole('radiogroup', { name: 'Kind', exact: true })
     const styles = page.getByRole('radiogroup', { name: 'Style', exact: true })
-    const seed = page.locator('.wz-seed input')
+    const next = page.locator('.wz-next')
     const bounds = await kinds.boundingBox()
     const styleBounds = await styles.boundingBox()
     expect(styleBounds.x).toBeGreaterThanOrEqual(bounds.x + bounds.width)
@@ -219,35 +219,69 @@ export async function run({ browser, origin, artifacts }) {
       expect(Math.abs(width - tiles[0][0])).toBeLessThanOrEqual(1)
       expect(height).toBe(tiles[0][1])
     }
-    const before = await seed.boundingBox()
+    const before = await next.boundingBox()
     await kinds.getByRole('radio', { name: 'Monsoon', exact: true }).click()
     await expect(styles).toHaveCount(0)
-    expect(await seed.boundingBox()).toEqual(before)
+    expect(await next.boundingBox()).toEqual(before)
     await kinds.getByRole('radio', { name: 'Continents', exact: true }).click()
     await expect(styles).toBeVisible()
-    await expect(page.locator('.wz-seed button')).toHaveCount(1)
+    // The seed is not asked for: the front door picks one.
+    await expect(page.locator('#wizard input')).toHaveCount(0)
+    await expect(page.locator('#wizard').getByRole('button', { name: 'Random' })).toHaveCount(0)
   }
+  /** Where the card, its title and its buttons are: the same on every step. */
+  const cardPlaces = page =>
+    page.evaluate(() =>
+      ['.wz-card', '.wz-card h2', '.wz-next'].map(selector => {
+        const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect()
+        return selector === '.wz-next' ? [y, height] : [x, y, width, height]
+      }),
+    )
 
   const { context, page } = await open()
   try {
-    // The front door: no world in the address starts the wizard, with a drawing at once.
+    // The front door: no world in the address starts the wizard, with a drawing at once and a seed of its own choosing.
     await page.goto(muted('/lab/planet-viewer.html', origin))
     await expect(page.locator('#wizard')).toBeVisible()
     await expect(page.locator('.wz-head nav')).toHaveCount(0)
     await expect(page.locator('.wz-card h2')).toHaveText('A kind and a seed')
     await expect(page.locator('.wz-next')).toHaveText('Next')
     await expect.poll(() => lit(page), { timeout: 2000 }).toBeGreaterThan(0.02)
+    const picked = new URL(page.url()).searchParams
+    expect(picked.get('kind')).toBe('continents')
+    expect(picked.get('seed')).toMatch(/^\d+$/)
+    // The address keeps the seed, so a refresh shows the same planet; the bare address picks another.
+    await page.reload()
+    expect(new URL(page.url()).searchParams.get('seed')).toBe(picked.get('seed'))
+    await page.goto(muted('/lab/planet-viewer.html', origin))
+    await expect(page.locator('#wizard')).toBeVisible()
+    expect(new URL(page.url()).searchParams.get('seed')).not.toBe(picked.get('seed'))
     await settled(page)
     await checkBrand(page)
+    // The rest of the walk is on one known world.
+    await page.goto(muted('/lab/planet-viewer.html?wizard=seed&kind=continents&seed=7', origin))
+    await settled(page)
     await checkKindLayout(page)
     await settled(page)
 
-    // How it works: a box of its own beside the card, open at first, that folds down to its heading and stays folded.
+    // How it works: a box of its own at the bottom of the column, under the card, open at first, as tall as its text;
+    // its heading folds it down to that heading and it stays folded.
     const tech = page.locator('.wz-tech')
     await expect(tech.locator('dt').first()).toHaveText('Integer hash')
     const techBox = await tech.boundingBox(),
-      cardBox = await page.locator('.wz-card').boundingBox()
-    expect(techBox.y + techBox.height).toBeLessThanOrEqual(cardBox.y)
+      cardBox = await page.locator('.wz-card').boundingBox(),
+      stageBox = await page.locator('.wz-stage').boundingBox()
+    expect(cardBox.y - stageBox.y).toBe(24)
+    expect(techBox.y).toBeGreaterThan(cardBox.y + cardBox.height)
+    expect(Math.round(stageBox.y + stageBox.height - (techBox.y + techBox.height))).toBe(24)
+    // Text and scrollbar stay inside the box's rounded corners.
+    const inset = await page.evaluate(() => {
+      const box = document.querySelector('.wz-tech').getBoundingClientRect(),
+        content = document.querySelector('.wz-tech-content').getBoundingClientRect()
+      return { right: box.right - content.right, bottom: box.bottom - content.bottom }
+    })
+    expect(inset.right).toBeGreaterThanOrEqual(5)
+    expect(inset.bottom).toBeGreaterThanOrEqual(12)
     await expect(page.locator('.wz-next')).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole('tab')).toHaveCount(0)
     await page.locator('.wz-tech-toggle').click()
@@ -260,11 +294,13 @@ export async function run({ browser, origin, artifacts }) {
     await page.goBack()
     await expect(tech.locator('dt').first()).toHaveText('Integer hash')
 
-    // Walk every solid step with the Next button; each is in the address.
+    // Walk every solid step with the Next button; each is in the address, and the card, its title and its buttons never move.
     const watching = watchStage(page)
+    const places = await cardPlaces(page)
     for (const [index, id] of SOLID_STEPS.entries()) {
       if (index > 0) await page.locator('.wz-next').click()
       await expect.poll(() => step(page) ?? 'seed').toBe(id)
+      expect(await cardPlaces(page), `${id} card in place`).toEqual(places)
       await settled(page)
       expect(await lit(page), `${id} drawn`).toBeGreaterThan(0.02)
       await checkBrand(page)
@@ -431,14 +467,14 @@ export async function run({ browser, origin, artifacts }) {
       await checkBrand(page)
       await capture(page, id === 'layers' ? 'gas-all-layers' : `gas-${String(index + 1).padStart(2, '0')}-${id}`)
     }
-    // A new seed, cold (nothing sketched for it), still answers on the next frame.
+    // Another kind, cold (nothing sketched for it), still answers on the next frame.
     await page.evaluate(() => window.planetoryWizard.forget())
     await page.locator('.wz-hit[data-layer=seed]').click()
     await expect.poll(() => step(page)).toBe('seed')
     await settled(page)
-    const seedAnswer = await answersNextFrame(page, page.locator('#wizard').getByRole('button', { name: 'Random', exact: true }))
-    expect(seedAnswer.still, 'the settled drawing holds still').toBe(true)
-    expect(seedAnswer.changed, 'a cold new seed shows on the next frame').toBe(true)
+    const coldAnswer = await answersNextFrame(page, page.locator('#wizard').getByRole('radio', { name: 'Ice giant', exact: true }))
+    expect(coldAnswer.still, 'the settled drawing holds still').toBe(true)
+    expect(coldAnswer.changed, 'a cold new world shows on the next frame').toBe(true)
     expect((await quietWhileChanging(page)).seen).toEqual([])
     await settled(page)
     await page.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
@@ -449,7 +485,7 @@ export async function run({ browser, origin, artifacts }) {
     await page.locator('.wz-next').click()
     await expect(page.locator('#wizard')).toBeHidden({ timeout: 120000 })
     expect(worldOf(page.url())).toBe(gasWorld)
-    await expect(page.locator('#world-name')).toContainText('Banded giant')
+    await expect(page.locator('#world-name')).toContainText('Ice giant')
     metrics.gas = await page.evaluate(() => window.planetoryWizard.metrics)
 
     // A shared link into the middle of the wizard opens that step.
@@ -468,6 +504,7 @@ export async function run({ browser, origin, artifacts }) {
   const phone = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
   try {
     const p = phone.page
+    let phonePlaces
     for (const id of ['seed', 'terrain', 'weather', 'layers']) {
       await p.goto(muted(`/lab/planet-viewer.html?wizard=${id}&kind=continents&seed=7`, origin))
       await settled(p)
@@ -476,14 +513,28 @@ export async function run({ browser, origin, artifacts }) {
       expect(await lit(p)).toBeGreaterThan(0.02)
       if (id === 'seed') await checkKindLayout(p)
       await capture(p, `phone-${id}`)
-      // The card's second tab swaps the step's text and choices for how it works; Next stays in view.
+      // The card's second tab swaps the step's text and choices for how it works. Only the body scrolls:
+      // the card, its title and its buttons stay exactly where they are, on both tabs and every step.
       await expect(p.locator('.wz-tech')).toBeHidden()
-      const text = p.locator('.wz-card > .wz-text')
-      if (id !== 'layers') await expect(text).toBeVisible()
+      const places = await cardPlaces(p)
+      phonePlaces ??= places
+      expect(places, `${id} card in place`).toEqual(phonePlaces)
+      const text = p.locator('.wz-body > .wz-text')
+      if (id !== 'seed') await expect(text).toBeVisible()
       await p.getByRole('tab', { name: 'How it works' }).tap()
       await expect(p.locator('.wz-card dt').first()).toBeVisible()
       await expect(text).toHaveCount(0)
       await expect(p.locator('.wz-card .wz-choice')).toHaveCount(0)
+      expect(await cardPlaces(p)).toEqual(phonePlaces)
+      const scrolled = await p.evaluate(() => {
+        const body = document.querySelector('.wz-body')
+        body.scrollTop = 1e6
+        const card = document.querySelector('.wz-card')
+        return { body: body.scrollTop, card: card.scrollTop, controls: card.parentElement.scrollTop }
+      })
+      expect(scrolled.body).toBeGreaterThan(0)
+      expect(scrolled.card + scrolled.controls).toBe(0)
+      expect(await cardPlaces(p)).toEqual(phonePlaces)
       await expect(p.locator('.wz-next')).toBeInViewport({ ratio: 1 })
       expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390)
       if (id === 'terrain') await capture(p, 'phone-terrain-how')
