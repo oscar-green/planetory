@@ -80,6 +80,7 @@ function liveUniforms(uniforms: Record<string, THREE.IUniform>, style: PlanetSty
   set('uLava', style.night.lava)
   set('uLightning', style.night.lightning)
   set('uCities', style.night.cities * lookMultiplier('nightLights'))
+  set('uCityClustering', style.night.clustering)
   if (uniforms.uShallowGlow) uniforms.uShallowGlow.value.w = style.night.shallowsStrength
   if (uniforms.uCloudTint) uniforms.uCloudTint.value.set(...style.look.cloudTint).multiplyScalar(lookMultiplier('cloudBrightness'))
   if (uniforms.uGasLook) uniforms.uGasLook.value.set(style.gas.turbulence, style.gas.ice, style.gas.thermal)

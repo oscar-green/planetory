@@ -72,6 +72,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `dust` | solid | 0 to 1 | yes | Drifting dust over dry land. |
 | `airDensity` | solid | 0 to 2.5 |  | Thickness of the atmosphere; 1 is Earth-like. |
 | `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
+| `cityClustering` | solid | 0 to 1 | yes | Low spreads city light across towns and countryside; high packs it into dense cities. |
 | `lava` | solid | 0 to 1 | yes | Glowing fissures on dry lowland. |
 | `lightning` | solid | 0 to 3 | yes | Flash rate inside thick storm cells. |
 | `shallowGlow` | solid | 0 to 1 | yes | Bioluminescent blooms over the shelves. |

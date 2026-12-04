@@ -195,6 +195,17 @@ export const NUMBER_FIELDS = [
     live: true,
   },
   {
+    key: 'cityClustering',
+    label: 'City clustering',
+    help: 'Low spreads city light across towns and countryside; high packs it into dense cities.',
+    group: 'night',
+    applies: 'solid',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    live: true,
+  },
+  {
     key: 'lava',
     label: 'Lava',
     help: 'Glowing fissures on dry lowland.',

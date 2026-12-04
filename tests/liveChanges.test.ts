@@ -8,6 +8,7 @@ const liveNumbers = new Set([
   'vegetation',
   'dust',
   'cityLights',
+  'cityClustering',
   'lava',
   'lightning',
   'shallowGlow',

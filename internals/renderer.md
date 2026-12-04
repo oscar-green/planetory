@@ -136,7 +136,9 @@ along roads and coasts. The map stores light density and each texel's nearest
 road as a line, so roads stay thin when magnified. Magnified light gathers into soft
 clusters and point lights that keep the baked mean; seen close, metro cores are
 held below white so their fabric shows. `low` draws no point lights. The
-`cityLights` strength stays live.
+`cityLights` strength stays live, and `cityClustering` reshapes the baked
+light in the shader (packed into cities, or spread into towns, countryside and
+roadsides) without moving a settlement or rebuilding the map.
 
 Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
 desert, vegetation and storm treatments dress existing features without moving

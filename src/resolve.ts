@@ -131,6 +131,7 @@ export function resolveWorld(input: WorldDescription): ResolvedWorld {
     night: {
       ...dressed.night,
       cities: world.cityLights ?? dressed.night.cities,
+      clustering: world.cityClustering ?? dressed.night.clustering,
       lava: world.lava ?? dressed.night.lava,
       lightning: world.lightning ?? dressed.night.lightning,
       shallowsStrength: world.shallowGlow ?? dressed.night.shallowsStrength,
@@ -180,6 +181,7 @@ export function resolveWorld(input: WorldDescription): ResolvedWorld {
     dust: dressed.look.dust,
     airDensity: plain.air.density,
     cityLights: plain.night.cities,
+    cityClustering: plain.night.clustering,
     lava: plain.night.lava,
     lightning: plain.night.lightning,
     shallowGlow: plain.night.shallowsStrength,

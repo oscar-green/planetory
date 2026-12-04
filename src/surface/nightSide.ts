@@ -12,8 +12,10 @@ export type PlanetNight = Readonly<{
   /** Bioluminescent shallow shelves and their strength; 0 has none. */
   shallows: Rgb
   shallowsStrength: number
-  /** Experimental city lights along temperate coasts and lowlands, 0..1. */
+  /** City lights along temperate coasts and lowlands, 0..1. */
   cities: number
+  /** How city light gathers: 0 spreads it across towns and countryside, 1 packs it into dense cities. */
+  clustering: number
 }>
 
 export const NO_NIGHT: PlanetNight = Object.freeze({
@@ -22,6 +24,7 @@ export const NO_NIGHT: PlanetNight = Object.freeze({
   shallows: [0.1, 0.9, 0.8] as const,
   shallowsStrength: 0,
   cities: 0,
+  clustering: 0.5,
 })
 
 export function night(options: Partial<PlanetNight>): PlanetNight {
@@ -37,6 +40,7 @@ export function nightUniforms(features: PlanetNight) {
     uLightning: { value: features.lightning },
     uLava: { value: features.lava },
     uCities: { value: features.cities },
+    uCityClustering: { value: features.clustering },
     uNightTime: { value: 0 },
   }
 }
@@ -49,7 +53,7 @@ export const nightTime = (time: number) => ((time % NIGHT_PERIOD_SECONDS) + NIGH
  */
 export const nightSampling = /* glsl */ `
 uniform vec4 uShallowGlow;
-uniform float uLightning, uLava, uCities, uNightTime;
+uniform float uLightning, uLava, uCities, uCityClustering, uNightTime;
 /** 1 on the dark side, fading in just past the terminator. */
 float nightSide(float sunDot) { return 1.0-smoothstep(-0.12,0.04,sunDot); }
 float nightHash(vec3 p) { return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
@@ -126,6 +130,12 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
       road+=w*(1.0-smoothstep(0.0,roadWidth,distance))*(ROAD_HALF/roadWidth)*(0.5+1.2*s.a);
     }
   }
+  // Clustering reshapes the baked light: packed into the cities that are
+  // already bright, or spread into their surroundings, the small places and
+  // the roadsides. The middle leaves the map as baked.
+  float packed=uCityClustering*2.0-1.0;
+  density=0.15*pow(density/0.15,pow(1.6,packed));
+  road*=1.0-0.6*packed;
   float light=density*${(LIGHT_SCALE * 1.8).toFixed(4)};
   if(light+road<=0.001) return vec3(0.0);
   // Seen close, a metro's core is held below white so its blocks and lights show.
@@ -135,9 +145,10 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
   // every cluster has a bright middle and a soft edge rather than a cut-out.
   // Sparse light gathers hard into a few places; dense light only ripples.
   vec3 q=n*texelsPerRadian;
-  // A quarter stays as smooth glow, so clusters keep a halo.
-  float detail=light*0.75;
-  float gather=mix(10.0,3.5,smoothstep(0.02,1.2,light));
+  // About a quarter stays as smooth glow, so clusters keep a halo.
+  float halo=0.25-0.13*packed;
+  float detail=light*(1.0-halo);
+  float gather=mix(10.0,3.5,smoothstep(0.02,1.2,light))*(1.0+0.35*packed);
   float scale=1.6;
   mat3 turn=mat3(1.0);
   for(int k=0;k<3;k++) {
@@ -159,7 +170,7 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
     detail*=mix(1.0,spot*14.0,points*0.8);
   }
 #endif
-  light=light*0.25+detail;
+  light=light*halo+detail;
   light*=land;
   // Sodium orange outskirts and roads, whiter where light is dense and in some districts.
   float white=smoothstep(0.55,0.8,terrainNoise(q*1.3+7.7))*0.7;
