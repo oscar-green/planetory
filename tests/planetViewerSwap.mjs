@@ -12,7 +12,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await expect(page.locator('iframe')).toHaveCount(1)
   }
   try {
-    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&view=wide', origin))
+    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&view=wide', origin))
     await settled()
     // Another kind leaves the visible planet untouched until the new one is ready: no moons, rings, colours or light first.
     let open
@@ -36,7 +36,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await settled()
     await page.unroute('**/lab/planet-viewer-frame.html?**')
     expect(await imageDifference(page, still, await picture())).toBeGreaterThan(0.5)
-    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=2.4', origin))
+    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&zoom=2.4', origin))
     await settled()
     await page.locator('details[data-section="features"] summary').click()
     // Sample actual visible canvas pixels every paint, not just iframe presence.

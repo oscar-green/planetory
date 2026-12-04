@@ -1021,7 +1021,7 @@ gesture.onwheel = e => {
 let previous = performance.now(),
   lastSaved = previous
 function tick(now: number) {
-  if (ready && state.playing) {
+  if (ready && state.playing && !wizard.open) {
     state.time += Math.min(0.1, (now - previous) / 1000) * state.speed
     send()
     const clock = document.getElementById('time') as HTMLInputElement | null
@@ -1044,7 +1044,7 @@ function tick(now: number) {
 
 /** The editor as the wizard's reveal ends: this world, the globe framing, the clock at zero. */
 function revealState(world: WorldDescription): Settings {
-  return { ...state, world, view: 'globe', orientation: identityOrientation(), zoom: 1, time: 0, playing: false }
+  return { ...state, world, view: 'globe', orientation: identityOrientation(), zoom: 1, time: 0 }
 }
 const wizard = createWizard(element('wizard'), {
   prepare(world) {

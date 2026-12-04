@@ -63,7 +63,7 @@ export async function checkViewerMotion({ browser, origin, artifacts }) {
   const open = async (extra = '') => {
     await page.goto(
       muted(
-        `/lab/planet-viewer.html?kind=continents&seed=1&time=10000&view=globe&${extra.includes('zoom=') ? '' : 'zoom=2.4&'}${extra}`,
+        `/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&view=globe&${extra.includes('zoom=') ? '' : 'zoom=2.4&'}${extra}`,
         origin,
       ),
     )

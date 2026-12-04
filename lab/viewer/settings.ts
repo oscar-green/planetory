@@ -41,8 +41,8 @@ export function defaults(): Settings {
     world: newWorld(DEFAULT_KIND, 1),
     view: 'globe',
     time: 0,
-    playing: false,
-    speed: 60,
+    playing: true,
+    speed: 3,
     quality: 'high',
     sky: true,
     orientation: identityOrientation(),
@@ -71,10 +71,10 @@ export function readSettings(search: string): Settings & { problem?: string } {
   const view = q.get('view')
   if (view && Object.hasOwn(FRAMINGS, view)) s.view = view as Framing
   s.time = finite(q, 'time', 0, 0, 1e9)
-  s.speed = finite(q, 'speed', 60, 0.1, 10000)
+  s.speed = finite(q, 'speed', s.speed, 0.1, 10000)
   s.orientation = readOrientation(q.get('q'))
   s.zoom = finite(q, 'zoom', 1, 0.2, 8)
-  s.playing = q.get('play') === '1'
+  if (q.has('play')) s.playing = q.get('play') === '1'
   s.sky = q.get('sky') !== '0'
   const quality = q.get('quality')
   if (quality === 'low' || quality === 'medium' || quality === 'high') s.quality = quality
@@ -98,7 +98,7 @@ export function settingsQuery(s: Settings): URLSearchParams {
   const orientation = orientationText(s.orientation)
   if (orientation !== '0,0,0,1') q.set('q', orientation)
   if (s.quality !== d.quality) q.set('quality', s.quality)
-  if (s.playing) q.set('play', '1')
+  if (!s.playing) q.set('play', '0')
   if (!s.sky) q.set('sky', '0')
   if (s.off.length)
     q.set(

@@ -9,6 +9,11 @@ import { copySettings, defaults, frameQuery, preparationKey, readSettings, setti
 test('viewer settings round-trip through the address bar, naming the world and omitting view defaults', () => {
   // An address without a world opens the wizard, so the editor's address always names one.
   assert.equal(settingsQuery(defaults()).toString(), 'kind=continents&seed=1')
+  const initial = readSettings('?kind=continents&seed=1')
+  assert.equal(initial.playing, true)
+  assert.equal(initial.speed, 3)
+  const paused = { ...initial, playing: false }
+  assert.deepEqual(readSettings(settingsQuery(paused).toString()), paused)
   const state = readSettings(
     '?kind=giant&style=violet&seed=420&bands=14&c.band1=ff8800&rings=1.3:2:0.6:c8b89a&view=close&time=350.25&speed=300&play=1&quality=low&q=0,0.6,0,0.8&zoom=2&off=air,rivers&p.erosionStrength=0.25&p.exposure=2',
   )

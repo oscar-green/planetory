@@ -74,6 +74,8 @@ export async function run({ browser, origin, artifacts }) {
   try {
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=600', origin))
     await ready()
+    await expect.poll(async () => Number(await page.locator('#time').inputValue())).toBeGreaterThan(600)
+    await page.getByRole('button', { name: 'Pause', exact: true }).click()
     await expect(page.locator('#metrics')).toContainText('GPU')
     await expect(page).toHaveTitle('Planetory')
     await capture('00-default')
@@ -147,7 +149,7 @@ export async function run({ browser, origin, artifacts }) {
       await bodies.getByRole('radio', { name: count, exact: true }).click()
       await expect(frame()).toHaveAttribute('data-moons', count)
     }
-    await page.goto(muted('/lab/planet-viewer.html?kind=giant&seed=4&moons=3&view=wide&time=900', origin))
+    await page.goto(muted('/lab/planet-viewer.html?kind=giant&seed=4&moons=3&view=wide&time=900&play=0', origin))
     await ready()
     await expect(frame()).toHaveAttribute('data-moons', '3')
     await expect(frame()).toHaveAttribute('data-ring-bands', '0')
