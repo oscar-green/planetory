@@ -52,24 +52,51 @@ vec3 moonSurface(vec3 b, float fp, out vec3 grad) {
   if (uMoonKind == 4) albedo *= vec3(0.42, 0.4, 0.38);
   if (uMoonKind == 2) {
     albedo = mix(vec3(0.7, 0.62, 0.52), vec3(0.78, 0.8, 0.82), smoothstep(-0.2, 0.5, mottle.x)) * (uMoonTint.g + 0.3);
-    for (int i = 0; i < 6; i++) {
-      float f = 1.4 * pow(1.7, float(i)), width = (0.012 + 0.006 * float(i % 2)) * (4.0 / (4.0 + float(i) * 2.0));
-      if (width < fp * 0.8) break;
-      vec4 n = noised(b * f + o + float(i) * 13.1);
-      float d = abs(n.x) / max(length(n.yzw), 1e-4);
-      albedo = mix(albedo, vec3(0.42, 0.24, 0.14), (1.0 - smoothstep(width * 0.4, width, d)) * (0.85 - float(i) * 0.08));
+    // Rust-stained chaos regions, then lineae: long fractures that each follow
+    // an arc of a great or small circle, gently bent, tapering to nothing at
+    // both ends. Bands narrower than a pixel fade instead of breaking into dashes.
+    albedo *= mix(vec3(1.0), vec3(0.8, 0.66, 0.55), smoothstep(-0.05, 0.45, fbmd(b + o + 55.0, 1.5, 5, 0.55, fp).x) * 0.55);
+    vec3 bent = normalize(b + 0.035 * noised(b * 1.1 + o + 50.0).yzw + 0.003 * noised(b * 8.0 + o).yzw);
+    float stain = 0.0;
+    for (int i = 0; i < 22; i++) {
+      vec3 r = forgeHash3(vec3(uMoonSeed, float(i), 3.0)), s = forgeHash3(vec3(uMoonSeed, float(i), 9.0));
+      vec3 t = forgeHash3(vec3(uMoonSeed, float(i), 15.0));
+      vec3 axis = normalize(r * 2.0 - 0.99);
+      float offset = (s.x - 0.5) * 0.8;
+      vec3 across = normalize(cross(axis, vec3(0.31, 1.0, 0.17)));
+      vec3 mid = (across * cos(t.y * 6.2832) + cross(axis, across) * sin(t.y * 6.2832)) * sqrt(1.0 - offset * offset) + axis * offset;
+      float span = mix(0.45, 1.9, s.z);
+      float reach = smoothstep(cos(span), cos(span * 0.55), dot(bent, mid));
+      float width = mix(0.0035, 0.02, t.x * t.x * t.x) * (0.35 + 0.65 * reach);
+      float soft = max(width, fp * 1.2);
+      float d = abs(dot(bent, axis) - offset);
+      float band = (1.0 - smoothstep(soft * 0.4, soft, d)) * reach * width / soft;
+      // Broad bands carry a paler stripe down the middle.
+      band *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, soft * 0.3, d)) * smoothstep(0.008, 0.015, width);
+      stain = 1.0 - (1.0 - stain) * (1.0 - band * mix(0.3, 0.8, s.y));
     }
+    albedo = mix(albedo, albedo * vec3(0.52, 0.35, 0.26), stain);
   }
   if (uMoonKind == 3) {
     vec4 t = fbmd(b + o + 30.0, 2.2, 6, 0.55, fp);
     albedo = mix(vec3(0.8, 0.66, 0.22), vec3(0.72, 0.36, 0.12), smoothstep(-0.2, 0.4, t.x));
-    vec3 cell;
-    vec2 v = voronoi(b * 5.0 + o, cell);
-    vec3 r = forgeHash3(cell + 5.0);
-    if (r.x < 0.4) {
-      float d = v.x / (0.06 + 0.06 * r.y);
-      albedo = mix(albedo, vec3(0.62, 0.16, 0.06), exp(-pow((d - 3.0) / 1.0, 2.0)) * step(0.55, r.z) * 0.85);
-      albedo = mix(albedo, vec3(0.03, 0.025, 0.02), 1.0 - smoothstep(0.85, 1.05, d));
+    // Pale sulphur-dioxide frost plains.
+    albedo = mix(albedo, vec3(0.86, 0.82, 0.66), smoothstep(0.1, 0.5, fbmd(b + o + 70.0, 3.1, 5, 0.55, fp).x) * 0.55);
+    // Vents sit at hashed directions rather than in lattice cells, so a plume
+    // ring is whole however far it reaches. Each is a ragged dark caldera in
+    // an apron of cooled flows; about half also wear a ring of plume fallout.
+    float flow = fbmd(b + o + 110.0, 9.0, 4, 0.55, fp).x;
+    for (int i = 0; i < 20; i++) {
+      vec3 r = forgeHash3(vec3(uMoonSeed, float(i), 21.0)), s = forgeHash3(vec3(uMoonSeed, float(i), 27.0));
+      float size = mix(0.012, 0.038, s.x * s.x);
+      float d = distance(b, normalize(r * 2.0 - 0.99)) / size;
+      if (d > 8.0) continue;
+      float ring = exp(-pow((d * (1.0 + 0.3 * flow) - mix(3.0, 4.6, s.z)) / 1.1, 2.0)) * step(0.5, s.y);
+      albedo = mix(albedo, s.y > 0.85 ? vec3(0.9, 0.86, 0.72) : vec3(0.62, 0.17, 0.06), ring * 0.7);
+      // Flows run out furthest where the noise dips, so no two aprons match.
+      albedo *= 1.0 - 0.7 * (1.0 - smoothstep(0.0, 1.0, (d - 1.0) / 2.6 + flow * 1.6 + 0.25));
+      float edge = max(0.15, fp / size);
+      albedo = mix(albedo, vec3(0.05, 0.04, 0.035), 1.0 - smoothstep(1.0 - edge, 1.0 + edge, d * (1.0 + 0.4 * flow)));
     }
   }
   albedo *= 1.0 - floorMask * 0.08;
