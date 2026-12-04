@@ -60,7 +60,7 @@ function acquireAirTextures(key: string, tables: () => Uint16Array<ArrayBuffer>)
 
 /**
  * The scattering air of one solid surface view, or undefined for gas giants
- * and when `?planetOff=air`. Its uniforms join the surface and limb ring
+ * and when `?planetOff=air`. Its uniforms join the surface and limb shell
  * materials; install adopts the worker's tables and returns them for upload.
  */
 export function createSurfaceAirTables(body: PlanetBody, air: PlanetAir) {
@@ -157,7 +157,7 @@ export const solidAirComposite = /* glsl */ `
     float cosPhi=airCosPhi(plane,sunPlane);
     float rc=length(plane);
     vec4 air=airDisk(mu,cosPhi,cosSunView);
-    // Meet the limb ring's innermost value at the disc edge, over a pixel.
+    // Meet the limb shell's innermost value at the disc edge, over a pixel.
     air=mix(airRing(1.0,cosPhi,cosSunView),air,smoothstep(0.0,max(fwidth(rc)*1.5,1e-4),1.0-rc));
     // Authored ground colours assume clear air: haze over the disc is held
     // back toward the centre and reaches full strength at the limb.

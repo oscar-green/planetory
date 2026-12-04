@@ -23,7 +23,7 @@ test('all public exports, including types and star exports, have exact reference
 
 test('guide snippets and tables are generated from the examples and the package, and local Markdown links resolve', () => {
   let snippets = 0
-  for (const file of [...markdownFiles(), 'README.md']) {
+  for (const file of [...markdownFiles(), ...markdownFiles('internals'), 'README.md', 'CONTRIBUTING.md']) {
     const text = readFileSync(file, 'utf8')
     snippets += [...text.matchAll(/<!-- example:/g)].length
     expect(text, file).toBe(syncDocs(text))

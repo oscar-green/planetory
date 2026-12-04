@@ -39,11 +39,7 @@ export async function checkDocs(browser, origin, suffix) {
     )
     await expect(page.locator('header').getByRole('link', { name: 'Editor', exact: true })).toHaveAttribute('href', /kind=continents/)
     await expect(page.locator('.VPSidebar').getByRole('link', { name: 'Save and load', exact: true })).toBeVisible()
-    const internals = page
-      .locator('.VPSidebarItem')
-      .filter({ has: page.locator('h2', { hasText: 'Internals' }) })
-      .first()
-    await expect(internals).toHaveClass(/collapsed/)
+    await expect(page.locator('.VPSidebar').getByText('Internals')).toHaveCount(0)
     if (name === 'index') {
       const image = page.locator('.vp-doc img')
       await expect(image).toBeVisible()

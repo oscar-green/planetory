@@ -16,7 +16,7 @@ includes rounding, interpolation order and deterministic random streams, not jus
 similar screenshots.
 
 Solid worlds use the plate-based `tectonic-v1` generator
-([tectonic.ts](../../src/generator/tectonic.ts)). Plates place continents,
+([tectonic.ts](../src/generator/tectonic.ts)). Plates place continents,
 mountain belts with foothills and draining valleys, trenches, island arcs, ridges
 and rifts; fractal coastal detail adds bays, peninsulas, fjords and small islands;
 island-family worlds stay archipelagos. A world's land share follows from its saved
@@ -34,15 +34,15 @@ cosmetic detail, not hardware-filtering steps that become streaks close up.
 Unresolved ridges and shore detail fade without changing magnified samples or
 land/water masks. Ocean depth keeps the authored colour under shared lighting.
 Open water has a wind-roughened sun glint with sky reflection
-([ocean.ts](../../src/surface/ocean.ts)); wind and roughness read the
+([ocean.ts](../src/surface/ocean.ts)); wind and roughness read the
 same velocity texture that advects the clouds, including travelling lows.
 Sun glint is attenuated along both cloud-crossing paths. Pack ice breaks into
 floes that fade when unresolved. A colour
-grade ([planetGrade.ts](../../src/surface/planetGrade.ts)) sets land
+grade ([planetGrade.ts](../src/surface/planetGrade.ts)) sets land
 chroma, olive greens, ocean depth, fill and cold shadows; it never changes saved
 palettes or land/water. Grade, air, surface look and night side form a
-[style](../../src/surface/style.ts) that the caller passes in; the
-renderer never chooses one from a world's identity. The host chooses its own mapping from body identity to style.
+[style](../src/surface/style.ts) that `resolveWorld` builds from the world;
+the surface renderer never chooses one itself.
 
 Gas worlds have bands and storms but no buildable surface. Surface views and the lab
 share a prepared cloud texture: seeded spherical advection supplies folded bands,
@@ -56,22 +56,21 @@ Devices without renderable float colour targets use the canonical cloud shader
 with the available cosmetic detail. Ring detail preserves the coarse profile and
 seeded identity. Gas programs do not multiply for solid-only settings.
 
-Gas preparation runs before reveal and prepared-destination adoption, in yielded
+Gas preparation runs before `ready` resolves, in yielded
 slices with bounded pass counts. Temporary advection targets release after resolve;
 each surface owns its retained mipmapped colour texture. Context loss invalidates
 the texture immediately. Rebuilding waits for interrupted compilation to settle;
-disposal keeps shader inputs alive until pending compilation settles. Host development options can disable features for comparison; defaults enable them.
+disposal keeps shader inputs alive until pending compilation settles.
 
 Solid weather is simulated into a cube texture
-([weatherSim.ts](../../src/surface/weatherSim.ts)): a seeded,
+([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,
 divergence-free wind of jets, eddies, cyclones and travelling lows advects a
 seeded pattern whose fronts, comma tails, convective clusters and clear
 subtropics are its sources and sinks. Each snapshot is a pure function of shared
 time and the planet's cloud seed, at one resolution on every tier, so late joins,
 quality changes and context restoration show the same sky; snapshots ahead of
-need are drawn one cube face per frame. Entry and destination preparation
-compile weather and bake its initial faces in yielded slices before reveal,
-using the effective shared clock even for off-scene destinations;
+need are drawn one cube face per frame. Preparation compiles weather and bakes
+its initial faces in yielded slices before `ready` resolves;
 cancellation retains inputs until compilation settles. The surface reads cloud along the view
 ray at the cloud-top shell, casts its shadow along the sun ray and lights tops
 from a coarser mip; per-pixel octaves keep edges sharp when magnified. Fine
@@ -82,27 +81,28 @@ while ambient night fill remains. Cloud ambient light uses a restrained world
 grade independently of ground skylight; air composites over both. Ground
 coupling reads the current canonical height and moisture, including plate terrain;
 no weather snapshot is pinned to a former terrain field.
-Moon detail stays in the moon's own frame without changing seeded celestial draws.
+Moon detail is drawn by the moon's shader in the moon's own frame.
 
 ## Atmosphere
 
 Air is cosmetic and comes with the caller's style; it never changes geography.
 The limb, surface haze, twilight and backlighting agree with the sun and view.
 Avoid a visible hard shell edge. Air dims what lies behind it while adding light;
-ring/moon shadows shade surfaces and clouds but not the air. Canvas and travel
-colour handling must agree, including bright limbs and night-side fill.
+ring/moon shadows shade surfaces and clouds but not the air. The canvas and a
+post-processing chain must show the same colours, including bright limbs and
+night-side fill ([output.ts](../src/surface/output.ts)).
 
 Solid worlds take their air from precomputed single and multiple scattering
-([airTables.ts](../../src/surface/airTables.ts)): the surface worker
+([airTables.ts](../src/surface/airTables.ts)): the surface worker
 builds a 3D table and a ground-light table per kind of air, and install uploads
-them as half floats shared by every view with the same optics. The limb ring,
+them as half floats shared by every view with the same optics. The limb shell,
 the disc haze, reddened sunlight and skylight all read these tables. Gas giants
-keep the analytic air in [atmosphere.ts](../../src/surface/atmosphere.ts).
+keep the analytic air in [atmosphere.ts](../src/surface/atmosphere.ts).
 Fine relief fades out near the limb, where it can no longer be resolved.
 
 Land detail on solid worlds is cosmetic and reads one terrain
-([landMaps.ts](../../src/surface/landMaps.ts),
-[landDetail.ts](../../src/surface/landDetail.ts)). The worker floods
+([landMaps.ts](../src/surface/landMaps.ts),
+[landDetail.ts](../src/surface/landDetail.ts)). The worker floods
 depressions in the canonical height, routes rain-weighted flow to the coast and
 carves valleys along it. Rivers start in wet uplands, join and reach the sea; the
 largest basins hold a few lakes; dry worlds show pale dry beds and salt pans,
@@ -119,8 +119,8 @@ gully octaves.
 
 Every renderer feature (`cost`, `ocean`, `limbfix`, `air`, `lookdev`, `weather`,
 `cloudlight`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
-default; the host option `planetOff=<name>` or `planetOff=all` compiles it out
-for comparison ([features.ts](../../src/surface/features.ts)). The off
+default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
+for comparison ([features.ts](../src/surface/features.ts)). The off
 switch keeps the plate geography; it does not restore the retired generator.
 
 ## Night side
@@ -143,13 +143,12 @@ abandoned work and ignores late replies. Invalid generation fails visibly.
 
 Views own textures and materials while leasing immutable sphere geometry and noise.
 Independent scenes share buffers, never mutable transforms or shadow state. The
-last lease releases shared GPU resources. Preparation yields through the supplied
-frame clock, warms actual targets and retains inputs until compilation settles.
+last lease releases shared GPU resources. Preparation yields between
+frames, warms actual targets and retains inputs until compilation settles.
 Context restoration rebuilds GPU readiness. Disposal rejects unfinished readiness.
 
-`configurePlanetory` supplies diagnostics, development options and the worker
-factory. Options are read at construction; changing them does not mutate an
-existing compiled view. The system owns its scene and disposes every view,
+`configurePlanetory` supplies the worker factory. It is read at construction;
+changing it does not affect an existing system. The system owns its scene and disposes every view,
 companion and glow compositor it created.
 
 ## Blueprint authoring

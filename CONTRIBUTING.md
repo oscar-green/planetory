@@ -1,8 +1,12 @@
-# Maintaining the docs
+# Contributing
+
+Notes on how the renderer and the lab are meant to behave are in [internals/](internals/renderer.md).
+
+## Docs
 
 The README is the whole quick reference. It ships in the npm package, so it must stand alone: coding agents read it from `node_modules`. The guide under `docs/` adds one page per task. Keep both short.
 
-## What is generated
+### What is generated
 
 Run `npm run build` then `npm run docs:generate` after any change. Tests fail on stale output.
 
@@ -10,7 +14,7 @@ Run `npm run build` then `npm run docs:generate` after any change. Tests fail on
 - **Tables.** `<!-- table: kinds|numbers|colors -->` blocks come from `WORLD_KINDS`, `NUMBER_FIELDS` and `COLOR_FIELDS`.
 - **Reference.** `api-*.md` come from the built type declarations. Descriptions are the doc comments in `src/`. Every export needs one.
 
-## Run the site
+### Run the site
 
 ```sh
 npm run build

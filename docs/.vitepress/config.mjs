@@ -41,15 +41,6 @@ export default defineConfig({
           ['worker', '/api-worker'],
         ]),
       },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: items([
-          ['Renderer contract', '/internals/renderer'],
-          ['Wizard contract', '/internals/wizard'],
-          ['Maintaining the docs', '/internals/documentation'],
-        ]),
-      },
     ],
     outline: { level: [2, 3], label: 'On this page' },
     search: { provider: 'local' },
