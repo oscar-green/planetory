@@ -28,6 +28,7 @@ import {
   wizardQuery,
   withSeed,
 } from '../lab/viewer/wizard/steps.js'
+import { techFor } from '../lab/viewer/wizard/tech.js'
 
 const solid = newWorld('continents', 7)
 const gas = newWorld('giant', 5)
@@ -176,6 +177,23 @@ test('solid and gas worlds get their own steps, ending with all layers and the r
   for (const kind of WORLD_KINDS) {
     const steps = stepsFor(newWorld(kind.id, 1))
     for (const step of steps) assert.ok(step.choices.length <= 3, `${kind.id} ${step.id} has at most three choices`)
+  }
+})
+
+test('every step before the reveal explains how it works, with named techniques', () => {
+  for (const kind of ['continents', 'giant'] as const) {
+    const world = newWorld(kind, 7)
+    for (const step of stepsFor(world)) {
+      const tech = techFor(step.id, kindBody(world.kind))
+      if (step.id === 'reveal') {
+        assert.equal(tech, undefined)
+        continue
+      }
+      assert.ok(tech, `${kind} ${step.id}`)
+      assert.ok(tech.intro.length > 20 && tech.techniques.length >= 3, `${kind} ${step.id}`)
+      for (const [name, text] of tech.techniques) assert.ok(name && text.length > 40 && text.endsWith('.'), `${kind} ${step.id}: ${name}`)
+      assert.equal(new Set(tech.techniques.map(([name]) => name)).size, tech.techniques.length)
+    }
   }
 })
 

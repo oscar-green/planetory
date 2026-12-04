@@ -16,6 +16,18 @@ states its minimum and maximum, − and + switch off at the ends, and a typed
 number outside the range clamps to the nearest end. Typing the seed's own number
 leaves the world a default world.
 
+Every step but the reveal has technical notes, **How it works**
+(`lab/viewer/wizard/tech.ts`): a sentence of context and the named techniques
+the package uses for that layer of the real planet (not for the wizard's
+illustrations), short enough to read in the step and specific enough to look
+up. On a desktop they sit in a box of their own above the step card, open at
+first; its heading folds the box down to that heading and the choice is
+remembered (`localStorage`, `planetory.wizard.tech`). A window too short for
+both squeezes the notes, never the card. At phone width there is no second box:
+the card has two tabs, **Step** and **How it works**, and the second replaces
+the step's text and choices with the notes. The tab is kept from step to step,
+and Back and Next stay in view on both.
+
 In **All layers** each sheet, with its label, is a button that opens its step;
 on the layer steps each row of the legend does the same. They take pointer
 hover, keyboard focus (Tab, then Enter) and taps, and the sheet or row under
@@ -165,7 +177,8 @@ transferring them relinquishes ownership in the sending realm.
 `npm run test:browser` checks the wizard's solid and gas walks, choices and
 counts that change the drawing on the next frame with no loading text, counts
 that clamp and switch their buttons off at the ends, sheets and legend rows
-that open their steps by pointer, keyboard and tap, history,
+that open their steps by pointer, keyboard and tap, how it works (folded and
+unfolded on a desktop, as the card's second tab on a phone), history,
 shared links, reveal world identity, phone width, reduced motion and continuously
 visible stage, then the editor and zoom/seam checks in real Chrome.
 `npm run test:browser -- --only zoom --repeat 3` repeats the unchanged seam limit
