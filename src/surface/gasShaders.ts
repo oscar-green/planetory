@@ -8,7 +8,11 @@ import { gasLookShading } from './worldLooks.js'
 /** The flight and lab gas material share explicit chunks, including the comparison path. */
 export function gasSurfaceFragment(options: { simulation: boolean; flow: boolean; shadows: string; shadow: string }) {
   return /* glsl */ `
-uniform vec3 uSun, uView, uGasLook;
+uniform vec3 uSun, uGasLook;
+/** Where the camera is, in the planet's frame and radii (w 1), or the direction toward an orthographic one (w 0). */
+uniform vec4 uViewer;
+/** Unit vector from the fragment toward the camera, set at the top of main. */
+vec3 toViewer;
 varying vec3 vDirection, vWorldNormal;
 ${surfaceNoiseLookup}
 ${surfaceAir}
@@ -18,6 +22,7 @@ ${options.flow ? gasFlowSampling() : ''}
 ${options.simulation ? gasSimSampling : ''}
 void main() {
   vec3 n=normalize(vDirection);
+  toViewer=normalize(uViewer.xyz-n*uViewer.w);
   float stormMask=0.0,eye=0.0;
   vec3 p=n,albedo;
   ${options.simulation ? 'if(uGasSimReady>0.5) albedo=gasSimAlbedo(n); else' : ''}
@@ -29,7 +34,7 @@ void main() {
   ${options.flow ? 'albedo=gasFlowDetail(n,albedo);' : ''}
   float sunDot=dot(n,uSun), diffuse=clamp((sunDot+0.06)/1.06,0.0,1.0);
   // Deep cloud decks darken toward the limb beneath the high haze.
-  albedo*=mix(1.0,pow(max(dot(n,uView),0.0),0.32),0.55);
+  albedo*=mix(1.0,pow(max(dot(n,toViewer),0.0),0.32),0.55);
   float shadow=1.0; ${options.shadow}
   vec3 thermal=vec3(0.75,0.13,0.04)*uGasLook.z*(1.0-smoothstep(-0.25,0.05,sunDot))*(0.008+0.03*smoothstep(0.55,0.15,dot(albedo,vec3(0.4))));
   gl_FragColor=vec4(albedo*(0.055*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45)+diffuse*1.48*shadow*airTint(sunDot,0.35))+thermal,1.0);

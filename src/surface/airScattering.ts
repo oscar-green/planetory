@@ -2,7 +2,7 @@ import { lookMultiplier } from './lookTuning.js'
 import * as THREE from 'three'
 import { isGasBody, type PlanetBody } from '../generator/body.js'
 import { AIR_LUT, AIR_TOP_HEIGHTS, airOptics, airOpticsKey, solidAirTables, type PlanetAir } from './airTables.js'
-import { surfaceAirComposite } from './atmosphere.js'
+import { limbRay, surfaceAirComposite } from './atmosphere.js'
 import type { PlanetPixels } from './data.js'
 import { planetFeature } from './features.js'
 
@@ -109,7 +109,7 @@ vec4 airLutAt(float x, float half_, float cosPhi, float cosSunView) {
   return texture(uAirLut,vec3(u,v,w));
 }
 /** Closest approach on the view plane and its cosine from the sun's side. */
-float airCosPhi(vec2 plane, vec2 sunPlane) {
+float airCosPhi(vec3 plane, vec3 sunPlane) {
   float a=length(plane),b=length(sunPlane);
   return a*b>1e-7?dot(plane,sunPlane)/(a*b):1.0;
 }
@@ -152,11 +152,9 @@ float groundWrap() { return 0.05*min(uAirDensity,1.5); }
 export const solidAirComposite = /* glsl */ `
 #ifdef PLANET_AIR_TABLES
   {
-    float mu=max(dot(n,uView),0.0),cosSunView=dot(uSun,uView);
-    vec3 plane=n-uView*dot(n,uView),sunPlane=uSun-uView*cosSunView;
-    // A basis on the view plane, x toward the sun.
-    vec3 ax=length(sunPlane)>1e-4?normalize(sunPlane):normalize(cross(uView,abs(uView.y)<0.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0)));
-    float cosPhi=airCosPhi(vec2(dot(plane,ax),dot(plane,cross(uView,ax))),vec2(1.0,0.0));
+    float mu=max(dot(n,toViewer),0.0),cosSunView=dot(uSun,toViewer);
+    vec3 plane=n-toViewer*dot(n,toViewer),sunPlane=uSun-toViewer*cosSunView;
+    float cosPhi=airCosPhi(plane,sunPlane);
     float rc=length(plane);
     vec4 air=airDisk(mu,cosPhi,cosSunView);
     // Meet the limb ring's innermost value at the disc edge, over a pixel.
@@ -172,16 +170,15 @@ ${surfaceAirComposite}
 #endif
 `
 
-/** The limb ring of a world with scattering tables. */
+/** The limb of a world with scattering tables. */
 export const atmosphereTableFragment = /* glsl */ `
-uniform vec3 uSunRing;
+${limbRay}
 uniform float uShellScale;
-varying vec2 vPlane;
 ${lutSampling}
 void main() {
-  // The ring faces the viewer (+z), so the sun's z is the sun/view cosine.
-  float rc=length(vPlane);
-  vec4 air=airRing(rc,airCosPhi(vPlane,uSunRing.xy),uSunRing.z);
+  vec3 plane=limbPoint();
+  float rc=length(plane),cosSunView=dot(uSun,toViewer);
+  vec4 air=airRing(rc,airCosPhi(plane,uSun-toViewer*cosSunView),cosSunView);
   float fade=1.0-smoothstep(uShellScale-uAirTop*0.3,uShellScale,rc);
   gl_FragColor=vec4(airDisplay(air.rgb)*fade,(1.0-air.a)*fade);
 }`

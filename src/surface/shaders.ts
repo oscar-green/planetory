@@ -38,7 +38,11 @@ void main() {
 const common = () => /* glsl */ `
 uniform sampler2D uField, uBiomes;
 uniform highp sampler3D uSurfaceNoiseCorners;
-uniform vec3 uSun, uView, uOcean, uSnow, uSand, uRock;
+uniform vec3 uSun, uOcean, uSnow, uSand, uRock;
+/** Where the camera is, in the planet's frame and radii (w 1), or the direction toward an orthographic one (w 0). */
+uniform vec4 uViewer;
+/** Unit vector from the fragment toward the camera, set at the top of main. */
+vec3 toViewer;
 uniform float uSea, uTar, uWarmth;
 varying vec3 vDirection, vWorldNormal;
 ${customColourSampling}
@@ -88,6 +92,7 @@ ${common()}
 // SHADOW_DECLARATIONS
 void main() {
   vec3 n=normalize(vDirection);
+  toViewer=normalize(uViewer.xyz-n*uViewer.w);
   vec2 uv=sphereUv(n);
   vec4 field,biome;
   sampleCubicPair(uField,uBiomes,uv,field,biome);
@@ -269,8 +274,8 @@ void main() {
   colour+=oceanLight(n,sea,sunDot,sunlight,(1.0-coast)*(1.0-seaIceAmount),mix(seaIce.a,landIce.a,coast),shadow,cloud,cloudGlintTransmission);
 #else
 
-  vec3 halfway=normalize(uSun+uView);
-  float fresnel=0.02+0.98*pow(1.0-max(0.0,dot(n,uView)),5.0);
+  vec3 halfway=normalize(uSun+toViewer);
+  float fresnel=0.02+0.98*pow(1.0-max(0.0,dot(n,toViewer)),5.0);
   // Sharp sun glint plus a broad, wind-roughened glitter.
   float nh=max(0.0,dot(n,halfway));
   float glitter=pow(nh,18.0)*0.06*(0.5+terrainNoise(n*260.0)*(1.0-smoothstep(0.2,0.65,max(length(dFdx(n)),length(dFdy(n)))*260.0)));
@@ -308,7 +313,7 @@ void main() {
   cloudColour*=nightFill(0.058)+cloudLight*1.45*shadow*sunlight;
   float cloudOpacity=cloud*0.76;
 #endif
-  float edge=smoothstep(0.0,0.14,dot(n,uView));
+  float edge=smoothstep(0.0,0.14,dot(n,toViewer));
   gl_FragColor=vec4(colour,1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

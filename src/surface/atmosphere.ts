@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { CELESTIAL_EMITTER_LAYER } from '../layers.js'
-import { acquireLimbRingGeometry } from './geometry.js'
+import { acquireLimbShellGeometry } from './geometry.js'
 import type { PlanetAir } from './airTables.js'
 
 export type { PlanetAir }
@@ -26,42 +26,38 @@ export function gasAir(palette: readonly string[]): PlanetAir {
 /** The limb ring reaches far enough for the exponential glow to vanish smoothly. */
 export const atmosphereShellScale = (air: PlanetAir) => 1 + air.height * 10
 
-/** Scattering phase for a sun/view pair: broad Rayleigh plus a forward lobe for backlit halos. */
-export function airPhase(cosTheta: number) {
-  const g = 0.72,
-    hg = (1 - g * g) / (1 + g * g - 2 * g * cosTheta) ** 1.5
-  return 0.75 * (1 + cosTheta * cosTheta) + 0.06 * hg
-}
-
 export function atmosphereUniforms(air: PlanetAir) {
   return {
     uAirScatter: { value: new THREE.Vector3(...air.scatter) },
     uAirTwilight: { value: new THREE.Vector3(...air.twilight) },
     uAirDensity: { value: air.density },
     uAirHeight: { value: air.height },
-    uAirPhase: { value: airPhase(0) },
     uShellScale: { value: atmosphereShellScale(air) },
   }
 }
 
 /*
- * The celestial camera is orthographic, so every view ray is parallel to uView.
- * In planet radii, a ray's closest approach to the centre fixes its optical
- * depth analytically: an exponential profile for rays that miss the planet, and
- * a Chapman-style grazing column for rays that end on the surface. There is no
- * ray march, lookup texture or hard shell edge. Rays that miss the planet lie on
- * a flat ring facing the camera; rays that hit it are shaded by the surface pass.
+ * In planet radii, a view ray's closest approach to the centre fixes its
+ * optical depth analytically: an exponential profile for rays that miss the
+ * planet, and a Chapman-style grazing column for rays that end on the surface.
+ * There is no ray march, lookup texture or hard shell edge. Every fragment
+ * takes its own ray to the camera, so the air is right for perspective and
+ * orthographic cameras at any distance outside it.
  */
 const airDepth = /* glsl */ `
 uniform vec3 uAirScatter, uAirTwilight;
-uniform float uAirDensity, uAirHeight, uAirPhase;
+uniform float uAirDensity, uAirHeight;
 /** Long, reddened light paths in a narrow band at the terminator. */
 vec3 airTint(float sunDot, float strength) {
   return mix(vec3(1.0),uAirTwilight,strength*exp(-pow((sunDot-0.02)/0.08,2.0)));
 }
+/** Scattering phase for a sun/view pair: broad Rayleigh plus a forward lobe (g 0.72) for backlit halos. */
+float airPhase(float cosTheta) {
+  return 0.75*(1.0+cosTheta*cosTheta)+0.06*0.4816/pow(1.5184-1.44*cosTheta,1.5);
+}
 /** Scattered display-space light and extinction for a column in limb units. */
-vec4 airScatter(float tau, float sunDot, float reach, float warmth) {
-  vec3 light=(1.0-exp(-tau*uAirDensity*uAirScatter*2.4))*airTint(sunDot,warmth)*smoothstep(-reach,0.2,sunDot)*uAirPhase;
+vec4 airScatter(float tau, float sunDot, float reach, float warmth, float phase) {
+  vec3 light=(1.0-exp(-tau*uAirDensity*uAirScatter*2.4))*airTint(sunDot,warmth)*smoothstep(-reach,0.2,sunDot)*phase;
   return vec4(light,1.0-exp(-tau*uAirDensity*0.55));
 }
 `
@@ -73,63 +69,82 @@ export const surfaceAir = airDepth
  * Appended after a surface's display-space output. Only the near half of the
  * grazing path lies in front of the ground: about height/mu straight down and
  * half the limb column at the edge, blended to the full limb over a pixel so the
- * disc edge meets the ring without a step. Sky targets hold display-encoded
+ * disc edge meets the limb without a step. Sky targets hold display-encoded
  * colour, so the air is added in display space on every path.
  */
 export const surfaceAirComposite = /* glsl */ `
   {
-    float mu=max(dot(n,uView),0.0),rc=sqrt(1.0-mu*mu);
+    float mu=max(dot(n,toViewer),0.0),rc=sqrt(1.0-mu*mu);
     float column=0.5/(1.0+mu/(2.0*sqrt(uAirHeight/6.2831853)));
     column=mix(1.0,column,smoothstep(0.0,max(fwidth(rc)*1.5,1e-4),1.0-rc));
-    vec4 air=airScatter(column,dot(n,uSun),0.1,0.35);
+    vec4 air=airScatter(column,dot(n,uSun),0.1,0.35,airPhase(-dot(toViewer,uSun)));
     gl_FragColor.rgb=gl_FragColor.rgb*(1.0-air.a)+air.rgb;
   }
 `
 
+/*
+ * The air beside the planet is drawn on the far side of a sphere just outside
+ * it. The planet's depth hides it inside the disc, and the far side stays in
+ * view wherever the camera is. The sphere only says which pixels to shade:
+ * each takes its own ray, so the facets do not show.
+ */
 export const atmosphereVertex = /* glsl */ `
 uniform float uShellScale;
-varying vec2 vPlane;
+varying vec3 vShell;
 void main() {
-  // The shared unit ring's inner edge just fills the sphere's polygon
-  // silhouette; its outer edge reaches this world's air height.
-  float r=length(position.xy);
-  vPlane=position.xy/r*(r>1.5?uShellScale:0.99);
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(vPlane,0.0,1.0);
+  // A little outside the air's top, so the facets' flat middles clear it too.
+  vShell=position*uShellScale*1.03;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(vShell,1.0);
 }`
 
+/** The view ray through a limb fragment: `toViewer`, and where it passes closest to the planet's centre. */
+export const limbRay = /* glsl */ `
+uniform vec4 uViewer;
+uniform vec3 uSun;
+varying vec3 vShell;
+vec3 toViewer;
+vec3 limbPoint() {
+  toViewer=normalize(uViewer.xyz-vShell*uViewer.w);
+  // A camera inside the air, looking out, is already past its closest approach.
+  if(uViewer.w>0.5&&dot(uViewer.xyz,toViewer)<0.0) return uViewer.xyz;
+  return vShell-toViewer*dot(vShell,toViewer);
+}
+`
+
 export const atmosphereFragment = /* glsl */ `
-uniform vec3 uSunRing;
+${limbRay}
 uniform float uShellScale;
-varying vec2 vPlane;
 ${airDepth}
 void main() {
-  // The ring lies through the planet centre facing the camera, so its own
-  // radius is each ray's closest approach. The planet's depth hides it inside
-  // the disc; the inner edge only fills the sphere's polygon silhouette.
-  float rc=length(vPlane),altitude=max(rc-1.0,0.0);
+  // Rays that pass just inside radius 1 fill the gap at the planet's polygon silhouette.
+  vec3 plane=limbPoint();
+  float rc=length(plane),altitude=max(rc-1.0,0.0);
   // Dense low air plus a faint, three times taller haze tail, faded out
-  // before the ring's outer edge.
+  // before the shell's edge.
   float tau=(exp(-altitude/uAirHeight)+0.12*exp(-altitude/(uAirHeight*3.0)))
     *(1.0-smoothstep(uShellScale-uAirHeight*3.0,uShellScale,rc));
   // High air stays sunlit a little beyond the ground terminator.
-  vec4 air=airScatter(tau,dot(vec3(vPlane/rc,0.0),uSunRing),0.2,1.0);
+  vec4 air=airScatter(tau,dot(plane/rc,uSun),0.2,1.0,airPhase(-dot(toViewer,uSun)));
   // Display-space light, not tone mapped: a bright backlit limb exceeds 1.0
   // and joins the celestial glow. Premultiplied, it also dims what lies behind.
   gl_FragColor=air;
 }`
 
-/** One camera-facing ring per planet; `update` keeps it facing the viewer. */
-/** fragmentShader: the analytic ring by default; worlds with scattering tables pass theirs. */
+/**
+ * The air beside one planet. `uniforms` carries the surface's own uSun and
+ * uViewer, so the limb follows the surface with no update of its own.
+ * fragmentShader: the analytic air by default; worlds with scattering tables pass theirs.
+ */
 export function createAtmosphere(
   radius: number,
   uniforms: ReturnType<typeof atmosphereUniforms> & Record<string, THREE.IUniform>,
   fragmentShader = atmosphereFragment,
 ) {
-  const sunRing = { value: new THREE.Vector3(0, 0, 1) }
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, uSunRing: sunRing },
+    uniforms,
     vertexShader: atmosphereVertex,
     fragmentShader,
+    side: THREE.BackSide,
     transparent: true,
     depthWrite: false,
     toneMapped: false,
@@ -141,25 +156,17 @@ export function createAtmosphere(
     blendSrcAlpha: THREE.ZeroFactor,
     blendDstAlpha: THREE.OneFactor,
   })
-  const shape = acquireLimbRingGeometry()
+  const shape = acquireLimbShellGeometry()
   const mesh = new THREE.Mesh(shape.geometry, material)
-  // The ring's real extent comes from the shader; keep culling conservative.
+  // The shell's real extent comes from the shader; keep culling conservative.
   mesh.frustumCulled = false
   mesh.name = 'planet-atmosphere'
   mesh.scale.setScalar(radius)
   // Rings and other transparent layers in front draw over the air.
   mesh.renderOrder = -1
   mesh.layers.enable(CELESTIAL_EMITTER_LAYER)
-  const facing = new THREE.Vector3(0, 0, 1),
-    inverse = new THREE.Quaternion()
   return {
     mesh,
-    /** Sun and view in the planet's local frame. */
-    update(sun: THREE.Vector3, view: THREE.Vector3) {
-      mesh.quaternion.setFromUnitVectors(facing, view)
-      sunRing.value.copy(sun).applyQuaternion(inverse.copy(mesh.quaternion).invert())
-      uniforms.uAirPhase.value = airPhase(-view.dot(sun))
-    },
     dispose() {
       shape.release()
       material.dispose()

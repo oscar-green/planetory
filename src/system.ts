@@ -315,9 +315,11 @@ export function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDe
       // The host may have moved, turned or scaled the system, or anything above it.
       scene.updateWorldMatrix(true, true)
       sun.set(...resolved.sunDirection)
-      camera.getWorldDirection(toward).negate()
-      view.update(sun, toward, time * lookMultiplier('weatherSpeed'))
+      view.update(sun, camera, time * lookMultiplier('weatherSpeed'))
       if (ring) {
+        // From the planet toward the camera.
+        if ((camera as THREE.OrthographicCamera).isOrthographicCamera) camera.getWorldDirection(toward).negate()
+        else camera.getWorldPosition(toward).sub(planet.getWorldPosition(offset)).normalize()
         const behind = -sun.dot(toward)
         ;(ring.ring.material as THREE.MeshStandardMaterial).emissive.setScalar(
           THREE.MathUtils.smoothstep(behind, 0.1, 0.95) * RING_BACKLIGHT,

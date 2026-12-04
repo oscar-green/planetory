@@ -34,7 +34,8 @@ export type SurfaceView = {
   prepare: ((renderer: THREE.WebGLRenderer, time?: number) => Promise<void>) | undefined
   cancelPreparation: (() => void) | undefined
   install(data: PlanetPixels): THREE.Texture[]
-  update(sun: THREE.Vector3, towardViewer: THREE.Vector3, time: number): void
+  /** `sun` is a world-space direction toward the sun; the mesh's world matrix must be current. */
+  update(sun: THREE.Vector3, camera: THREE.Camera, time: number): void
   dispose(): Promise<void> | undefined
 }
 
@@ -85,7 +86,7 @@ export function createSurfaceView(
     ...(gas ? {} : customColourUniforms(style)),
     ...landDetail?.uniforms,
     uSun: { value: new THREE.Vector3(0, 0, 1) },
-    uView: { value: new THREE.Vector3(0, 0, 1) },
+    uViewer: { value: new THREE.Vector4(0, 0, 1, 0) },
     uField: { value: null as THREE.Texture | null },
     uBiomes: { value: null as THREE.Texture | null },
     uGasWeather: { value: null as THREE.Texture | null },
@@ -158,11 +159,16 @@ export function createSurfaceView(
   mesh.scale.setScalar(0.76 + Math.min(body.radius, 2.5) * 0.18)
   // Bodies hide the sun and stars behind them from the celestial glow.
   mesh.layers.enable(CELESTIAL_OCCLUDER_LAYER)
-  const atmosphere = createAtmosphere(radius, airUniforms, airTables && atmosphereTableFragment)
+  const atmosphere = createAtmosphere(
+    radius,
+    { ...airUniforms, uSun: uniforms.uSun, uViewer: uniforms.uViewer },
+    airTables && atmosphereTableFragment,
+  )
   mesh.add(atmosphere.mesh)
   const ownedMaterials: THREE.Material[] = [material]
   let disposed = false
-  const inverse = new THREE.Quaternion()
+  const inverse = new THREE.Quaternion(),
+    viewer = new THREE.Vector3()
   function texture(pixels: PlanetPixels['field'], width: number, height: number, weather = false) {
     const value = new THREE.DataTexture(pixels, width, height)
     value.wrapS = THREE.RepeatWrapping
@@ -198,11 +204,17 @@ export function createSurfaceView(
         ...(landDetail?.install(data) ?? []),
       ]
     },
-    update(sun: THREE.Vector3, towardViewer: THREE.Vector3, time: number) {
+    update(sun: THREE.Vector3, camera: THREE.Camera, time: number) {
       mesh.getWorldQuaternion(inverse).invert()
       uniforms.uSun.value.copy(sun).applyQuaternion(inverse).normalize()
-      uniforms.uView.value.copy(towardViewer).applyQuaternion(inverse).normalize()
-      atmosphere.update(uniforms.uSun.value, uniforms.uView.value)
+      // Every fragment takes its own ray to a perspective camera; an orthographic one sees along one direction.
+      if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+        camera.getWorldDirection(viewer).negate().applyQuaternion(inverse)
+        uniforms.uViewer.value.set(viewer.x, viewer.y, viewer.z, 0)
+      } else {
+        mesh.worldToLocal(camera.getWorldPosition(viewer)).divideScalar(radius)
+        uniforms.uViewer.value.set(viewer.x, viewer.y, viewer.z, 1)
+      }
       const weather = cloudMotion(time)
       uniforms.uCloudDrift.value.fromArray(weather.drift)
       uniforms.uCloudEvolution.value.fromArray(weather.evolution)

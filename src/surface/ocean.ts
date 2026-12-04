@@ -162,13 +162,13 @@ float seaMasking(float mu, float roughness) {
 float seaGlint(vec3 n, Sea sea, float f0) {
   float mus=dot(n,uSun);
   if(mus<=0.0) return 0.0;
-  float muv=max(dot(n,uView),0.02);
-  vec3 halfway=normalize(uSun+uView);
+  float muv=max(dot(n,toViewer),0.02);
+  vec3 halfway=normalize(uSun+toViewer);
   float muh=max(dot(halfway,n),0.05);
   vec3 across=cross(n,sea.upwind);
   float zx=dot(halfway,sea.upwind)/muh,zy=dot(halfway,across)/muh;
   float slopes=exp(-0.5*(zx*zx/sea.mss.x+zy*zy/sea.mss.y))/(6.2831853*sqrt(sea.mss.x*sea.mss.y));
-  float fresnel=f0+(1.0-f0)*pow(1.0-max(dot(uView,halfway),0.0),5.0);
+  float fresnel=f0+(1.0-f0)*pow(1.0-max(dot(toViewer,halfway),0.0),5.0);
   float roughness=sqrt(sea.mss.x+sea.mss.y);
   float masking=1.0/(1.0+seaMasking(muv,roughness)+seaMasking(mus,roughness));
   return fresnel*slopes*masking/(4.0*muv*muh*muh*muh*muh)*smoothstep(0.0,0.05,mus);
@@ -176,7 +176,7 @@ float seaGlint(vec3 n, Sea sea, float f0) {
 /** Light reflected by water: glint on open water and meltwater, and the sky on
  * open water. open and melt are coverages; lit carries ring/moon shadow. */
 vec3 oceanLight(vec3 n, Sea sea, float sunDot, vec3 sunlight, float open, float melt, float lit, float cloud, float sunTransmission) {
-  float muv=max(dot(n,uView),0.0);
+  float muv=max(dot(n,toViewer),0.0);
   float glint=seaGlint(n,sea,mix(0.02,0.045,uTar));
   // Sunlight crosses the air twice: the glint warms toward limb and terminator.
   vec3 path=exp(-uAirDensity*uAirScatter*0.05*(1.0/max(sunDot,0.03)+1.0/max(muv,0.03)));

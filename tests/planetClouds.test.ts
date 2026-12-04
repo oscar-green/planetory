@@ -29,16 +29,16 @@ test('quality changes preserve Wet world geography and weather in one opaque sur
       setVisualQualityTier(tier)
       const view = createSurfaceView(1, body, { uniforms: {}, declarations: '', enabled: false }, surfaceOptions(body))
       try {
-        // The only child is the flat atmosphere limb ring, which shades only rays that miss the disc.
+        // The only child is the atmosphere's limb shell, which shades only rays that miss the disc.
         assert.deepEqual(
           view.mesh.children.map(child => child.name),
           ['planet-atmosphere'],
           'Weather must not add a second sphere or transparent pass',
         )
-        assert.ok((view.mesh.children[0] as THREE.Mesh).geometry instanceof THREE.RingGeometry)
+        assert.equal(((view.mesh.children[0] as THREE.Mesh).material as THREE.Material).side, THREE.BackSide)
         assert.equal(view.mesh.material.transparent, false)
         assert.equal(view.mesh.material.defines.PLANET_DETAIL_LAYERS, { low: 1, medium: 2, high: 3 }[tier])
-        view.update(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 1), 12345)
+        view.update(new THREE.Vector3(0, 0, 1), new THREE.OrthographicCamera(), 12345)
         const uniforms = view.mesh.material.uniforms
         assert.ok(!('uHaze' in uniforms))
         snapshots.push({

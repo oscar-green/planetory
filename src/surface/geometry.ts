@@ -1,4 +1,4 @@
-import { RingGeometry, SphereGeometry } from 'three'
+import { SphereGeometry } from 'three'
 
 const spheres = new Map<number, { geometry: SphereGeometry; owners: number }>()
 
@@ -25,13 +25,12 @@ export function acquireSurfaceGeometry(radius: number) {
   }
 }
 
-let limbRing: { geometry: RingGeometry; owners: number } | undefined
+let limbShell: { geometry: SphereGeometry; owners: number } | undefined
 
-/** One flat ring for every atmosphere: inner vertices at radius 1, outer at 2.
- * The shader places them at each world's own limb and air height. */
-export function acquireLimbRingGeometry() {
-  limbRing ??= { geometry: new RingGeometry(1, 2, 192, 1), owners: 0 }
-  const borrowed = limbRing
+/** One unit sphere for every atmosphere. The shader sizes it to each world's air. */
+export function acquireLimbShellGeometry() {
+  limbShell ??= { geometry: new SphereGeometry(1, 64, 32), owners: 0 }
+  const borrowed = limbShell
   borrowed.owners++
   let released = false
   return {
@@ -40,7 +39,7 @@ export function acquireLimbRingGeometry() {
       if (released) return
       released = true
       if (--borrowed.owners === 0) {
-        if (limbRing === borrowed) limbRing = undefined
+        if (limbShell === borrowed) limbShell = undefined
         borrowed.geometry.dispose()
       }
     },

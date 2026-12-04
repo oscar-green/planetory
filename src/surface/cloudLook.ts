@@ -117,9 +117,9 @@ float cloudPhase(float c, float g) {
 export const cloudLookEvaluation = () => /* glsl */ `
   // Parallax: the cloud seen at this pixel lies along the view ray at cloud-top
   // height. Grazing rays near the limb are capped so clouds do not smear along it.
-  float cloudParallax=cloudShellDistance(n,uView,CLOUD_TOP);
+  float cloudParallax=cloudShellDistance(n,toViewer,CLOUD_TOP);
   cloudParallax=CLOUD_PARALLAX_LIMIT*(1.0-exp(-cloudParallax/CLOUD_PARALLAX_LIMIT));
-  vec3 cloudN=normalize(n+uView*cloudParallax);
+  vec3 cloudN=normalize(n+toViewer*cloudParallax);
   // Ground coupling from the canonical field already sampled here. Everything
   // varies smoothly: pixel-sharp coastlines would print into the weather.
   float landShare=smoothstep(uSea-0.03,uSea+0.08,h);
@@ -165,7 +165,7 @@ export const cloudLookShading = () => /* glsl */ `
     *smoothstep(-topReach,0.03,cloudSunDot);
   // Powder (Schneider 2015): thin cloud with the sun behind the viewer looks
   // grey, thick cores bright. Toward the sun the effect fades.
-  float powder=mix(1.0,1.0-exp(-cloudTau*1.6),0.65*(0.5+0.5*dot(uView,uSun)));
+  float powder=mix(1.0,1.0-exp(-cloudTau*1.6),0.65*(0.5+0.5*dot(toViewer,uSun)));
   // Long reddened path at the terminator: warm tops and pink thin edges.
   float twilight=1.0-smoothstep(-0.06,0.07,cloudSunDot);
   vec3 warm=mix(vec3(1.0),mix(vec3(1.0,0.7,0.45),vec3(1.0,0.55,0.6),(1.0-cloud)*smoothstep(0.02,-0.06,cloudSunDot)),twilight*min(uAirDensity,1.0));
@@ -176,6 +176,6 @@ export const cloudLookShading = () => /* glsl */ `
   cloudAmbient=mix(vec3(dot(cloudAmbient,vec3(0.2126,0.7152,0.0722))),cloudAmbient,0.25);
   vec3 cloudColour=uCloudTint*vec3(0.97,0.98,1.0)*(cloudAmbient+cloudLit*1.5*powder*cloudSunlight);
   // Forward-scattered silver on thin edges when looking toward the sun.
-  float silver=cloudPhase(dot(uView,-uSun),0.65)*exp(-cloudTau*0.7)*smoothstep(-0.05,0.1,cloudSunDot);
+  float silver=cloudPhase(dot(toViewer,-uSun),0.65)*exp(-cloudTau*0.7)*smoothstep(-0.05,0.1,cloudSunDot);
   cloudColour+=uCloudTint*cloudSunlight*silver*3.0;
 `
