@@ -90,3 +90,20 @@ test('identity, styles, liquid, rings and validation have explicit live-edit sem
   }
   expect(system.canApply(world)).toBe(false)
 })
+
+test('a new spin speed keeps the current turn', async () => {
+  const world = { ...newWorld('continents', 7), moons: 0 }
+  const system = build(world),
+    camera = new THREE.PerspectiveCamera()
+  try {
+    system.update(camera, 5000)
+    const turn = system.planet.rotation.y
+    system.apply({ ...world, spin: 7 })
+    system.update(camera, 5000)
+    expect(system.planet.rotation.y).toBeCloseTo(turn, 9)
+    system.update(camera, 5001)
+    expect(system.planet.rotation.y - turn).toBeCloseTo(system.resolved.spinRate, 9)
+  } finally {
+    await system.dispose()
+  }
+})

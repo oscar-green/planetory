@@ -122,7 +122,6 @@ export async function checkViewerMotion({ browser, origin, artifacts }) {
     await page.reload()
     await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
     expect(new URL(page.url()).searchParams.get('q')).toBe(shared)
-    await page.locator('details[data-section="view"] summary').click()
     await page.getByRole('button', { name: 'Reset orientation', exact: true }).click()
     await page.waitForTimeout(150)
     expect(new URL(page.url()).searchParams.has('q')).toBe(false)

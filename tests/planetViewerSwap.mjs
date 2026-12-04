@@ -14,7 +14,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
   try {
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=2.4', origin))
     await settled()
-    for (const section of ['features', 'light']) await page.locator(`details[data-section="${section}"] summary`).click()
+    await page.locator('details[data-section="features"] summary').click()
     // Sample actual visible canvas pixels every paint, not just iframe presence.
     await page.evaluate(() => {
       window.swapSamples = []
@@ -73,7 +73,12 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await expect(page.locator('iframe')).toHaveCount(1)
     await page.locator('#feature-erosion').uncheck()
     await expect(page.locator('iframe')).toHaveCount(2)
-    await page.getByRole('radio', { name: '1×', exact: true }).click()
+    // Animation speed 1×: the slider is logarithmic.
+    await page.locator('#speed').evaluate(input => {
+      input.value = '0'
+      input.dispatchEvent(new Event('input'))
+    })
+    await expect(page.locator('#speed').locator('xpath=ancestor::div[contains(@class,"control")]').locator('output')).toHaveText('1×')
     await page.getByRole('button', { name: 'Play', exact: true }).click()
     await expect.poll(async () => Number(await page.locator('#time').inputValue())).toBeGreaterThan(10010)
     release()

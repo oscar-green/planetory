@@ -127,7 +127,10 @@ export type PlanetSystem = {
    * setting a field that needs a rebuild to its default value still asks for one.
    */
   canApply(next: WorldDescription): boolean
-  /** Show a world that canApply accepts: colours, weather, light, moons and rings change in place. */
+  /**
+   * Show a world that canApply accepts: colours, weather, light, moons and rings change in place.
+   * A new spin speed keeps the planet's current turn and changes only how fast it turns from here.
+   */
   apply(next: WorldDescription): void
   /** Pose and light the system for a camera and a clock time in seconds. Call before every draw. */
   update(camera: THREE.Camera, time: number): void
@@ -247,6 +250,7 @@ export function createPlanetSystem(
   })
 
   const viewSize = new THREE.Vector2()
+  let lastTime = 0
   const sun = new THREE.Vector3(),
     toward = new THREE.Vector3(),
     offset = new THREE.Vector3()
@@ -268,11 +272,15 @@ export function createPlanetSystem(
       return !disposal && builtPreparation === preparationKey(next)
     },
     apply(next: WorldDescription) {
-      resolved = { ...tuned(resolveWorld(next)), body }
+      const before = resolved,
+        after = tuned(resolveWorld(next))
+      // Keep the turn at the last drawn time, so a new spin speed does not jump the surface around.
+      resolved = { ...after, body, spinPhase: before.spinPhase + lastTime * (before.spinRate - after.spinRate) }
       liveUniforms(uniforms, resolved.style)
       buildCompanions()
     },
     update(camera: THREE.Camera, time: number) {
+      lastTime = time
       planet.rotation.set(resolved.axisTilt, resolved.spinPhase + time * resolved.spinRate, resolved.axisLongitude)
       equator.rotation.set(resolved.axisTilt, 0, resolved.axisLongitude)
       for (const moon of moons) {

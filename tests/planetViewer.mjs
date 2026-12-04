@@ -78,6 +78,20 @@ export async function run({ browser, origin, artifacts }) {
     await expect(page).toHaveTitle('Planetory')
     await capture('00-default')
 
+    // Only View starts open, at the top.
+    expect(await page.locator('details[data-section]').evaluateAll(all => all.map(d => `${d.dataset.section}:${d.open}`))).toEqual([
+      'view:true',
+      'world:false',
+      'climate:false',
+      'colours:false',
+      'bodies:false',
+      'light:false',
+      'features:false',
+      'parameters:false',
+      'share:false',
+    ])
+    await openSection('world')
+
     // Every kind draws a planet, and switching keeps the seed.
     for (const [id, label] of KINDS) {
       const before = await builds(),
@@ -207,6 +221,7 @@ export async function run({ browser, origin, artifacts }) {
 
     // Keyboard: sections and kinds are reachable by tab.
     await page.setViewportSize({ width: 1280, height: 800 })
+    await openSection('world')
     await page.locator('details[data-section="world"] summary').focus()
     await page.keyboard.press('Tab')
     expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('radio')

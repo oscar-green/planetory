@@ -96,7 +96,7 @@ let state: Settings = readSettings(location.search),
 const controls = element('controls'),
   status = element('status'),
   stage = element('frames'),
-  openSections = new Set(['world', 'climate'])
+  openSections = new Set(['view'])
 const startupProblem = (readSettings(location.search) as { problem?: string }).problem
 
 function persist() {
@@ -205,6 +205,10 @@ function showWorldName() {
 
 /* ------------------------------------------------------------ controls --- */
 
+const SPEED_DEFAULT = defaults().speed
+/** Two significant figures: 0.13, 1.3, 13, 130, 1300. */
+const roundSpeed = (speed: number) => Number(speed.toPrecision(2))
+
 function section(id: string, title: string, iconName: IconName) {
   const details = el('details', { class: 'section', 'data-section': id, open: openSections.has(id) })
   details.ontoggle = () => (details.open ? openSections.add(id) : openSections.delete(id))
@@ -231,9 +235,12 @@ function slider(options: {
   defaultValue: number
   modified: boolean
   unit?: string
+  /** Shows a value; defaults to the number and its unit. */
+  display?: (value: number) => string
   onInput: (value: number, row: HTMLElement) => void
   onReset: (row: HTMLElement) => void
 }) {
+  const show = options.display ?? ((value: number) => `${format(value, options.step)}${options.unit ?? ''}`)
   const row = el('div', { class: `control slider${options.modified ? ' modified' : ''}` })
   const input = el('input', {
     type: 'range',
@@ -244,19 +251,19 @@ function slider(options: {
     value: options.value,
     'aria-describedby': options.help ? `${options.id}-help` : undefined,
   })
-  const output = el('output', { for: options.id, text: `${format(options.value, options.step)}${options.unit ?? ''}` })
+  const output = el('output', { for: options.id, text: show(options.value) })
   const reset = button('', 'reset', () => options.onReset(row), {
-    title: `Reset ${options.label.toLowerCase()} to ${format(options.defaultValue, options.step)}`,
+    title: `Reset ${options.label.toLowerCase()} to ${show(options.defaultValue)}`,
     class: 'reset',
   })
   input.oninput = () => {
     const value = Number(input.value)
-    output.textContent = `${format(value, options.step)}${options.unit ?? ''}`
+    output.textContent = show(value)
     row.classList.add('modified')
     options.onInput(value, row)
   }
   // Mark the default on the track.
-  const mark = el('span', { class: 'default-mark', title: `Default ${format(options.defaultValue, options.step)}` })
+  const mark = el('span', { class: 'default-mark', title: `Default ${show(options.defaultValue)}` })
   mark.style.left = `${((options.defaultValue - options.min) / (options.max - options.min)) * 100}%`
   row.append(
     el('div', { class: 'control-head' }, el('label', { for: options.id, text: options.label }), output, reset),
@@ -364,6 +371,128 @@ function renderControls() {
   resolved = resolveWorld(state.world)
   const kind = worldKind(state.world.kind)!,
     solid = kind.body === 'solid'
+
+  // View
+  const view = section('view', 'View', 'view')
+  view.append(
+    subheading('Motion'),
+    numberControl(NUMBER_FIELDS.find(f => f.key === 'spin')!),
+    slider({
+      id: 'time',
+      label: 'Clock',
+      help: 'Clock time in seconds: spin, clouds, moons and night lights follow it.',
+      min: 0,
+      max: Math.max(DAY_SECONDS * 10, Math.ceil(state.time) + DAY_SECONDS),
+      step: 1,
+      value: state.time,
+      defaultValue: 0,
+      modified: state.time !== 0,
+      unit: ' s',
+      onInput: value => {
+        state.time = value
+        changed()
+      },
+      onReset: () => {
+        state.time = 0
+        changed()
+        renderControls()
+      },
+    }),
+    // Logarithmic: one notch is the same ratio anywhere from 0.1× to 10000×.
+    slider({
+      id: 'speed',
+      label: 'Animation speed',
+      help: 'Clock seconds per real second while playing.',
+      min: -1,
+      max: 4,
+      step: 0.01,
+      value: Math.log10(state.speed),
+      defaultValue: Math.log10(SPEED_DEFAULT),
+      modified: state.speed !== SPEED_DEFAULT,
+      display: value => `${roundSpeed(10 ** value)}×`,
+      onInput: value => {
+        state.speed = roundSpeed(10 ** value)
+        persist()
+      },
+      onReset: () => {
+        state.speed = SPEED_DEFAULT
+        persist()
+        renderControls()
+      },
+    }),
+    el(
+      'div',
+      { class: 'row' },
+      button(
+        state.playing ? 'Pause' : 'Play',
+        state.playing ? 'pause' : 'play',
+        () => {
+          state.playing = !state.playing
+          changed()
+          renderControls()
+        },
+        { id: 'play' },
+      ),
+    ),
+    subheading('Framing'),
+    el('p', { class: 'help', text: 'Night side puts the sun behind the planet, whatever the light settings say.' }),
+    segmented(
+      'Framing',
+      (Object.keys(FRAMINGS) as Framing[]).map(id => ({ id, label: FRAMINGS[id].label })),
+      state.view,
+      id => {
+        state.view = id
+        state.zoom = 1
+        state.orientation = identityOrientation()
+        changed()
+        renderControls()
+      },
+    ),
+    subheading('Quality'),
+    segmented(
+      'Quality',
+      (['low', 'medium', 'high'] as const).map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
+      state.quality,
+      (q, source) => {
+        state.quality = q
+        changed(source)
+        renderControls()
+      },
+    ),
+    slider({
+      id: 'zoom',
+      label: 'Zoom',
+      min: 0.2,
+      max: 8,
+      step: 0.01,
+      value: state.zoom,
+      defaultValue: 1,
+      modified: state.zoom !== 1,
+      unit: '×',
+      onInput: value => {
+        state.zoom = value
+        changed()
+      },
+      onReset: () => {
+        state.zoom = 1
+        changed()
+        renderControls()
+      },
+    }),
+  )
+  const sky = el('input', { type: 'checkbox', id: 'sky', class: 'switch' })
+  sky.checked = state.sky
+  const skyRow = el(
+    'div',
+    { class: 'control feature' },
+    sky,
+    el('label', { for: 'sky' }, el('span', { text: 'Star sky' }), el('small', { text: 'A field of background stars.' })),
+  )
+  sky.onchange = () => {
+    state.sky = sky.checked
+    changed(skyRow)
+  }
+  view.append(skyRow, el('div', { class: 'row' }, button('Reset orientation', 'reset', resetOrientation)))
 
   // World
   const world = section('world', 'World', 'world')
@@ -585,59 +714,11 @@ function renderControls() {
     )
   bodies.append(el('p', { class: 'help', text: 'Edges are in planet radii. Rings lie in the equator and tilt with the axis.' }))
 
-  // Light and time
-  const light = section('light', 'Light and time', 'light')
-  for (const key of ['sunAzimuth', 'sunElevation', 'axisTilt', 'spin'] as const)
+  // Light
+  const light = section('light', 'Light', 'light')
+  for (const key of ['sunAzimuth', 'sunElevation', 'axisTilt'] as const)
     light.append(numberControl(NUMBER_FIELDS.find(f => f.key === key)!))
   light.append(colourControl('sun', 'Sunlight colour'))
-  const clock = slider({
-    id: 'time',
-    label: 'Clock',
-    help: 'Clock time in seconds: spin, clouds, moons and night lights follow it.',
-    min: 0,
-    max: Math.max(DAY_SECONDS * 10, Math.ceil(state.time) + DAY_SECONDS),
-    step: 1,
-    value: state.time,
-    defaultValue: 0,
-    modified: state.time !== 0,
-    unit: ' s',
-    onInput: value => {
-      state.time = value
-      changed()
-    },
-    onReset: () => {
-      state.time = 0
-      changed()
-      renderControls()
-    },
-  })
-  light.append(
-    clock,
-    el(
-      'div',
-      { class: 'row' },
-      button(
-        state.playing ? 'Pause' : 'Play',
-        state.playing ? 'pause' : 'play',
-        () => {
-          state.playing = !state.playing
-          changed()
-          renderControls()
-        },
-        { id: 'play' },
-      ),
-      segmented(
-        'Clock speed',
-        [1, 10, 60, 300, 1000].map(v => ({ id: String(v), label: `${v}×` })),
-        String(state.speed),
-        v => {
-          state.speed = Number(v)
-          changed()
-          renderControls()
-        },
-      ),
-    ),
-  )
 
   // Features
   const features = section('features', 'Features', 'features')
@@ -717,69 +798,6 @@ function renderControls() {
       )
     }
   }
-
-  // View
-  const view = section('view', 'View', 'view')
-  view.append(
-    subheading('Framing'),
-    el('p', { class: 'help', text: 'Night side puts the sun behind the planet, whatever the light settings say.' }),
-    segmented(
-      'Framing',
-      (Object.keys(FRAMINGS) as Framing[]).map(id => ({ id, label: FRAMINGS[id].label })),
-      state.view,
-      id => {
-        state.view = id
-        state.zoom = 1
-        state.orientation = identityOrientation()
-        changed()
-        renderControls()
-      },
-    ),
-    subheading('Quality'),
-    segmented(
-      'Quality',
-      (['low', 'medium', 'high'] as const).map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
-      state.quality,
-      (q, source) => {
-        state.quality = q
-        changed(source)
-        renderControls()
-      },
-    ),
-    slider({
-      id: 'zoom',
-      label: 'Zoom',
-      min: 0.2,
-      max: 8,
-      step: 0.01,
-      value: state.zoom,
-      defaultValue: 1,
-      modified: state.zoom !== 1,
-      unit: '×',
-      onInput: value => {
-        state.zoom = value
-        changed()
-      },
-      onReset: () => {
-        state.zoom = 1
-        changed()
-        renderControls()
-      },
-    }),
-  )
-  const sky = el('input', { type: 'checkbox', id: 'sky', class: 'switch' })
-  sky.checked = state.sky
-  const skyRow = el(
-    'div',
-    { class: 'control feature' },
-    sky,
-    el('label', { for: 'sky' }, el('span', { text: 'Star sky' }), el('small', { text: 'A field of background stars.' })),
-  )
-  sky.onchange = () => {
-    state.sky = sky.checked
-    changed(skyRow)
-  }
-  view.append(skyRow, el('div', { class: 'row' }, button('Reset orientation', 'reset', resetOrientation)))
 
   // Share
   const share = section('share', 'Share', 'share')
@@ -869,6 +887,9 @@ window.addEventListener('keydown', event => {
   if (
     event.code === 'KeyC' &&
     !event.repeat &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
     !(event.target instanceof HTMLInputElement) &&
     !(event.target instanceof HTMLTextAreaElement)
   ) {
