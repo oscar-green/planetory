@@ -10,6 +10,7 @@ export const FORGE_NOISE_CORNERS = /* glsl */ `
   float c = forgeHash(i + vec3(0, 1, 0)), d = forgeHash(i + vec3(1, 1, 0));
   float e = forgeHash(i + vec3(0, 0, 1)), g = forgeHash(i + vec3(1, 0, 1));
   float h = forgeHash(i + vec3(0, 1, 1)), k = forgeHash(i + vec3(1, 1, 1));`
+/** GLSL source for arithmetic noise and analytic derivatives used by surface shaders. */
 export const forgeNoise = /* glsl */ `
 uint forgeHashU(uvec3 v) {
   v = v * uvec3(1664525u, 1013904223u, 2654435761u);

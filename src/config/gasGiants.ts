@@ -7,4 +7,5 @@ export const GAS_PALETTES = {
   jade: { label: 'Jade · emerald / ivory', colors: ['#183a34', '#367662', '#a2bc80', '#eee4bf', '#628eb0'] },
   pearl: { label: 'Pearl · slate / rose', colors: ['#30384d', '#6c829c', '#bec1d1', '#f1e4dd', '#cd9a99'] },
 } as const
+/** A supported named gas palette. */
 export type GasPalette = keyof typeof GAS_PALETTES

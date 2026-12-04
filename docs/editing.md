@@ -1,14 +1,6 @@
 # Change a planet while it runs
 
-Keep drawing the current system while a candidate prepares. Swap only after its `ready` promise resolves, then dispose the old system. On failure, keep the old picture and show the error. The [shared host](../examples/host.js) implements cancellation, stale-result rejection and teardown; [run the editing example](../examples/editing/index.html?mute=1).
-
-## Decide whether to rebuild
-
-`NUMBER_FIELDS` and `COLOR_FIELDS` mark live fields. Live edits include spin, tilt, sun position, companion counts, rings, cloud tint and presentation strengths. Seed, kind, style, liquid, climate, plates, air optics and baked palette colours require preparation. Quality and star-sky options also require a replacement.
-
-Use `system.canApplyLive(next)` before `system.apply(next)`. It validates the world and checks every construction field plus the built shader's colour support. It is conservative: adding an explicit construction override can require a rebuild even when it equals the default. It returns false after disposal. The older `canApply` remains a colour-program check; new code should use `canApplyLive`.
-
-`liveColours: true` builds optional colour uniforms up front. It does not make baked terrain colours live. Quality and sky are renderer options, outside the world; replacing either still requires a new system.
+Some fields apply at once. The rest need a new system. Ask the system which:
 
 <!-- example: examples/editing/changes.js -->
 ```js
@@ -26,26 +18,21 @@ export async function change(host, next) {
 }
 ```
 
-## Keep requests in order
+`host.replace` in the [shared example host](../examples/host.js) builds the new system, keeps drawing the old one until `ready` resolves, then swaps and disposes. [Run the editing example](../examples/editing/index.html?mute=1).
 
-The buttons serialize changes so an older asynchronous edit cannot overwrite a newer world value. `host.replace` also rejects late candidates by revision. In a slider UI, debounce expensive replacements and handle rejected readiness promises.
+## Live or rebuild
 
-<!-- example: examples/editing/main.js -->
-```js
-import { newWorld } from 'planetory'
-import { show } from '../host.js'
-import { change } from './changes.js'
-let world = newWorld('continents', 7)
-const host = await show(world, { liveColours: true })
-// Serialize UI requests. The host also rejects stale replacement results.
-let queue = Promise.resolve()
-const edit = transform => {
-  queue = queue.then(async () => {
-    world = await change(host, transform(world))
-  })
-}
-document.querySelector('#live').onclick = () => edit(w => ({ ...w, sunAzimuth: (w.sunAzimuth ?? 70) === 70 ? -40 : 70 }))
-document.querySelector('#rebuild').onclick = () => edit(w => ({ ...w, seed: w.seed + 1 }))
-```
+- Live: spin, tilt, sun position, moons, rings, cloud tint and the strength fields. The [field tables](customize.md#number-fields) mark each one.
+- Rebuild: seed, kind, style, liquid, climate, plates, air and terrain colours. Also `quality` and `sky`, which are options, not world fields.
 
-`dispose()` cancels pending work. Attach a rejection handler to `ready` before cancellation. A candidate and the visible system coexist briefly, so allow memory for both. In applications with independent renderer ownership, the lab's separate-frame approach is another option.
+`canApplyLive(next)` is conservative. It can ask for a rebuild when an override equals the default. It returns false after disposal.
+
+Pass `liveColours: true` when you create the system if you plan to edit the lava, tar, shallows, city or sunlight colours live. Without it, the first such edit needs a rebuild.
+
+## Replacing safely
+
+- Keep drawing the old system until the new one is ready. On failure, keep the old one and show the error.
+- Two systems exist for a moment. Allow memory for both.
+- Ignore a result that arrives after a newer request. The example host does this with a revision counter.
+- `dispose()` cancels pending work and rejects `ready`. Attach a rejection handler first.
+- Debounce sliders that trigger rebuilds.

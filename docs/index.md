@@ -1,25 +1,55 @@
 # Put a planet in your project
 
-Planetory draws a procedural planet with air, weather, moons and rings on your three.js renderer. A small world description selects its kind and seed. You own the camera, clock and application.
+Planetory draws a procedural planet with air, weather, moons and rings on your three.js renderer. You pick a kind and a seed. You own the camera and the clock.
 
 ![A generated Planetory world](images/planet.png)
 
-## Your first planet
+## Install
 
-<!-- example: examples/smallest/main.js -->
+```sh
+npm install planetory three
+```
+
+Works with three.js 0.155 and newer.
+
+## First planet
+
+`index.html`:
+
+<!-- example: examples/smallest/standalone.html -->
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My planet</title>
+    <style>
+      html,body{margin:0;background:#121213}canvas{display:block}
+    </style>
+  </head>
+  <body>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
+```
+
+`main.js`:
+
+<!-- example: examples/smallest/main.js#L1-L25 -->
 ```js
 import * as THREE from 'three'
 import { createPlanetSystem, newWorld } from 'planetory'
 
 const renderer = new THREE.WebGLRenderer({ antialias: true })
-renderer.outputColorSpace = THREE.SRGBColorSpace
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 document.body.append(renderer.domElement)
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 4000)
+
 const world = newWorld('islands', 42)
 const system = createPlanetSystem(renderer, world, { quality: 'medium' })
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 4000)
 camera.position.set(0, 0, system.radius * 3.5)
-camera.lookAt(0, 0, 0)
 function resize() {
   renderer.setSize(innerWidth, innerHeight)
   camera.aspect = innerWidth / innerHeight
@@ -27,48 +57,51 @@ function resize() {
 }
 resize()
 addEventListener('resize', resize)
+
 await system.ready
 renderer.setAnimationLoop(time => {
   system.update(camera, time / 1000)
   system.render(camera)
 })
-document.querySelector('#status')?.replaceChildren('Ready')
-addEventListener(
-  'pagehide',
-  () => {
-    removeEventListener('resize', resize)
-    renderer.setAnimationLoop(null)
-    void system.dispose()
-    renderer.dispose()
-  },
-  { once: true },
-)
 ```
 
-[Draw your first planet](getting-started.md), then [open the live example](../examples/smallest/index.html?mute=1).
+Run `npx vite` and open the address it prints. Vite needs no configuration. [Try it live](../examples/smallest/index.html?mute=1).
 
-## Build and change
+## No bundler
 
-- [Your scene](scene.md): cameras, lights, objects, depth and ownership.
-- [Kinds and companions](customize.md): seeds, colours, climate, plates, moons and ringed giants.
-- [Live changes](editing.md): apply edits or prepare a replacement without a blank frame.
-- [Quality](quality.md): measured preparation and frame costs.
-- [Save and load](saving.md): JSON, URLs and validation errors.
-- [World format](world-format.md): fields, defaults, limits and versions.
-- [Generate in Node](generator.md): canonical data without drawing.
-- [Blueprint layers](blueprint.md): data for maps and custom drawings.
-- [Bundlers and workers](workers.md): Vite and a working plain esbuild setup.
-- [Troubleshooting](troubleshooting.md): blank canvases, workers, colour and slow startup.
+Planetory is plain ESM. Map the two bare names and serve the folder with any static HTTP server:
 
-## Reference
+<!-- example: examples/smallest/importmap.html#L10-L17 -->
+```html
+<script type="importmap">
+  {
+    "imports": {
+      "three": "./node_modules/three/build/three.module.js",
+      "planetory": "./node_modules/planetory/dist/index.js"
+    }
+  }
+</script>
+```
 
-- [planetory](api-planetory.md): worlds, systems and blueprints.
-- [planetory/generator](api-generator.md): CPU-only generation and sampling.
-- [planetory/parts](api-parts.md): advanced rendering pieces.
+## Rules
 
-<details>
-<summary>Internals</summary>
+- Await `system.ready` before the first draw. Generation runs in workers.
+- Call `system.update(camera, seconds)` before every draw.
+- The planet has radius `system.radius` and starts at the origin. Move it with `system.scene.position`. Do not scale it.
+- Serve over HTTP. Workers do not load from `file:`.
+- Call `system.dispose()` when you are done with it.
 
-[Renderer contract](internals/renderer.md), [wizard contract](internals/wizard.md), and [documentation checks](internals/documentation.md).
+## Next
 
-</details>
+- [Your scene](scene.md): draw the planet with your own objects.
+- [Worlds](customize.md): kinds, seeds, climate, colours, moons and rings.
+- [Live changes](editing.md): change a planet while it runs.
+- [Save and load](saving.md): JSON and URLs.
+- [Quality](quality.md): low, medium or high.
+- [Blueprints](blueprint.md): height, plates and climate as data.
+- [Generate in Node](generator.md): terrain without drawing.
+- [Bundlers and workers](workers.md): esbuild and other bundlers.
+- [Troubleshooting](troubleshooting.md)
+- [Examples](examples.md)
+
+Reference: [planetory](api-planetory.md), [planetory/generator](api-generator.md), [planetory/worker](api-worker.md).

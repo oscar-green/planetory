@@ -17,6 +17,7 @@ import { buildSurfaceField } from './surfaceField.js'
 
 export { byte, linearColour, type BiomeWeights }
 
+/** Packed solid geography: RGBA bytes, optional biome bytes and reconstruction identity. */
 export type Field = {
   width: number
   height: number
@@ -27,8 +28,11 @@ export type Field = {
   biomes?: Uint8Array<ArrayBuffer>
   key?: string
 }
+/** Legacy field input. Supply a resolved definition for current canonical generation. */
 export type LegacySurfaceRecipe = { seed: number; scale: number; quality: number; definition?: PlanetDefinition }
+/** Row count of historical lab fields. New applications should use versioned definitions. */
 export const LEGACY_CANONICAL_HEIGHT = 128
+/** Return the canonical identity of a definition-backed or historical field recipe. */
 export function surfaceFieldKey(r: Pick<LegacySurfaceRecipe, 'seed' | 'scale' | 'definition'>): string {
   return r.definition ? serializePlanetDefinition(r.definition) : `legacy-lab-v1:${r.seed}:${r.scale}:128:linear`
 }
@@ -45,6 +49,7 @@ export function legacySample(n: Direction, seed: number, scale: number): readonl
     fbm([n[0] + warp * 0.7, n[1], n[2] - warp * 0.6], 5.4, seed ^ 0x748231, 5),
   ]
 }
+/** Unrounded elevation, temperature, moisture, ridge, cloud, ice and biome weights. */
 export type SurfaceSample = {
   elevation: number
   temperature: number
@@ -79,6 +84,10 @@ export function samplePlanetPoints(def: PlanetDefinition, points: readonly Direc
     }
   })
 }
+/**
+ * Sample the generator's unrounded surface at one direction; packed-field reconstruction can
+ * differ by byte rounding.
+ */
 export const samplePlanet = (def: PlanetDefinition, n: Direction): SurfaceSample => samplePlanetPoints(def, [n])[0]
 /** Capture this preview's palette; later authoring edits create a new sampler. */
 export function createBiomeColourSampler(palette: PlanetDefinition['palette']) {
@@ -133,6 +142,10 @@ export function generateField(r: LegacySurfaceRecipe): Field {
 export function cubicWeights(f: number): readonly number[] {
   return [(1 - f) ** 3 / 6, (3 * f * f * f - 6 * f * f + 4) / 6, (-3 * f * f * f + 3 * f * f + 3 * f + 1) / 6, (f * f * f) / 6]
 }
+/**
+ * Reconstruct a packed field channel at a unit direction, wrapping longitude and clamping
+ * latitude.
+ */
 export function sampleField(field: Field, n: Direction, channel = 0): number {
   const u = Math.atan2(n[2], n[0]) / (2 * Math.PI) + 0.5
   const v = Math.asin(Math.max(-1, Math.min(1, n[1]))) / Math.PI + 0.5

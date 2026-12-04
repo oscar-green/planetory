@@ -16,11 +16,18 @@ import { WORLD_KINDS, worldKind, type KindId, type WorldKind } from './kinds.js'
  *     "colors": { "ocean": "#13677e", "clouds": "#fff4e0" }
  *   }
  */
+/** The required world-description format marker. */
 export const WORLD_FORMAT = 'planetory-world'
+/** The supported authoring format version. */
 export const WORLD_VERSION = 1
 
+/** One coloured annulus. Radii are planet-radius multiples; outer must exceed inner. */
 export type RingBand = { inner: number; outer: number; opacity: number; color: string }
 
+/**
+ * The JSON-safe authoring input. Required format, version, kind and seed; other fields override
+ * kind defaults.
+ */
 export type WorldDescription = {
   format: typeof WORLD_FORMAT
   version: typeof WORLD_VERSION
@@ -51,6 +58,7 @@ export type NumberField = Readonly<{
   unit?: string
 }>
 
+/** Numeric field limits, units, labels, applicable bodies and live-edit flags. */
 export const NUMBER_FIELDS = [
   {
     key: 'seaLevel',
@@ -370,8 +378,10 @@ export const NUMBER_FIELDS = [
     unit: '×',
   },
 ] as const satisfies readonly NumberField[]
+/** A supported numeric override in a world description. */
 export type NumberKey = (typeof NUMBER_FIELDS)[number]['key']
 
+/** Metadata for a colour control, including its body and live-edit flag. */
 export type ColorField = Readonly<{
   key: string
   label: string
@@ -379,6 +389,7 @@ export type ColorField = Readonly<{
   applies: Applies
   live: boolean
 }>
+/** Colour names, applicable bodies and whether edits can apply without generation. */
 export const COLOR_FIELDS = [
   { key: 'desert', label: 'Desert', group: 'land', applies: 'solid', live: false },
   { key: 'tundra', label: 'Tundra', group: 'land', applies: 'solid', live: false },
@@ -402,9 +413,12 @@ export const COLOR_FIELDS = [
   { key: 'sun', label: 'Sunlight', group: 'bodies', applies: 'any', live: true },
   { key: 'moons', label: 'Moons', group: 'bodies', applies: 'any', live: true },
 ] as const satisfies readonly ColorField[]
+/** A supported key inside `WorldDescription.colors`. */
 export type ColorKey = (typeof COLOR_FIELDS)[number]['key']
 
+/** Maximum number of authored ring bands accepted by validation. */
 export const MAX_RING_BANDS = 4
+/** Accepted inner radius, outer radius and opacity ranges for ring bands. */
 export const RING_LIMITS = { inner: [1.05, 4], outer: [1.1, 4.5], opacity: [0, 1] } as const
 
 /** An invalid world description; the message names the field and the rule. */
@@ -419,9 +433,11 @@ const HEX = /^#[0-9a-f]{6}$/
 const describe = (value: unknown) => (typeof value === 'string' ? `"${value.slice(0, 40)}"` : String(value))
 const range = (field: { min: number; max: number }) => `from ${field.min} to ${field.max}`
 
+/** Return `solid` or `gas` for a known kind ID. */
 export function kindBody(kind: KindId): 'solid' | 'gas' {
   return worldKind(kind)!.body
 }
+/** Whether a numeric or colour field applies to this kind; use it to filter controls. */
 export const appliesTo = (field: { applies: Applies }, kind: KindId) => field.applies === 'any' || field.applies === kindBody(kind)
 
 function colour(value: unknown, label: string) {
@@ -513,6 +529,10 @@ export function worldToJson(world: WorldDescription): string {
   return JSON.stringify(parseWorld(world), null, 2)
 }
 
+/**
+ * Parse and validate JSON text, bounded to 20,000 characters. Throws `WorldError` naming the first
+ * invalid field.
+ */
 export function worldFromJson(text: string): WorldDescription {
   if (text.length > 20000) throw new WorldError('A world description is at most 20000 characters')
   let value: unknown
@@ -524,6 +544,10 @@ export function worldFromJson(text: string): WorldDescription {
   return parseWorld(value)
 }
 
+/**
+ * Create a validated world with the given kind and unsigned seed. Optional style must belong to
+ * that kind.
+ */
 export function newWorld(kind: KindId, seed = 1, style?: string): WorldDescription {
   return parseWorld({ format: WORLD_FORMAT, version: WORLD_VERSION, kind, seed, ...(style ? { style } : {}) })
 }
@@ -551,6 +575,10 @@ export function changeKind(world: WorldDescription, kind: KindId): WorldDescript
  * Compact address-bar form: `kind`, `style`, `seed`, numbers under their own
  * names, `liquid`, colours as `c.<name>=rrggbb` and ring bands as
  * `rings=inner:outer:opacity:rrggbb,...`. Absent means default, as in JSON.
+ */
+/**
+ * Encode a validated world into URL parameters. Camera and renderer settings are not included.
+ * Unrelated URL parameters are ignored when decoding.
  */
 export function worldToParams(world: WorldDescription): URLSearchParams {
   const w = parseWorld(world),

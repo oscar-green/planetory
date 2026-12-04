@@ -1,8 +1,12 @@
 import { TOPOLOGY_VERSION, createSurfaceTopology, type GridStyle } from './topology.js'
 
+/** Region count used as the sizing reference at radius one. */
 export const REFERENCE_REGION_COUNT = 642
+/** Smallest supported generator radius, in reference-planet units. */
 export const MIN_PLANET_RADIUS = 0.5
+/** Largest supported generator radius, in reference-planet units. */
 export const MAX_PLANET_RADIUS = 3
+/** Target mean region area at the reference generator radius. */
 export const REFERENCE_REGION_AREA = (4 * Math.PI) / REFERENCE_REGION_COUNT
 
 /** Radius is in reference-planet units, never camera pixels or presentation zoom. */
@@ -33,6 +37,7 @@ export function surfaceSizing(radius: number) {
   } as const
 }
 
+/** Build a spherical grid at the frequency selected for a generator-space radius. */
 export function createPlanetTopology(radius: number, style: GridStyle = 'centroid') {
   return createSurfaceTopology(surfaceSizing(radius).frequency, style)
 }
@@ -46,6 +51,7 @@ export type SurfaceAddress = Readonly<{
   cellId: number
 }>
 
+/** Validate the shape and bounds of a saved region address. */
 export function isSurfaceAddress(value: unknown): value is SurfaceAddress {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Partial<SurfaceAddress>

@@ -1,5 +1,6 @@
 /** Creation tuning only. Resolved numbers/colours are copied into each saved world. */
 export type PlanetFamily = 'continental' | 'monsoon' | 'cold-steppe' | 'island' | 'alien'
+/** Supported solid generator families and their preset ranges. */
 export const PLANET_FAMILIES = {
   continental: { label: 'Continents · mixed climate', sea: [0.44, 0.53], scale: [2.0, 3.9], warmth: [0.85, 1.04], wetness: [0.43, 0.66] },
   monsoon: { label: 'Monsoon · warm and lush', sea: [0.42, 0.53], scale: [2.6, 4.3], warmth: [1.0, 1.13], wetness: [0.64, 0.8] },
@@ -13,6 +14,7 @@ export const PLANET_FAMILIES = {
   island: { label: 'Ocean islands · fragmented coasts', sea: [0.51, 0.56], scale: [4.2, 6.6], warmth: [0.89, 1.08], wetness: [0.56, 0.78] },
   alien: { label: 'Alien biosphere · unusual palette', sea: [0.4, 0.54], scale: [2.2, 5.0], warmth: [0.76, 1.07], wetness: [0.4, 0.73] },
 } as const
+/** Hex colours for land biomes and ocean. */
 export type BiomePalette = Readonly<{
   desert: string
   grass: string
@@ -23,6 +25,7 @@ export type BiomePalette = Readonly<{
   snow: string
   ocean: string
 }>
+/** Available solid biome palettes grouped by generator family. */
 export const PLANET_PALETTES: Readonly<Record<PlanetFamily, readonly BiomePalette[]>> = {
   continental: [
     {

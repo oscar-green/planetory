@@ -5,6 +5,7 @@
  * raised rim, decaying ejecta blanket and a central peak on large craters.
  * Young craters also return a bright ray system for albedo.
  */
+/** GLSL source for analytic crater shape and gradient functions used by moon shaders. */
 export const forgeCraters = /* glsl */ `
 float craterProfile(float r, float peak) {
   float bowl = (r * r - 1.0) * (1.0 - smoothstep(0.82, 1.0, r));

@@ -1,6 +1,6 @@
-# Choose a world
+# Describe a world
 
-Start with `newWorld(kind, seed)`, then validate overrides with `parseWorld`. The same saved inputs select the same geography. A quality change does not change it.
+A world is a flat JSON object: a kind, a seed and optional overrides. Start with `newWorld(kind, seed)` and validate changes with `parseWorld`. The same world always gives the same planet, on every quality.
 
 [Run islands and the ringed giant](../examples/customize/index.html?mute=1).
 
@@ -29,18 +29,93 @@ export const giant = parseWorld({
 })
 ```
 
-## Kinds and styles
+## Kinds
 
-`WORLD_KINDS` lists continents, monsoon, steppe, islands, alien, desert, ice, dark, giant, ice-giant and hot-giant. Each kind lists its starting styles. Pass a style ID as the third argument to `newWorld`. `changeKind` drops overrides that do not apply to the new body and drops the former style.
+<!-- table: kinds -->
+| Kind | Body | Styles | Description |
+| --- | --- | --- | --- |
+| `continents` | solid | `wild`, `lit` | Temperate continents with a mixed climate. |
+| `monsoon` | solid | `lush` | Warm, wet and lush, with heavy storms. |
+| `steppe` | solid | `khaki` | Ice caps over dry, cold plains. |
+| `islands` | solid | `sunny`, `stormy` | Mostly sea, with fragmented coasts. |
+| `alien` | solid | `teal`, `violet` | Vegetation in unearthly colours. |
+| `desert` | solid | `tar` | Dust storms, tar basins and lava fissures. |
+| `ice` | solid | `glacier` | Glaciers, crevasses and frozen seas. |
+| `dark` | solid | `sulphur` | Dim, dry and cold, under sulphur haze. |
+| `giant` | gas | `teal`, `violet`, `emerald` | Gas giant with storms and folded bands. |
+| `ice-giant` | gas | `blue`, `slate` | Soft, hazy gas giant with faint bands. |
+| `hot-giant` | gas | `burgundy` | Gas giant glowing on its night side. |
+<!-- /table -->
 
-Seeds are whole numbers from 0 to 4294967295. Save the seed rather than inventing a new one on every render. Defaults come from the kind, style and seed; `resolveWorld(world).defaults` tells you what an omitted field means.
+Pass a style as the third argument: `newWorld('islands', 42, 'stormy')`. The first style is the default. `changeKind(world, kind)` keeps the seed and drops overrides the new kind does not take.
 
-## Climate and colour
+Seeds are whole numbers from 0 to 4294967295.
 
-`warmth`, `moisture`, `seaLevel`, `cloudCover` and `plates` change solid-world generation. `warmth` and `moisture` are generator controls, not degrees Celsius or rainfall in millimetres. Read limits and help from `NUMBER_FIELDS`, and filter with `appliesTo(field, kind)`. Gas worlds use bands, turbulence, contrast and stormCount instead.
+## Number fields
 
-Colours are six-digit sRGB hex strings. `COLOR_FIELDS` lists supported names and body restrictions. Do not preconvert these hex values to linear light; resolution does that. Some colours are baked into generated data, so use the [editing pattern](editing.md).
+Every field is optional. Leave one out and the kind, style and seed decide it. `resolveWorld(world).defaults` tells you what they decided.
 
-## Companions
+"Live" fields apply to a running system without a rebuild. See [live changes](editing.md).
 
-`moons` selects zero to four seeded moons; `moonSize` scales them. Ring bands specify inner and outer radii in planet-radius multiples, opacity and colour. At most four bands are accepted. `outer` must exceed `inner`. Rings and moons follow the equatorial tilt. A giant has no rings unless you supply them. Frame the camera far enough back to include their outer radii.
+<!-- table: numbers -->
+| Field | Body | Range | Live | Meaning |
+| --- | --- | --- | --- | --- |
+| `seaLevel` | solid | 0.05 to 0.75 |  | Height of the sea; higher drowns more land. |
+| `warmth` | solid | 0.4 to 1.3 |  | Warmer worlds have less ice and more desert. |
+| `moisture` | solid | 0.1 to 0.9 |  | Wetter worlds grow forest and jungle. |
+| `cloudCover` | solid | 0 to 1 |  | Share of the sky under cloud. |
+| `storms` | solid | 0.3 to 3 |  | Size and number of cyclones. |
+| `plates` | solid | 4 to 32, whole |  | Number of tectonic plates; the seed decides where they lie. |
+| `ice` | solid | 0 to 1 | yes | Crevassed blue ice on snowfields and frozen seas. |
+| `desert` | solid | 0 to 1 | yes | Dry land as canyons, sand seas and salt flats. |
+| `vegetation` | solid | 0 to 1 | yes | How much of the biome map shows plant cover. |
+| `dust` | solid | 0 to 1 | yes | Drifting dust over dry land. |
+| `airDensity` | solid | 0 to 2.5 |  | Thickness of the atmosphere; 1 is Earth-like. |
+| `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
+| `lava` | solid | 0 to 1 | yes | Glowing fissures on dry lowland. |
+| `lightning` | solid | 0 to 3 | yes | Flash rate inside thick storm cells. |
+| `shallowGlow` | solid | 0 to 1 | yes | Bioluminescent blooms over the shelves. |
+| `bands` | gas | 4 to 32, whole |  | Number of cloud bands. |
+| `turbulence` | gas | 0 to 1 |  | How much the bands fold and mix. |
+| `contrast` | gas | 0.5 to 1.5 |  | Contrast between neighbouring bands. |
+| `stormCount` | gas | 0 to 10, whole |  | Number of long-lived storms; the seed decides where they sit. |
+| `streaks` | gas | 0 to 1 | yes | Thin streaks and curls along the bands. |
+| `haze` | gas | 0 to 1 | yes | Ice-giant haze that softens the bands. |
+| `glow` | gas | 0 to 1 | yes | Heat glow on the night side. |
+| `axisTilt` | any | 0 to 90° | yes | Tilt of the spin axis; rings and moons follow it. |
+| `spin` | any | 0 to 20 | yes | Turns per day; 1 is one turn every 40 minutes of clock time. |
+| `sunAzimuth` | any | -180 to 180° | yes | Where the sun stands around the planet: 0° faces you, 90° lights it from the right. |
+| `sunElevation` | any | -80 to 80° | yes | How far above or below the view the sun stands. |
+| `moons` | any | 0 to 4, whole | yes | Number of moons; their size and orbit follow the seed. |
+| `moonSize` | any | 0.5 to 2.5 | yes | Multiplies every moon’s seeded size. |
+<!-- /table -->
+
+`plates` and `stormCount` keep the seed's own plates and storms in order, and add or drop from the end. `liquid` is `'water'` or `'tar'`.
+
+The same data is exported as `NUMBER_FIELDS`. Filter it with `appliesTo(field, kind)` to build sliders.
+
+## Colours
+
+Colours go in `colors` as six-digit sRGB hex, such as `'#13677e'`. Do not convert them to linear light.
+
+<!-- table: colors -->
+| Body | Live | Rebuild |
+| --- | --- | --- |
+| solid | `shallows`, `tar`, `clouds`, `cities`, `lava` | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle`, `ocean`, `air` |
+| gas |  | `band1`, `band2`, `band3`, `band4`, `storm` |
+| any | `sun`, `moons` |  |
+<!-- /table -->
+
+The same data is exported as `COLOR_FIELDS`.
+
+## Moons and rings
+
+- `moons`: zero to four. `moonSize` scales them.
+- `rings`: up to four bands of `{ inner, outer, opacity, color }`. Radii are multiples of the planet radius, and `outer` must exceed `inner`. `RING_LIMITS` has the ranges.
+- A giant has no rings unless you add them. Moons and rings follow `axisTilt`.
+
+Pull the camera back far enough to fit the outer ring.
+
+## Validation
+
+`parseWorld` rejects unknown fields, values out of range and fields the kind does not take. It throws `WorldError`, whose message names the field and the rule.

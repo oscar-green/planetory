@@ -1,10 +1,12 @@
-# Draw your own layers
+# Read a planet as data
 
-`createBlueprint(world)` returns typed arrays and numbers for maps or diagrams. It does not create render objects. The [example](../examples/blueprint/index.html?mute=1) draws a height map next to the rendered planet.
+`createBlueprint(world)` returns typed arrays and numbers: height, coasts, plates, climate, rivers and wind. Use it for maps, diagrams and gameplay. It creates nothing to draw.
 
-## Generate in a worker
+The [example](../examples/blueprint/index.html?mute=1) draws a height map beside the planet.
 
-Solid blueprints are synchronous and CPU intensive. This worker transfers buffers instead of copying them:
+## In a worker
+
+A solid blueprint is synchronous and slow enough to block a frame. Build it in a worker and transfer the buffers:
 
 <!-- example: examples/blueprint/worker.js -->
 ```js
@@ -15,14 +17,10 @@ self.onmessage = event => {
 }
 ```
 
-The sending worker loses access to transferred buffers. `reuse` can share buffers with a previous blueprint; do not transfer buffers that another drawing still owns.
+## Drawing it
 
-## Draw the data
-
-<!-- example: examples/blueprint/main.js -->
+<!-- example: examples/blueprint/main.js#L3-L24 -->
 ```js
-import { newWorld, sampleClimate } from 'planetory'
-import { show } from '../host.js'
 const world = newWorld('continents', 7)
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 worker.onmessage = ({ data: blueprint }) => {
@@ -45,14 +43,20 @@ worker.onmessage = ({ data: blueprint }) => {
   worker.terminate()
 }
 worker.postMessage(world)
-addEventListener('pagehide', () => worker.terminate(), { once: true })
-await show(world)
 ```
 
-## Coordinates and limits
+## Coordinates
 
-Directions are unit vectors in the planet frame, with north on +y. Longitude is `atan2(z,x)` and latitude is `asin(y)`, in radians. Grid values lie at texel centres. Row zero is south; reverse rows for a conventional north-up canvas. `sampleGrid` wraps longitude and samples by direction. `traceContours` gives polylines whose points are longitude/latitude pairs; `starts` separates lines and `tags` identifies them.
+- Directions are unit vectors in the planet's frame. North is +y.
+- Longitude is `atan2(z, x)` and latitude is `asin(y)`, in radians.
+- Row zero is south. Reverse the rows for a north-up image.
+- `sampleGrid(grid, direction)` wraps longitude for you.
+- `traceContours` returns polylines of longitude and latitude pairs. `starts` separates the lines.
 
-Solid blueprints include height, coasts, plates, climate, drainage and approximate wind. Gas blueprints have brightness, jets, storms and approximate wind. Check `blueprint.body` first. Plate outlines use a coarse grid. Wind approximates GPU motion; no simulated GPU cloud-shape image is included. Companions and weather represent clock zero.
+## What is in it
 
-`createBlueprintPreview` gives solid plates and climate plus coarse elevation, omitting coasts, drainage and weather. Gas previews are full gas blueprints. `createBlueprint(world, { reuse })` reuses arrays only when body and storminess match. Timing metadata varies; deterministic layer values do not imply identical timing records.
+- Solid: height, coasts, plates, climate, drainage and approximate wind.
+- Gas: brightness, jets, storms and approximate wind.
+- Check `blueprint.body` first. Moons and weather describe clock zero.
+- `createBlueprintPreview(world)` is faster: plates, climate and coarse height only.
+- `createBlueprint(world, { reuse })` reuses a previous blueprint's arrays when the body matches.

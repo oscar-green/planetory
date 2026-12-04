@@ -1,15 +1,20 @@
-export * from './body.js'
-export * from './definition.js'
-export * from './factory.js'
-export * from './gasAppearance.js'
-export * from './gasDefinition.js'
-export * from './gasWeather.js'
-export * from './geography.js'
-export * from './noise.js'
-export * from './regionTerrain.js'
-export * from './sizing.js'
-export * from './surfaceField.js'
-export * from './tectonic.js'
-export * from './topology.js'
-export * from '../config/planetClimates.js'
-export * from '../config/gasGiants.js'
+/**
+ * The terrain generator alone: no DOM and no three.js, for Node, servers and
+ * workers. Bodies are plain versioned JSON.
+ */
+
+// Bodies.
+export { createPlanetBody, isGasBody, parsePlanetBody, type PlanetBody } from './body.js'
+export type { PlanetDefinition } from './definition.js'
+export type { GasGiantDefinition } from './gasDefinition.js'
+export { PLANET_FAMILIES, type PlanetFamily } from '../config/planetClimates.js'
+export { GAS_PALETTES, type GasPalette } from '../config/gasGiants.js'
+
+// Solid worlds.
+export { buildSurfaceField, generateSurfaceField } from './surfaceField.js'
+export { sampleField, samplePlanet, type Field, type SurfaceSample } from './geography.js'
+export type { Direction } from './topology.js'
+
+// Gas worlds.
+export { createGasSampler, generateGasMap, type GasMap } from './gasAppearance.js'
+export { createGasWeatherBuilder, type GasWeatherMap } from './gasWeather.js'

@@ -147,10 +147,10 @@ last lease releases shared GPU resources. Preparation yields through the supplie
 frame clock, warms actual targets and retains inputs until compilation settles.
 Context restoration rebuilds GPU readiness. Disposal rejects unfinished readiness.
 
-`configurePlanetory` supplies diagnostics, tuning and worker factories. Options are
-read at construction; changing them does not mutate an existing compiled view.
-The high-level system owns its scene. Advanced hosts own scene ordering, readiness,
-clock and adoption; they dispose every view, companion and glow compositor.
+`configurePlanetory` supplies diagnostics, development options and the worker
+factory. Options are read at construction; changing them does not mutate an
+existing compiled view. The system owns its scene and disposes every view,
+companion and glow compositor it created.
 
 ## Blueprint authoring
 

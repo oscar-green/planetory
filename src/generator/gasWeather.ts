@@ -1,6 +1,7 @@
 import { gasWeatherAt } from './gasAppearance.js'
 import { GAS_MAP_HEIGHT, GAS_MAP_WIDTH, parseGasGiant, type GasGiantDefinition } from './gasDefinition.js'
 
+/** Packed half-float canonical weather channels with dimensions and identity. */
 export type GasWeatherMap = { width: number; height: number; pixels: Uint16Array<ArrayBuffer>; key: string }
 
 /** Palette, band and storm edits reuse this field; only its noise seeds matter. */
@@ -21,8 +22,11 @@ export function gasHalf(value: number) {
   return ((exponent + 14) << 10) + Math.round(value * 2 ** (10 - exponent))
 }
 
-/** Four numeric channels, before the vortex warps that compress cloud filaments.
- * Generated once during preparation, never in the flight render loop. */
+/**
+ * Build canonical half-float weather channels in bounded row batches. Call step until it returns
+ * the completed map. Four numeric channels, before the vortex warps that compress cloud filaments.
+ * Generated once during preparation, never in the flight render loop.
+ */
 export function createGasWeatherBuilder(input: GasGiantDefinition) {
   const definition = parseGasGiant(input),
     width = GAS_MAP_WIDTH,

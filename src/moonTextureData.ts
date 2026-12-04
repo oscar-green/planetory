@@ -28,9 +28,11 @@ export function createMoonTextureRecipe(random: () => number, tint: { r: number;
   return { terrainSeed, detailSeed, mariaSeed, mariaLevel, craters, tint: { r: tint.r, g: tint.g, b: tint.b } }
 }
 
+/** Seeded inputs and dimensions for procedural moon texture generation. */
 export type MoonTextureRecipe = ReturnType<typeof createMoonTextureRecipe>
 export type MoonPixels = { key: string; width: number; height: number; field: Uint8Array<ArrayBuffer> }
 
+/** Generate a moon texture's pixel data synchronously from its recipe. */
 export function generateMoonPixels(recipe: MoonTextureRecipe): MoonPixels {
   const { terrainSeed, detailSeed, mariaSeed, mariaLevel, craters, tint } = recipe
   const width = MOON_TEXTURE_WIDTH,

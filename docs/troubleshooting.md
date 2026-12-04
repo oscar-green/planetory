@@ -2,24 +2,31 @@
 
 ## Blank canvas
 
-Check WebGL2 support, canvas dimensions and the browser console. Position the camera outside the planet using `system.radius`, aim it at the origin and use a far plane beyond the planet. Await `system.ready`; handle rejection visibly. Call `update` before `render`. Confirm your loop still runs after resize or navigation. Start from the [smallest example](getting-started.md).
+- Await `system.ready`, and show its rejection.
+- Call `update` before every draw.
+- Put the camera outside the planet: `system.radius * 3.5` away, looking at the planet, with the far plane beyond it.
+- Check the console for WebGL2 or worker errors.
 
 ## Worker did not load
 
-Look in Network for worker requests, their status, MIME type and any CSP error. An HTML fallback returned for a JavaScript worker is not a successful load. Use HTTP(S), not `file:`. For Vite, exclude Planetory from prebundling and restart the server. For other bundlers, emit each worker and supply factories, including nested helpers. A deployment must retain worker assets used by open pages. See [workers](workers.md).
+- Serve over HTTP, not `file:`.
+- In the Network panel, the worker request must return JavaScript. An HTML fallback page is a failed load.
+- If your bundler does not emit the workers, use [worker factories](workers.md#worker-factories).
 
 ## Two copies of three.js
 
-Run `npm ls three`. Use one version compatible with the package peer range, and Vite's `resolve.dedupe: ['three']`. A linked package or workspace can otherwise resolve a second copy. Do not bundle one private copy into Planetory and another into the host. A duplicate-instance warning deserves investigation even if a simple page draws.
+Run `npm ls three`. Planetory and your code must import the same copy. In Vite, `resolve.dedupe: ['three']` fixes a linked or workspace package.
 
-## Colours look washed out or too dark
+## Colours look wrong
 
-World colours are sRGB hex. The examples use `SRGBColorSpace` output and `ACESFilmicToneMapping`. Linear RGB helpers are for numeric renderer inputs, not for rewriting saved hex values. Avoid applying colour conversion or tone mapping twice in your postprocessing chain. The ordinary shared-scene render and Planetory compositor take different presentation paths; compare with the matching example.
+- Set `renderer.toneMapping = THREE.ACESFilmicToneMapping` and keep the default sRGB output.
+- World colours are sRGB hex. Do not convert them.
+- Do not tone map twice in a postprocessing chain.
 
 ## Slow first picture
 
-Preparation includes CPU terrain, worker startup, atmosphere tables, GPU uploads and shader compilation. Low quality still builds the canonical field. Keep the old image while replacing a planet, avoid rebuilding on every slider event, and measure cold and warm runs separately. Cache storage is optional; a blocked cache must not become an application dependency. Browser frame intervals are not GPU-only measurements.
+The first planet generates terrain, starts workers and compiles shaders. Lower quality does not shorten generation. Keep the old planet visible while a new one prepares, and do not rebuild on every slider event.
 
-## An edit changes metadata but not terrain
+## An edit did nothing
 
-Use [`system.canApplyLive(next)`](editing.md). The older `canApply` checks colour-program support only. A new seed needs a new system. Check the `live` flags before calling `apply`.
+Check `system.canApplyLive(next)` before `apply(next)`. A new seed or kind needs a new system. See [live changes](editing.md).

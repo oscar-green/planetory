@@ -1,9 +1,13 @@
 import { GAS_PALETTES, type GasPalette } from '../config/gasGiants.js'
 import { seedFor } from './noise.js'
 
+/** The saved gas generator identifier. */
 export const GAS_GENERATOR = 'gas-bands-v1' as const
+/** Canonical gas map column count. */
 export const GAS_MAP_WIDTH = 1024
+/** Canonical gas map row count. */
 export const GAS_MAP_HEIGHT = 512
+/** A saved gas storm's location, angular dimensions and twist. */
 export type GasStorm = Readonly<{ longitude: number; latitude: number; width: number; height: number; twist: number }>
 /** Gas cloud tops have no terrain/sea/region-address fields: not a surface-construction definition. */
 export type GasGiantDefinition = Readonly<{
@@ -35,6 +39,7 @@ function number(value: unknown, min: number, max: number, name: string, integer 
 /** The most storms a gas giant holds. */
 export const MAX_GAS_STORMS = 10
 
+/** Validate and normalize an unknown object as a resolved gas definition. */
 export function parseGasGiant(value: unknown): GasGiantDefinition {
   const v = record(value)
   if (v.schema !== 1 || v.kind !== 'gas-giant' || v.generator !== GAS_GENERATOR)
@@ -69,10 +74,12 @@ export function parseGasGiant(value: unknown): GasGiantDefinition {
     storms: Object.freeze(storms),
   })
 }
+/** Parse JSON text and validate a gas definition. */
 export function decodeGasGiant(json: string): GasGiantDefinition {
   if (json.length > 12000) throw new Error('Gas giant definition is too large')
   return parseGasGiant(JSON.parse(json) as unknown)
 }
+/** Validate a gas definition and serialize it in canonical form. */
 export function serializeGasGiant(definition: GasGiantDefinition): string {
   return JSON.stringify(parseGasGiant(definition))
 }
@@ -101,6 +108,7 @@ export function seededGasStorms(seed: number, count?: number): GasStorm[] {
   return storms
 }
 
+/** Create and validate a resolved gas definition from a seed, ID and optional palette/radius. */
 export function createGasGiant(options: { id: string; seed: number; radius?: number; palette?: GasPalette }): GasGiantDefinition {
   const seed = number(options.seed, 0, 0xffffffff, 'seed', true)
   const random = (name: string) => seedFor(seed, `gas-v1:${name}`) / 4294967296

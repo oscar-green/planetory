@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { Quaternion, Vector3 } from 'three'
-import { newWorld, PLANET_FEATURES } from '../src/index.js'
+import { newWorld } from '../src/index.js'
+import { PLANET_FEATURES } from '../lab/viewer/dev.js'
 import { identityOrientation, readOrientation, turnOrientation } from '../lab/viewer/orientation.js'
 import { copySettings, defaults, frameQuery, preparationKey, readSettings, settingsQuery } from '../lab/viewer/settings.js'
 

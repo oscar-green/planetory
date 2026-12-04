@@ -5,12 +5,10 @@ import { dirname, resolve } from 'node:path'
 import { createMarkdownRenderer } from 'vitepress'
 const markdown = await createMarkdownRenderer(process.cwd())
 import { publicApi, renderReference } from '../scripts/reference.mjs'
-import { markdownFiles, syncSnippets } from '../scripts/docs.mjs'
-import { lifecycle } from '../examples/node/lifecycle.mjs'
+import { markdownFiles, syncDocs } from '../scripts/docs.mjs'
 import { generate } from '../examples/node/generate.mjs'
 
 test('all public exports, including types and star exports, have exact reference entries and signatures', () => {
-  const descriptions = JSON.parse(readFileSync('scripts/api-descriptions.json', 'utf8'))
   for (const [entry, exports] of Object.entries(publicApi()) as [string, { name: string; description: string }[]][]) {
     const text = readFileSync(`docs/api-${entry}.md`, 'utf8')
     const tokens = markdown.parse(text.split('<!-- public-exports -->')[1], {})
@@ -18,17 +16,17 @@ test('all public exports, including types and star exports, have exact reference
       token.type === 'heading_open' && token.tag === 'h2' ? [tokens[index + 1].content] : [],
     )
     expect(headings).toEqual(exports.map(e => e.name))
-    for (const symbol of exports) expect(descriptions[`${entry}:${symbol.name}`] ?? symbol.description).toBeTruthy()
-    expect(text).toBe(renderReference(entry, exports, descriptions))
+    for (const symbol of exports) expect(symbol.description, `${entry}:${symbol.name} needs a doc comment`).toBeTruthy()
+    expect(text).toBe(renderReference(entry, exports))
   }
 })
 
-test('guide snippets are the runnable examples, and local Markdown links resolve', () => {
+test('guide snippets and tables are generated from the examples and the package, and local Markdown links resolve', () => {
   let snippets = 0
   for (const file of [...markdownFiles(), 'README.md']) {
     const text = readFileSync(file, 'utf8')
     snippets += [...text.matchAll(/<!-- example:/g)].length
-    expect(text, file).toBe(syncSnippets(text))
+    expect(text, file).toBe(syncDocs(text))
     const tokens = markdown.parse(text, {})
     for (const token of tokens.flatMap(token => [token, ...(token.children ?? [])])) {
       if (token.type === 'fence' && token.info === 'js') {
@@ -43,7 +41,7 @@ test('guide snippets are the runnable examples, and local Markdown links resolve
       expect(existsSync(resolve(dirname(file), path)), `${file}: ${href}`).toBe(true)
     }
   }
-  expect(snippets).toBeGreaterThan(15)
+  expect(snippets).toBeGreaterThan(10)
 })
 
 test('Node generation example returns reproducible packed geography and a different seed changes it', () => {
@@ -57,12 +55,4 @@ test('Node generation example returns reproducible packed geography and a differ
   expect(a.height).toBeLessThanOrEqual(1)
   expect(a.field.pixels).toEqual(b.field.pixels)
   expect(a.field.pixels).not.toEqual(c.field.pixels)
-})
-
-test('generator lifecycle example changes identity and round-trips its saved definition', () => {
-  const result = lifecycle()
-  expect(result.body.seed).toBe(42)
-  expect(result.edited.seed).toBe(43)
-  expect(result.loaded).toEqual(result.edited)
-  expect(result.field.pixels.length).toBeGreaterThan(0)
 })

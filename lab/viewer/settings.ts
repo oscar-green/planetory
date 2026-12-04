@@ -1,16 +1,14 @@
 import { identityOrientation, orientationText, readOrientation, type Orientation } from './orientation.js'
 import {
   COLOR_FIELDS,
-  LOOK_PARAMETERS,
   newWorld,
   NUMBER_FIELDS,
-  PLANET_FEATURES,
   worldFromParams,
   worldToParams,
-  type PlanetFeature,
   type SurfaceQuality,
   type WorldDescription,
 } from 'planetory'
+import { LOOK_PARAMETERS, PLANET_FEATURES, type PlanetFeature } from './dev.js'
 
 /** Camera framings: the planet's visible radius as a share of the view's half-height, and where the view centres. */
 export const FRAMINGS = {

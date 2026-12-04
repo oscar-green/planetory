@@ -247,6 +247,25 @@ test('moon and ring counts build that many objects, and live edits rebuild them 
   }
 })
 
+test('shadows follow the system when the host moves it', async () => {
+  const system = createPlanetSystem(stubRenderer(), world({ moons: 1 }), { quality: 'low', sky: false })
+  system.ready.catch(() => {})
+  try {
+    const camera = new THREE.PerspectiveCamera()
+    const uniforms = (system.planet.material as THREE.ShaderMaterial).uniforms
+    system.update(camera, 5)
+    const moon = uniforms.uMoonA.value.toArray() as number[]
+    system.scene.position.set(300, -40, 12)
+    system.update(camera, 5)
+    assert.deepEqual(uniforms.uPlanetCenter.value.toArray(), [300, -40, 12])
+    // The moon's shadow is placed relative to the planet's centre, so moving both changes nothing.
+    for (const [index, value] of (uniforms.uMoonA.value.toArray() as number[]).entries()) assert.ok(Math.abs(value - moon[index]) < 1e-6)
+    assert.ok(Math.hypot(moon[0], moon[1], moon[2]) > system.radius)
+  } finally {
+    await system.dispose()
+  }
+})
+
 test('shader colour edits reach uniforms in place once the colour program is built', async () => {
   const system = createPlanetSystem(stubRenderer(), world({ colors: { lava: '#ff0000' } }), { quality: 'low', sky: false })
   system.ready.catch(() => {})

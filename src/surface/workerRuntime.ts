@@ -135,6 +135,10 @@ function airFor(air: PlanetAir) {
   return { key, tables: tables.slice() }
 }
 
+/**
+ * Install the surface-worker message protocol in the current worker. Supply a factory for nested
+ * helpers when bundling workers yourself.
+ */
 export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
   createHelper = helperFactory ?? createHelper
   if (installed) return

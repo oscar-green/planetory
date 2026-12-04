@@ -114,6 +114,10 @@ export function* buildSurfaceField(input: PlanetDefinition): Generator<void, Fie
   collapseSolidPoles(FIELD_WIDTH, FIELD_HEIGHT, pixels, biomes)
   return { width: FIELD_WIDTH, height: FIELD_HEIGHT, pixels, biomes, sampling: 'cubic', key: planetBodyKey(definition) }
 }
+/**
+ * Generate the full canonical solid field synchronously. Run in a worker for interactive
+ * applications.
+ */
 export function generateSurfaceField(definition: PlanetDefinition): Field {
   const builder = buildSurfaceField(definition)
   let step = builder.next()
@@ -163,6 +167,7 @@ export function gasRows(
   return pixels
 }
 
+/** Worker-ready packed planet data, with canonical identity and optional prepared maps. */
 export type PlanetPixels = {
   key: string
   width: number
@@ -185,6 +190,7 @@ export function generatePlanetPixels(input: PlanetBody): PlanetPixels {
 
 /** One band of rows, computed independently of every other band. Solid bands take the world's plan. */
 export type FieldBand = { first: number; end: number; field: Uint8Array | Uint16Array; biomes?: Uint8Array }
+/** Generate a bounded row range for a resolved body; join with `assembleBands`. */
 export function generateBand(input: PlanetBody, first: number, end: number, plan?: TerrainPlan): FieldBand {
   const body = parsePlanetBody(input)
   if (!Number.isInteger(first) || !Number.isInteger(end) || first < 0 || end > FIELD_HEIGHT || first >= end) throw new Error('Invalid band')

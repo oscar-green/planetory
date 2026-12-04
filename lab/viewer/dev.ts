@@ -1,4 +1,9 @@
-import type { PlanetFeature } from './surface/features.js'
+// Development tables for the editor. They are not part of the public package, so
+// the lab reads them from the same build that `planetory` resolves to.
+import type { PlanetFeature } from '../../dist/surface/features.js'
+export type { PlanetFeature }
+export type { PlanetGrade } from '../../dist/surface/planetGrade.js'
+export { LOOK_PARAMETERS } from '../../dist/surface/lookTuning.js'
 
 /**
  * Renderer features in the order a viewer lists them. All are on; in

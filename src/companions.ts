@@ -11,7 +11,9 @@ import { CELESTIAL_OCCLUDER_LAYER } from './layers.js'
    terrain colour or spin. Rings and moons draw from separate streams: sharing
    one would make whether a planet has moons depend on how many texels its ring
    texture happened to consume. */
+/** Independent random-stream salt for ring layouts. */
 export const PLANET_RING_SALT = 0x5bf03635
+/** Independent random-stream salt for companion moon layouts. */
 export const PLANET_MOON_SALT = 0x27d4eb2f
 
 /*
@@ -20,8 +22,11 @@ export const PLANET_MOON_SALT = 0x27d4eb2f
  * so a tilted ring reads as an ellipse and the depth buffer still puts a moon
  * behind the planet.
  */
+/** Default probability threshold for hosts choosing rings; high-level worlds use explicit bands. */
 export const RING_CHANCE = 0.45
+/** Default single-ring inner radius as a multiple of planet radius. */
 export const RING_INNER_SCALE = 1.32
+/** Default single-ring outer radius as a multiple of planet radius. */
 export const RING_OUTER_SCALE = 2.05
 const RING_SEGMENTS = 160
 const RING_TEXTURE_SIZE = 256
@@ -32,7 +37,12 @@ const RING_GAPS_RANGE = 3
 export const RING_OPACITY = 0.66
 /** Peak forward-scattered ring glow when the sun is directly behind it. */
 export const RING_BACKLIGHT = 1.1
+/**
+ * Default probability threshold for hosts choosing a first moon; high-level worlds use explicit
+ * counts.
+ */
 export const MOON_CHANCE = 0.62
+/** Default probability threshold for hosts choosing a second moon. */
 export const MOON_SECOND_CHANCE = 0.35
 const MOON_SEGMENTS = 64
 /* Fractions of the planet's radius. Small: the planet is mostly out of frame,
@@ -87,8 +97,16 @@ function createEmptyRingTexture() {
   return texture
 }
 
+/**
+ * Shared empty ring texture for a system without rings. Do not dispose this shared fallback
+ * yourself.
+ */
 export const EMPTY_RING_TEXTURE = createEmptyRingTexture()
 
+/**
+ * Create uniforms for planet, moon and ring shadowing. Keep positions and radii updated in the
+ * host's frame.
+ */
 export function createVicinityShadows() {
   return {
     /** Unit vector from the vicinity toward the sun. */
@@ -106,6 +124,7 @@ export function createVicinityShadows() {
     uMoonB: { value: new THREE.Vector4() },
   }
 }
+/** The uniforms returned by `createVicinityShadows`. */
 export type VicinityShadows = ReturnType<typeof createVicinityShadows>
 
 /*
@@ -116,6 +135,7 @@ export type VicinityShadows = ReturnType<typeof createVicinityShadows>
  * surface detail in the same number. Subtracting the planet centre in the
  * vertex shader keeps every value in this file inside a couple of hundred.
  */
+/** GLSL declarations and functions that read companion-shadow uniforms. */
 export const VICINITY_SHADOW_GLSL = /* glsl */ `
 varying vec3 vVicinityPos;
 uniform vec3 uSunDirection;
@@ -278,6 +298,10 @@ export function createRingTexture(random: () => number) {
   return texture
 }
 
+/**
+ * Build a seeded single ring mesh and texture for advanced composition. The caller disposes its
+ * resources.
+ */
 export function createRing(planetRadius: number, random: () => number, vicinityShadows: VicinityShadows, shadowsEnabled: boolean) {
   const inner = planetRadius * RING_INNER_SCALE
   const outer = planetRadius * RING_OUTER_SCALE
@@ -433,6 +457,7 @@ export function createMoon(options: {
   mesh.layers.enable(CELESTIAL_OCCLUDER_LAYER)
   return { mesh, texture, recipe, radius, orbitRadius: layout.orbitRadius, speed: layout.speed, phase: layout.phase }
 }
+/** A moon mesh, texture, radius and seeded orbit parameters. The host owns cleanup. */
 export type Moon = ReturnType<typeof createMoon>
 
 export type RingBandSpec = Readonly<{ inner: number; outer: number; opacity: number; color: string }>

@@ -5,11 +5,9 @@ import {
   changeKind,
   COLOR_FIELDS,
   DAY_SECONDS,
-  LOOK_PARAMETERS,
   MAX_RING_BANDS,
   newWorld,
   NUMBER_FIELDS,
-  PLANET_FEATURES,
   resolveWorld,
   RING_LIMITS,
   WORLD_KINDS,
@@ -20,10 +18,10 @@ import {
   type KindId,
   type NumberField,
   type NumberKey,
-  type PlanetGrade,
   type ResolvedWorld,
   type WorldDescription,
 } from 'planetory'
+import { LOOK_PARAMETERS, PLANET_FEATURES, type PlanetGrade } from './dev.js'
 import { icon, type IconName } from './icons.js'
 import { identityOrientation, turnOrientation } from './orientation.js'
 import {

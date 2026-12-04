@@ -4,7 +4,6 @@ import { Object3D, Vector3 } from 'three'
 import {
   createBlueprint,
   createBlueprintPreview,
-  kindBody,
   newWorld,
   resolveWorld,
   sampleGrid,
@@ -12,6 +11,7 @@ import {
   worldToParams,
   type WorldDescription,
 } from '../src/index.js'
+import { kindBody } from '../src/world.js'
 import { createBandedRing, createMoon, createVicinityShadows, PLANET_MOON_SALT, PLANET_RING_SALT, seededRandom } from '../src/companions.js'
 import { defaults, readSettings, settingsQuery } from '../lab/viewer/settings.js'
 import { GlobeMap } from '../lab/viewer/wizard/draw.js'

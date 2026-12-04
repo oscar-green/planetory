@@ -1,6 +1,10 @@
-/** Fixed-resolution spherical regions; independent of the visible terrain and its mesh. */
+// Fixed-resolution spherical regions; independent of the visible terrain and its mesh.
+
+/** A unit vector in the planet's frame, as [x, y, z]. North is +y. */
 export type Direction = readonly [number, number, number]
+/** The spherical region layout: centroid or Voronoi. */
 export type GridStyle = 'centroid' | 'voronoi'
+/** A spherical region with its centre and indices of corners and neighbours. */
 export type Cell = Readonly<{
   id: number
   center: Direction
@@ -8,7 +12,9 @@ export type Cell = Readonly<{
   neighbours: readonly number[]
   edgeNormals: readonly Direction[]
 }>
+/** Version of spherical region layout and addressing. */
 export const TOPOLOGY_VERSION = 'icosphere-dual-v2' as const
+/** A complete spherical grid with cells, corners, layout style and frequency. */
 export type Topology = Readonly<{
   version: typeof TOPOLOGY_VERSION
   frequency: number
@@ -18,21 +24,27 @@ export type Topology = Readonly<{
   corners: readonly Direction[]
   edges: readonly (readonly [number, number])[]
 }>
+/** The three-dimensional vector dot product. */
 export const dot = (a: Direction, b: Direction) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+/** The three-dimensional vector cross product. */
 export const cross = (a: Direction, b: Direction): Direction => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ]
+/** Subtract two three-dimensional vectors. */
 export const subtract = (a: Direction, b: Direction): Direction => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+/** Normalize a three-dimensional vector to unit length. */
 export function unit(v: Direction): Direction {
   const length = Math.hypot(...v)
   if (!(length > 1e-12) || !Number.isFinite(length)) throw new Error('Invalid surface direction')
   return [v[0] / length, v[1] / length, v[2] / length]
 }
+/** Interpolate two direction vectors and normalize the result onto the sphere. */
 export function blend(a: Direction, b: Direction, t: number): Direction {
   return unit([a[0] * (1 - t) + b[0] * t, a[1] * (1 - t) + b[1] * t, a[2] * (1 - t) + b[2] * t])
 }
+/** Construct two tangent vectors at a unit direction. */
 export function tangentFrame(n: Direction): readonly [Direction, Direction] {
   const tangent = unit(cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n))
   return [tangent, cross(n, tangent)]
@@ -208,6 +220,7 @@ export function boundaryClearance(_topology: Topology, cell: Cell, n: Direction)
   const direction = unit(n)
   return Math.asin(Math.max(-1, Math.min(1, ...cell.edgeNormals.map(normal => dot(direction, normal)))))
 }
+/** Test whether a direction lies within a spherical cell. */
 export function containsDirection(cell: Cell, n: Direction, tolerance = 1e-12): boolean {
   return cell.edgeNormals.every(normal => dot(n, normal) >= -tolerance)
 }
@@ -229,9 +242,11 @@ export function cellAt(topology: Topology, direction: Direction): number {
   for (const cell of topology.cells) if (containsDirection(cell, n)) return cell.id
   throw new Error('Surface direction lies outside the closed grid')
 }
+/** Area of a spherical triangle on the unit sphere. */
 export function triangleArea(a: Direction, b: Direction, c: Direction): number {
   return 2 * Math.atan2(Math.abs(dot(a, cross(b, c))), 1 + dot(a, b) + dot(b, c) + dot(c, a))
 }
+/** Compute a cell's spherical area on the unit sphere. */
 export function cellArea(topology: Topology, cell: Cell): number {
   return cell.corners.reduce(
     (area, corner, i) =>

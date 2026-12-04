@@ -20,19 +20,17 @@ export default defineConfig({
       {
         text: 'Guide',
         items: items([
-          ['Start here', '/'],
-          ['First planet', '/getting-started'],
+          ['Get started', '/'],
           ['Your scene', '/scene'],
-          ['Kinds and companions', '/customize'],
+          ['Worlds', '/customize'],
           ['Live changes', '/editing'],
-          ['Quality', '/quality'],
           ['Save and load', '/saving'],
-          ['World format', '/world-format'],
+          ['Quality', '/quality'],
+          ['Blueprints', '/blueprint'],
           ['Generate in Node', '/generator'],
-          ['Blueprint layers', '/blueprint'],
           ['Bundlers and workers', '/workers'],
-          ['Examples', '/examples'],
           ['Troubleshooting', '/troubleshooting'],
+          ['Examples', '/examples'],
         ]),
       },
       {
@@ -40,7 +38,7 @@ export default defineConfig({
         items: items([
           ['planetory', '/api-planetory'],
           ['generator', '/api-generator'],
-          ['parts (advanced)', '/api-parts'],
+          ['worker', '/api-worker'],
         ]),
       },
       {

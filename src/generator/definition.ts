@@ -3,12 +3,15 @@ import { surfaceSizing } from './sizing.js'
 import { TOPOLOGY_VERSION, type GridStyle } from './topology.js'
 import { seedFor } from './noise.js'
 
+/** Identifier for the current canonical solid generator. */
 export const SURFACE_GENERATOR_VERSION = 'tectonic-v1' as const
+/** Identifier for canonical field reconstruction. */
 export const SURFACE_SAMPLING_VERSION = 'bspline-u8-v1' as const
 /** Fixed for this generator, NOT a graphics-quality choice. Larger budgets need a new version. */
 export const CANONICAL_SURFACE_HEIGHT = 512
 /** The range of an explicit tectonic plate count. Without one the seed decides (11 to 17, or 18 to 24 on island worlds). */
 export const PLATE_COUNT_RANGE = [4, 32] as const
+/** A complete versioned solid body, including terrain, climate, clouds, palette and topology. */
 export type PlanetDefinition = Readonly<{
   schemaVersion: 1
   generatorVersion: typeof SURFACE_GENERATOR_VERSION
@@ -142,10 +145,12 @@ export function createPlanetDefinition(options: {
     palette,
   })
 }
+/** Validate a solid definition and serialize it in canonical form. */
 export function serializePlanetDefinition(definition: PlanetDefinition): string {
   // Stable key order and all resolved values; no quality, camera, display name, or current preset lookup.
   return JSON.stringify(parsePlanetDefinition(definition))
 }
+/** Parse JSON text and validate a solid definition. */
 export function decodePlanetDefinition(text: string): PlanetDefinition {
   if (text.length > 12000) throw new Error('Planet definition exceeds the supported size')
   return parsePlanetDefinition(JSON.parse(text) as unknown)

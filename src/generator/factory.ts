@@ -4,6 +4,7 @@ import { buildSurfaceField } from './surfaceField.js'
 import { seedFor } from './noise.js'
 import { createSurfaceTopology, tangentFrame, unit, type Direction } from './topology.js'
 
+/** Sampled land fraction and suitable region IDs from bounded habitability checks. */
 export type PlanetSuitability = Readonly<{ sampledLandFraction: number; suitableRegions: readonly number[] }>
 /** Bounded canonical-data check, not an exhaustive guarantee about every point in a region. */
 export function assessHabitablePlanet(definition: PlanetDefinition, field: Field): PlanetSuitability {
@@ -56,6 +57,10 @@ export function* buildHabitablePlanetDefinition(options: Parameters<typeof creat
   throw new Error('Habitable planet fallback failed qualification')
 }
 
+/**
+ * Run the bounded habitable-world builder synchronously; returns a definition and suitability
+ * evidence or throws when qualification fails.
+ */
 export function createHabitablePlanetDefinition(options: Parameters<typeof createPlanetDefinition>[0]) {
   const builder = buildHabitablePlanetDefinition(options)
   let step = builder.next()

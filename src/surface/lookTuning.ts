@@ -36,6 +36,7 @@ export const LOOK_PARAMETERS = [
   { id: 'gasDetail', feature: 'gasflow', label: 'Gas fine detail', min: 0, max: 3 },
   { id: 'gasStorm', feature: 'gasflow', label: 'Gas storm strength', min: 0, max: 2 },
 ] as const
+/** Metadata for a development tuning multiplier. These multipliers are separate from saved worlds. */
 export type LookParameter = (typeof LOOK_PARAMETERS)[number]['id']
 
 export function lookMultiplier(id: LookParameter): number {

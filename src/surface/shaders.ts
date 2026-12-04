@@ -16,6 +16,7 @@ import { customColourSampling } from './style.js'
 /** Cosmetic albedo only. Resolved ridges retain their original lattice values.
  * The unresolved mean is measured from the shared seeded cosmetic lattice. */
 export const SOLID_RIDGE_FILTER = Object.freeze({ start: 0.65, end: 1.3, mean: 0.669 })
+/** GLSL source for cosmetic solid ridge lighting. */
 export const solidRidgeShading = /* glsl */ `
   vec3 ridgePoint=n*155.0+field.gbr*2.0;
   float ridgeFootprint=max(length(dFdx(ridgePoint)),length(dFdy(ridgePoint)));

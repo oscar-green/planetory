@@ -1,6 +1,5 @@
 import {
   changeKind,
-  kindBody,
   newWorld,
   NUMBER_FIELDS,
   parseWorld,
@@ -201,7 +200,7 @@ const FINAL: Step[] = [
 ]
 
 export function stepsFor(world: WorldDescription): Step[] {
-  return [...(kindBody(world.kind) === 'gas' ? GAS : SOLID), ...FINAL]
+  return [...(worldKind(world.kind)!.body === 'gas' ? GAS : SOLID), ...FINAL]
 }
 /** The layer steps only, in build order. */
 export function layersFor(world: WorldDescription): Step[] {

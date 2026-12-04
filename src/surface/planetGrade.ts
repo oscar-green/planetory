@@ -8,6 +8,7 @@ import * as THREE from 'three'
  * shadow sides. No textures or noise of its own, and no change to geography,
  * land/water or saved palettes. Compiled in when PLANET_GRADE is defined.
  */
+/** Presentation colour-grade controls; these do not change canonical geography. */
 export type PlanetGrade = Readonly<{
   /** Land chroma scale in Oklab; 1 keeps the palette's saturation. */
   chroma: number

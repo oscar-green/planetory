@@ -1,7 +1,10 @@
 import * as THREE from 'three'
 
-/** Three includes scene light counts in program keys even for unlit shaders.
- * Use flight's exact visible light layout for every staging draw. */
+/**
+ * Add the supplied visible-scene light layout to a staging scene for shader preparation. Three
+ * includes scene light counts in program keys even for unlit shaders. Use flight's exact visible
+ * light layout for every staging draw.
+ */
 export function addPreparationLights(source: THREE.Scene, staging: THREE.Scene) {
   source.traverseVisible(object => {
     if (!(object instanceof THREE.Light)) return
@@ -11,8 +14,11 @@ export function addPreparationLights(source: THREE.Scene, staging: THREE.Scene) 
   })
 }
 
-/** Three keys canvas and offscreen programs separately. Restore the target
- * immediately: compilation polls asynchronously while flight keeps rendering. */
+/**
+ * Start asynchronous shader compilation against a render target while the application continues
+ * rendering. Three keys canvas and offscreen programs separately. Restore the target immediately:
+ * compilation polls asynchronously while flight keeps rendering.
+ */
 export function compileForTarget(
   renderer: THREE.WebGLRenderer,
   target: THREE.WebGLRenderTarget | null,
@@ -25,6 +31,11 @@ export function compileForTarget(
   const mip = renderer.getActiveMipmapLevel()
   try {
     renderer.setRenderTarget(target)
+    // three.js before 0.158 only compiles synchronously, and takes the lights from the object itself.
+    if (typeof renderer.compileAsync !== 'function') {
+      renderer.compile(object, camera)
+      return Promise.resolve(object)
+    }
     return renderer.compileAsync(object, camera, scene)
   } finally {
     renderer.setRenderTarget(previous, face, mip)

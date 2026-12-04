@@ -1,8 +1,6 @@
 # Generate without drawing
 
-Import `planetory/generator` in Node for tools, servers and tests. It has no DOM or three.js runtime imports. The package installation still declares three.js as a peer; this entry does not instantiate a renderer.
-
-Run `node examples/node/run.mjs` in this repository. In your project, save the two files below together and run `node run.mjs`.
+`planetory/generator` is the terrain generator alone. It has no DOM and no three.js imports, so it runs in Node, on servers and in workers.
 
 <!-- example: examples/node/generate.mjs -->
 ```js
@@ -15,19 +13,18 @@ export function generate(seed = 42) {
 }
 ```
 
-<!-- example: examples/node/run.mjs -->
-```js
-import { generate } from './generate.mjs'
-const { body, field, height } = generate()
-console.log(JSON.stringify({ body, width: field.width, height: field.height, equatorHeight: height }, null, 2))
-```
+Run it in this repository with `node examples/node/run.mjs`.
 
-## Definitions and fields
+## What you get
 
-`createPlanetBody` takes a low-level solid family or gas palette, not the high-level authoring kind. This example selects the `continental` family. Use `isGasBody` before solid-only functions. `generateSurfaceField` blocks until a complete packed solid field exists. `buildSurfaceField` is a generator that yields between batches if you need cooperative scheduling; Node worker threads can isolate CPU work.
+- `createPlanetBody` takes a generator family such as `'continental'` or a gas palette. These are lower level than world kinds. To start from a world, use `resolveWorld(world).body` from the main entry.
+- `generateSurfaceField(body)` returns the packed field: RGBA bytes for height, moisture, ridge and cloud, plus biome data. It blocks until done. `buildSurfaceField` yields between batches.
+- `sampleField(field, direction)` returns height at a unit vector. North is +y.
+- `samplePlanet` samples before byte rounding, so it can differ slightly from `sampleField`.
+- Gas bodies use `createGasSampler` and `createGasWeatherBuilder`. Check with `isGasBody`.
 
-`sampleField(field, direction)` returns reconstructed height at a unit vector in the planet's frame. North is +y. RGBA field channels hold height, moisture, ridge and cloud; biome data is separate. `samplePlanet` evaluates unrounded data, so it need not exactly equal byte-rounded field reconstruction.
+## Saving
 
-Save the complete resolved body, including version tags, rather than a family name. Use `parsePlanetBody` on data you load. Regions come from versioned topology; renderer quality does not decide their identity. Gas bodies use `createGasWeatherBuilder` and `createGasSampler` instead of solid terrain.
+A body is plain JSON with version tags. Save the whole body, and pass loaded data through `parsePlanetBody`.
 
-The Node example is executed by a unit test that checks dimensions, finite samples, repeatability and seed sensitivity. The [blueprint page](blueprint.md) shows a browser drawing of generated layers.
+For ready-made map layers, see [blueprints](blueprint.md).

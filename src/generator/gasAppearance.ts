@@ -2,8 +2,10 @@ import { clamp, fbm, mix, smooth } from './noise.js'
 import type { Direction } from './topology.js'
 import { GAS_MAP_HEIGHT, GAS_MAP_WIDTH, parseGasGiant, type GasGiantDefinition } from './gasDefinition.js'
 
+/** An RGBA byte image of sampled gas appearance with its identity key. */
 export type GasMap = { width: number; height: number; pixels: Uint8Array<ArrayBuffer>; key: string }
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+/** Convert one linear-light colour component to sRGB encoding. */
 export const gasSrgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.max(0, v) ** (1 / 2.4) - 0.055)
 const normalize = (x: number, y: number, z: number): Direction => {
   const length = Math.hypot(x, y, z)
@@ -113,6 +115,7 @@ export function createGasMapBuilder(definition: GasGiantDefinition) {
     },
   }
 }
+/** Generate a full gas appearance image synchronously from a validated definition. */
 export function generateGasMap(definition: GasGiantDefinition): GasMap {
   return createGasMapBuilder(definition).step(GAS_MAP_HEIGHT)!
 }

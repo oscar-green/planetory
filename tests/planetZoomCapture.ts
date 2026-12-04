@@ -1,4 +1,4 @@
-import { createCelestialGlow } from 'planetory/parts'
+import { createCelestialGlow } from '../dist/glow.js'
 import { inspectFrame } from '../lab/viewer/frame.js'
 import { compareCentre } from './centreSeam.js'
 

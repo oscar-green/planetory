@@ -96,6 +96,7 @@ export function requestPlanetPixelsTimed(body: PlanetBody, air?: PlanetAir) {
   return { ...request, timing: () => timing }
 }
 
+/** Request moon pixels asynchronously, using the shared worker loader when available. */
 export function requestMoonPixels(recipe: MoonTextureRecipe) {
   return requestPixels<MoonPixels>({ kind: 'moon', recipe }, value => validMoonPixels(value, recipe))
 }

@@ -1,14 +1,18 @@
 import type { Direction } from './topology.js'
 
 // Part of the pinned geography generators. Changing constants requires a new version.
+/** Deterministic integer-coordinate noise in the zero-to-one range. */
 export function hash(x: number, y: number, z: number, seed: number): number {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647) ^ seed
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295
 }
 const fade = (v: number) => v * v * v * (v * (v * 6 - 15) + 10)
+/** Linear interpolation of two scalar values; the fraction is not clamped. */
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
+/** Clamp a number to the interval zero through one. */
 export const clamp = (x: number) => Math.max(0, Math.min(1, x))
+/** Clamped cubic smoothstep interpolation between two scalar boundaries. */
 export function smooth(a: number, b: number, x: number): number {
   const t = clamp((x - a) / (b - a))
   return t * t * (3 - 2 * t)
@@ -44,6 +48,7 @@ function noise(x: number, y: number, z: number, seed: number): number {
     w,
   )
 }
+/** Sample seeded fractal lattice noise at a direction for the requested scale and octave count. */
 export function fbm(n: Direction, scale: number, seed: number, octaves: number): number {
   let value = 0,
     weight = 0,

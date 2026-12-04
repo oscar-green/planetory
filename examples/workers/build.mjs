@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises'
 const outdir = '.artifacts/esbuild'
 await mkdir(outdir, { recursive: true })
 await build({
-  entryPoints: ['examples/workers/main.js', 'examples/workers/surface.js', 'examples/workers/tuning.js'],
+  entryPoints: ['examples/workers/main.js', 'examples/workers/surface.js'],
   bundle: true,
   format: 'esm',
   platform: 'browser',

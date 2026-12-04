@@ -4,6 +4,7 @@
   "type": "module",
   "license": "MIT",
   "author": "Planetory contributors",
+  "repository": "github:oscar-green/planetory",
   "files": [
     "dist",
     "README.md",
@@ -18,16 +19,16 @@
       "types": "./dist/generator/index.d.ts",
       "import": "./dist/generator/index.js"
     },
-    "./parts": {
-      "types": "./dist/parts.d.ts",
-      "import": "./dist/parts.js"
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
     }
   },
   "peerDependencies": {
-    "three": "0.185.1 || 0.187.0"
+    "three": ">=0.155.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "lab": "node scripts/site.mjs dev",
     "lint": "eslint src lab tests scripts examples docs/.vitepress *.mjs --max-warnings 0 && prettier --check \"{src,lab,tests,scripts,examples,docs/.vitepress,theme}/**/*.{ts,js,mjs,css}\" \"*.mjs\"",
     "format": "prettier --write \"{src,lab,tests}/**/*.{ts,mjs,css}\" \"*.mjs\"",

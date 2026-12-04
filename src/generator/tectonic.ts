@@ -25,7 +25,9 @@ import type { Direction } from './topology.js'
  * - Hadley/Ferrel/polar wind bands and orographic rain shadows.
  */
 
+/** Canonical solid field row count; independent of renderer quality. */
 export const FIELD_HEIGHT = 512
+/** Canonical solid field column count; independent of renderer quality. */
 export const FIELD_WIDTH = FIELD_HEIGHT * 2
 const BLOCK = 4,
   GRID_WIDTH = FIELD_WIDTH / BLOCK,
@@ -55,6 +57,7 @@ const Plate = { Bias: 0, Mountain: 1, Arc: 2, Seafloor: 3, Rift: 4, Edge: 5, Cou
 const PLATE_WIDTH = FIELD_WIDTH / 2,
   PLATE_HEIGHT = FIELD_HEIGHT / 2
 
+/** Seeded plate centres, spin vectors, crust classification and pairwise geometry. */
 export type Plates = Readonly<{
   count: number
   /** xyz per plate. */
@@ -239,6 +242,7 @@ export class Batch {
   }
 }
 
+/** Return cached sine and cosine tables at canonical field column centres. */
 export function longitudeTable(width = FIELD_WIDTH) {
   const cos = new Float64Array(width),
     sin = new Float64Array(width)
@@ -904,6 +908,7 @@ export function surface(plan: TerrainPlan, batch: Batch, count: number) {
   for (let i = 0; i < count; i++) cloud[i] /= cloudWeight
 }
 
+/** Relative contributions of the seven land biomes at a sampled point. */
 export type BiomeWeights = { desert: number; grass: number; forest: number; jungle: number; tundra: number; rock: number; snow: number }
 /** The renderer's per-pixel biome detail (biomeDetail.ts) mirrors these rules. */
 export function biomeWeights(temperature: number, moisture: number, altitude: number, ridge: number): BiomeWeights {
@@ -925,6 +930,7 @@ export function biomeWeights(temperature: number, moisture: number, altitude: nu
     jungle: forest * tropical,
   }
 }
+/** Compute ice coverage from the generator's temperature value. */
 export const iceCover = (temperature: number) => 1 - smooth(0.1, 0.2, temperature)
 /** Field channels are bytes of values in [0, 1]. */
 export const byte = (v: number) => Math.round(clamp(v) * 255)

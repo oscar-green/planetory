@@ -2,7 +2,9 @@ import type { PlanetDefinition } from './definition.js'
 import { samplePlanetPoints, type BiomeWeights } from './geography.js'
 import { blend, type Topology } from './topology.js'
 
+/** A land biome name or ocean for a region summary. */
 export type RegionBiome = keyof BiomeWeights | 'ocean'
+/** Coarse sampled land share and dominant biome of a region. */
 export type RegionTerrain = Readonly<{ landShare: number; biome: RegionBiome }>
 
 /**

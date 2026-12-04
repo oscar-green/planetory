@@ -3,11 +3,15 @@ import { createGasGiant, parseGasGiant, type GasGiantDefinition } from './gasDef
 import type { PlanetFamily } from '../config/planetClimates.js'
 import type { GasPalette } from '../config/gasGiants.js'
 
+/** A resolved solid or gas definition; narrow with `isGasBody`. */
 export type PlanetBody = PlanetDefinition | GasGiantDefinition
+/** Narrow a resolved body to a gas definition. */
 export const isGasBody = (body: PlanetBody): body is GasGiantDefinition => 'kind' in body && body.kind === 'gas-giant'
+/** Validate either a solid or a gas definition according to its kind discriminator. */
 export function parsePlanetBody(value: unknown): PlanetBody {
   return value && typeof value === 'object' && 'kind' in value ? parseGasGiant(value) : parsePlanetDefinition(value)
 }
+/** Canonical serialized identity of a validated resolved body. */
 export const planetBodyKey = (body: PlanetBody) => JSON.stringify(parsePlanetBody(body))
 
 /** Creation resolves every parameter. Persist this result, never a preset name. */

@@ -28,7 +28,9 @@ import type { WorldDescription } from './world.js'
  * is longitude ((x + 0.5) / width - 0.5) * 2π, row y is latitude
  * ((y + 0.5) / height - 0.5) * π, so row 0 is the far south.
  */
+/** The format marker carried by every blueprint. */
 export const BLUEPRINT_FORMAT = 'planetory-blueprint'
+/** The blueprint data format version. */
 export const BLUEPRINT_VERSION = 1
 
 /** Values at texel centres of an equirectangular grid, `channels` per texel. */
@@ -40,12 +42,15 @@ export type BlueprintGrid = { width: number; height: number; channels: number; d
  */
 export type Polylines = { points: Float32Array; values: Float32Array; starts: Uint32Array; tags: Float32Array }
 
+/** The classification of a plate boundary's closing speed. */
 export type BoundaryKind = 'convergent' | 'divergent' | 'transform'
 /** The generator's own thresholds on the closing speed across a plate edge. */
 export const boundaryKind = (convergence: number): BoundaryKind =>
   convergence > 0.06 ? 'convergent' : convergence < -0.06 ? 'divergent' : 'transform'
 
+/** The channel order of blueprint biome weights. */
 export const BIOMES = ['snow', 'tundra', 'rock', 'desert', 'grass', 'forest', 'jungle'] as const
+/** One of the seven solid land biomes, in the order used by climate weights. */
 export type BiomeName = (typeof BIOMES)[number]
 
 /** A storm: centre direction, angular radius (radians) and its strength. The sign of `turn` is its sense of rotation. */
@@ -60,6 +65,7 @@ export type BlueprintStorm = {
 }
 /** Wind on a grid: east and north components per texel, in radians per weather cycle (solid) or per simulated run (gas). */
 export type BlueprintWind = BlueprintGrid
+/** A moon's radius, orbit, phase and speed; lengths are multiples of planet radius. */
 export type BlueprintMoon = {
   /** Planet radii. */
   radius: number
@@ -69,6 +75,7 @@ export type BlueprintMoon = {
   phase: number
   speed: number
 }
+/** A ring band with seeded gaps; radii are multiples of planet radius. */
 export type BlueprintRing = {
   inner: number
   outer: number
@@ -100,6 +107,10 @@ type Common = {
   rings: BlueprintRing[]
   timings: Record<string, number>
 }
+/**
+ * Solid height, coastline, plate, climate, drainage and approximate weather layers, plus common
+ * placement data.
+ */
 export type SolidBlueprint = Common & {
   body: 'solid'
   seaLevel: number
@@ -142,6 +153,7 @@ export type SolidBlueprint = Common & {
     wind: BlueprintWind
   }
 }
+/** Gas brightness, jets, storms and approximate wind, plus common placement and companion data. */
 export type GasBlueprint = Common & {
   body: 'gas'
   bands: number
@@ -155,6 +167,7 @@ export type GasBlueprint = Common & {
   /** 128 x 64, two channels (east, north): jets and storm vortices. */
   wind: BlueprintWind
 }
+/** A solid or gas blueprint. Check `body` before accessing body-specific layers. */
 export type Blueprint = SolidBlueprint | GasBlueprint
 /** A solid world's first look (`createBlueprintPreview`): elevation on the 256 x 128 grid, plates and climate exactly as in the blueprint. */
 export type SolidPreview = Common & {
@@ -166,6 +179,7 @@ export type SolidPreview = Common & {
   plates: SolidBlueprint['plates']
   climate: SolidBlueprint['climate']
 }
+/** A coarse solid preview or a full gas blueprint. Solid previews omit drainage and weather. */
 export type BlueprintPreview = SolidPreview | GasBlueprint
 
 /* ------------------------------------------------------------- helpers --- */

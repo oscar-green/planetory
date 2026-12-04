@@ -1,40 +1,47 @@
 /**
  * Planetory: procedural planets with air, clouds, moons and rings for
- * three.js, built from a world description. This file is the module's only
- * entry; viewers import nothing else from it.
+ * three.js, built from a world description. Everything a host needs is here;
+ * `planetory/generator` is the terrain generator alone and `planetory/worker`
+ * is for bundlers that cannot emit the worker themselves.
  */
-export { createPlanetSystem, PLANET_RADIUS, type PlanetSystem, type PlanetSystemOptions } from './system.js'
+
+// Draw a world.
+export { createPlanetSystem, type PlanetSystem, type PlanetSystemOptions } from './system.js'
+export type { SurfaceQuality } from './surface/view.js'
+export { configurePlanetory, type PlanetoryOptions } from './runtime.js'
+
+// Describe, validate, save and load a world.
 export {
-  appliesTo,
   changeKind,
-  COLOR_FIELDS,
-  kindBody,
-  MAX_RING_BANDS,
   newWorld,
-  NUMBER_FIELDS,
   parseWorld,
-  RING_LIMITS,
-  WORLD_FORMAT,
-  WORLD_VERSION,
   WorldError,
   worldFromJson,
   worldFromParams,
   worldToJson,
   worldToParams,
+  type RingBand,
+  type WorldDescription,
+} from './world.js'
+export { DAY_SECONDS, resolveWorld, type ResolvedWorld } from './resolve.js'
+
+// The kinds and fields a world can have, for menus and sliders.
+export { WORLD_KINDS, worldKind, type KindId, type WorldKind } from './kinds.js'
+export {
+  appliesTo,
+  COLOR_FIELDS,
+  MAX_RING_BANDS,
+  NUMBER_FIELDS,
+  RING_LIMITS,
   type ColorField,
   type ColorKey,
   type NumberField,
   type NumberKey,
-  type RingBand,
-  type WorldDescription,
 } from './world.js'
-export { WORLD_KINDS, worldKind, type KindId, type KindStyle, type WorldKind } from './kinds.js'
-export { DAY_SECONDS, hexFromLinear, linearFromHex, resolveWorld, type ResolvedWorld } from './resolve.js'
-export { PLANET_FEATURES } from './features.js'
+
+// Read a world as data.
 export {
   BIOMES,
-  BLUEPRINT_FORMAT,
-  BLUEPRINT_VERSION,
   blueprintBuffers,
   boundaryKind,
   createBlueprint,
@@ -45,8 +52,8 @@ export {
   type BiomeName,
   type Blueprint,
   type BlueprintGrid,
-  type BlueprintPreview,
   type BlueprintMoon,
+  type BlueprintPreview,
   type BlueprintRing,
   type BlueprintStorm,
   type BoundaryKind,
@@ -55,9 +62,3 @@ export {
   type SolidBlueprint,
   type SolidPreview,
 } from './blueprint.js'
-export { LOOK_PARAMETERS, type LookParameter } from './surface/lookTuning.js'
-export type { PlanetFeature } from './surface/features.js'
-export type { SurfaceQuality } from './surface/view.js'
-export type { PlanetGrade } from './surface/planetGrade.js'
-
-export { configurePlanetory, type PlanetoryOptions } from './runtime.js'

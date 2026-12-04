@@ -28,6 +28,7 @@ export type KindStyle = Readonly<{
   climate?: Readonly<{ sea?: Range; warmth?: Range; moisture?: Range }>
 }>
 
+/** A kind's ID, label, body family and starting styles. */
 export type WorldKind = Readonly<{
   id: KindId
   label: string
@@ -93,6 +94,10 @@ const GAS: Record<'banded' | 'ice' | 'hazy' | 'hot', GasLook> = {
 const gasStyle = (id: string, label: string, palette: GasPalette, gas: GasLook): KindStyle =>
   Object.freeze({ id, label, palette, gas, night: night({}), grade: EARTHLIKE, air: gasAir(GAS_PALETTES[palette].colors) })
 
+/**
+ * The supported kinds and their starting styles. Use these for menus rather than maintaining
+ * another list.
+ */
 export const WORLD_KINDS = [
   {
     id: 'continents',
@@ -249,12 +254,15 @@ export const WORLD_KINDS = [
   },
 ] as const satisfies readonly (Omit<WorldKind, 'id' | 'styles'> & { id: string; styles: readonly KindStyle[] })[]
 
+/** A supported authoring kind ID. Use `WORLD_KINDS` to present choices. */
 export type KindId = (typeof WORLD_KINDS)[number]['id']
 
+/** Find a kind by string ID; returns undefined for unknown IDs. */
 export function worldKind(id: string): WorldKind | undefined {
   return (WORLD_KINDS as readonly WorldKind[]).find(kind => kind.id === id)
 }
 
+/** Select a kind's named style, falling back to its first style. */
 export function kindStyle(kind: WorldKind, style?: string): KindStyle {
   return kind.styles.find(s => s.id === style) ?? kind.styles[0]
 }

@@ -78,6 +78,7 @@ float terrainNoise(vec3 p) {
 }
 `
 
+/** GLSL source for cosmetic terrain detail, independent of canonical land/water classification. */
 export const surfaceDetail = /* glsl */ `
 uniform float uDetailQuality;
 ${surfaceNoise}

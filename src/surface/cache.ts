@@ -66,6 +66,10 @@ function withStore<T>(
   })
 }
 
+/**
+ * Read and validate cached canonical planet pixels. Missing or unavailable storage returns
+ * undefined.
+ */
 export async function readSurfaceCache(body: PlanetBody) {
   const value = await withStore<unknown>('readonly', (store, result) => {
     const request = store.get(planetBodyKey(body))
@@ -73,6 +77,10 @@ export async function readSurfaceCache(body: PlanetBody) {
   })
   return validPlanetPixels(value, body) ? value : undefined
 }
+/**
+ * Attempt a bounded cache write of canonical pixels. Cache availability never determines
+ * generation correctness.
+ */
 export async function writeSurfaceCache(data: PlanetPixels) {
   const land = data.land ? data.land.rivers.byteLength + data.land.water.byteLength + data.land.light.byteLength : 0
   if (data.field.byteLength + (data.biomes?.byteLength ?? 0) + land > 16 * 1024 * 1024) return

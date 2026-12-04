@@ -31,7 +31,7 @@ async function ready(page) {
 }
 async function runExamples(browser, origin, suffix, interactions = true) {
   const results = []
-  for (const name of ['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers', 'parts']) {
+  for (const name of ['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers']) {
     const context = await browser.newContext({ viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 })
     const page = await context.newPage(),
       errors = [],

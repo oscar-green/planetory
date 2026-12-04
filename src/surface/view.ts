@@ -25,8 +25,23 @@ import { planetFeature } from './features.js'
 import { customColours, customColourUniforms, type PlanetStyle } from './style.js'
 import { defaultPlanetStyle } from '../kinds.js'
 
+/** The three renderer tiers: low, medium and high. Canonical geography is identical on every tier. */
 export type SurfaceQuality = 'low' | 'medium' | 'high'
 
+/** Written out so the declarations do not depend on one three.js typings release. */
+export type SurfaceView = {
+  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
+  prepare: ((renderer: THREE.WebGLRenderer, time?: number) => Promise<void>) | undefined
+  cancelPreparation: (() => void) | undefined
+  install(data: PlanetPixels): THREE.Texture[]
+  update(sun: THREE.Vector3, towardViewer: THREE.Vector3, time: number): void
+  dispose(): Promise<void> | undefined
+}
+
+/**
+ * Build a surface mesh and its GPU resources. Install worker data, await prepare, update
+ * sun/view/time, and dispose the view when done.
+ */
 export function createSurfaceView(
   radius: number,
   body: PlanetBody,
@@ -40,7 +55,7 @@ export function createSurfaceView(
     /** How the world is dressed; its family's or palette's plain style when absent. */
     style?: PlanetStyle
   },
-) {
+): SurfaceView {
   const gas = isGasBody(body),
     textures: THREE.Texture[] = []
   const flow = gas && planetFeature('gasflow')

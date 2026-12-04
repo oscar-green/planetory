@@ -30,7 +30,7 @@ export async function checkDocs(browser, origin, suffix) {
   } finally {
     await noScript.close()
   }
-  for (const name of ['index', 'getting-started', 'api-planetory', 'api-generator', 'api-parts']) {
+  for (const name of ['index', 'scene', 'api-planetory', 'api-generator', 'api-worker']) {
     await page.goto(origin + urlFor(name))
     await ready(page)
     await expect(page.locator('header').getByRole('link', { name: 'Wizard', exact: true })).toHaveAttribute(
@@ -38,7 +38,7 @@ export async function checkDocs(browser, origin, suffix) {
       /\/lab\/planet-viewer\.html\?mute=1$/,
     )
     await expect(page.locator('header').getByRole('link', { name: 'Editor', exact: true })).toHaveAttribute('href', /kind=continents/)
-    await expect(page.locator('.VPSidebar').getByRole('link', { name: 'World format', exact: true })).toBeVisible()
+    await expect(page.locator('.VPSidebar').getByRole('link', { name: 'Save and load', exact: true })).toBeVisible()
     const internals = page
       .locator('.VPSidebarItem')
       .filter({ has: page.locator('h2', { hasText: 'Internals' }) })
@@ -55,13 +55,12 @@ export async function checkDocs(browser, origin, suffix) {
       )
     }
     if (name.startsWith('api-')) {
-      await expect(page.locator('.vp-doc h2').first()).toContainText('Most used')
       await expect(page.locator('.VPDocAsideOutline')).toBeVisible()
     }
     for (const code of await page.locator('pre code').allTextContents())
       assert.ok(code.trim() && !/^\s*\n/.test(code), 'No empty first code line')
     await shot(page, `${name}-${suffix}`)
-    if (name === 'getting-started') {
+    if (name === 'scene') {
       await expect(page.locator('.pager-link.prev')).toBeVisible()
       await expect(page.locator('.pager-link.next')).toBeVisible()
       const text = await page.locator('pre code').first().textContent()
@@ -79,7 +78,7 @@ export async function checkDocs(browser, origin, suffix) {
   const sticky = []
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 })
-    for (const name of ['getting-started', 'api-planetory']) {
+    for (const name of ['index', 'api-planetory']) {
       await page.goto(origin + urlFor(name))
       await ready(page)
       for (const fraction of [0, 0.5, 1]) {
@@ -91,7 +90,7 @@ export async function checkDocs(browser, origin, suffix) {
       }
     }
   }
-  await page.goto(origin + urlFor('getting-started'))
+  await page.goto(origin + urlFor('scene'))
   await ready(page)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.locator('.VPLocalNav button.menu').click()
@@ -175,9 +174,9 @@ export async function navigationTimings(browser, origin) {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++
     })
     for (const [label, heading] of [
-      ['First planet', 'Draw your first planet'],
+      ['Your scene', 'Put a planet in your scene'],
       ['Save and load', 'Save and load worlds'],
-      ['World format', 'World descriptions'],
+      ['Worlds', 'Describe a world'],
       ['planetory', 'planetory API'],
       ['Generate in Node', 'Generate without drawing'],
     ]) {
@@ -230,7 +229,7 @@ export async function firstPaints(browser, origin, suffix = 'static') {
     ['wizard', '/lab/planet-viewer.html?mute=1'],
     ['editor', '/lab/planet-viewer.html?mute=1&kind=continents&seed=7'],
     ...pages().map(name => ['docs-' + name.replaceAll('/', '-'), urlFor(name)]),
-    ...['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers', 'parts'].map(name => [
+    ...['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers'].map(name => [
       'example-' + name,
       `/examples/${name}/index.html?mute=1`,
     ]),

@@ -1,22 +1,11 @@
 # Save and load worlds
 
-Save the world description, not a three.js scene. JSON stores the format, version, kind, seed and overrides. `worldToJson` validates and normalizes it; `worldFromJson` validates imported text and throws `WorldError` for the first bad field.
+Save the world, not the three.js scene. `worldToJson` validates and normalises it. `worldFromJson` validates text and throws `WorldError` for the first bad field.
 
-[Run this example](../examples/saving/index.html?mute=1). Try an invalid seed or a colour such as `blue`; the old picture stays visible when validation fails.
+[Run this example](../examples/saving/index.html?mute=1). Try a seed of `-1` or the colour `blue`.
 
-<!-- example: examples/saving/main.js -->
+<!-- example: examples/saving/main.js#L12-L25 -->
 ```js
-import { newWorld, worldFromJson, worldToJson, worldFromParams, worldToParams, WorldError } from 'planetory'
-import { show } from '../host.js'
-let world = newWorld('islands', 42)
-const error = document.querySelector('#error')
-try {
-  if (new URLSearchParams(location.search).has('kind')) world = worldFromParams(new URLSearchParams(location.search))
-} catch (problem) {
-  error.textContent = problem.message
-}
-const host = await show(world)
-const text = document.querySelector('#json')
 text.value = worldToJson(world)
 document.querySelector('#save').onclick = () => {
   text.value = worldToJson(world)
@@ -31,19 +20,20 @@ document.querySelector('#load').onclick = async () => {
     error.textContent = problem instanceof WorldError ? problem.message : String(problem)
   }
 }
-document.querySelector('#address').onclick = () => {
-  const query = worldToParams(world)
-  query.set('mute', '1')
-  history.replaceState(null, '', `?${query}`)
-}
 ```
 
-## Address-bar form
+Saved worlds hold `format`, `version`, `kind`, `seed` and your overrides only. Defaults are not written out.
 
-`worldToParams` returns URLSearchParams. `worldFromParams` reads known world parameters and ignores unrelated parameters such as `mute`. Unlike object/JSON validation, it does not reject unknown query keys. Colours use `c.name=rrggbb`; rings use comma-separated `inner:outer:opacity:rrggbb` bands. Missing kind/seed default to continents/1.
+## URLs
 
-Camera, quality and time are application settings; save them separately. An empty ring list means no rings, the same as the default. The URL form omits empty rings, so normalized objects need not be byte-for-byte identical even when they describe the same picture.
+`worldToParams` returns `URLSearchParams`. `worldFromParams` reads them back and ignores parameters it does not know.
 
-## Long-lived data
+- Colours: `c.ocean=13677e`.
+- Rings: `inner:outer:opacity:rrggbb`, separated by commas.
+- A missing kind or seed means `continents` and `1`.
 
-Keep the world format version and the package version used to generate it. For durable geometry, also retain the resolved body returned by `resolveWorld(world).body` and its generator/sampler versions, or retain canonical data. Authoring defaults and cosmetic rendering are different contracts. See [world format](world-format.md) and [Node generation](generator.md).
+Camera, quality and time are yours to save separately.
+
+## Keeping a planet for years
+
+Defaults can change between package versions. To keep exact geography, also save `resolveWorld(world).body`. It is the complete, versioned input of the [generator](generator.md).
