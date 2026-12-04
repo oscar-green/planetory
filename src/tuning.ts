@@ -3,6 +3,7 @@ import { crossOriginWorker } from './crossOrigin.js'
 import { isGasBody, type PlanetBody } from './generator/body.js'
 import { lookMultiplier } from './surface/lookTuning.js'
 import type { LandMaps } from './surface/landMaps.js'
+import { settlementPalette, type SettlementPalette } from './surface/settlements.js'
 
 /** Message payload for the tuning worker rebuilding land maps. */
 export type ValleyRequest = {
@@ -13,6 +14,7 @@ export type ValleyRequest = {
   sea: number
   seed: number
   valleyStrength: number
+  palette: SettlementPalette
 }
 
 /**
@@ -34,8 +36,10 @@ export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody) {
     width: field.image.width,
     height: field.image.height,
     sea: body.terrain.sea,
-    seed: body.seed,
+    // The surface worker's seed, so drainage and settlements match the maps they replace.
+    seed: body.terrain.seed,
     valleyStrength: valleys,
+    palette: settlementPalette(body.palette),
   }
   const worker =
     crossOriginWorker('./tuningWorker.js', import.meta.url) ?? new Worker(new URL('./tuningWorker.js', import.meta.url), { type: 'module' })
@@ -57,6 +61,7 @@ export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody) {
       ['uRivers', land.rivers],
       ['uLandWater', land.water],
       ['uLandLight', land.light],
+      ['uSettlements', land.lights],
     ] as const) {
       const texture = uniforms[name]?.value
       if (!(texture instanceof THREE.DataTexture)) continue

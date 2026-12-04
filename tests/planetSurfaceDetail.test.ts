@@ -13,6 +13,7 @@ import {
 import { getPlanetBody, surfaceOptions, setVisualQualityTier } from './fixtures.js'
 import { acquireSurfaceNoise, DETAIL_NOISE_SIZE } from '../src/surface/detailNoise.js'
 import { createSurfaceView } from '../src/surface/view.js'
+import { LAND_MAPS_VERSION, LIGHT_TILE_HEIGHT, LIGHT_WIDTH } from '../src/surface/landMaps.js'
 
 for (const kind of ['scalar', 'corners'] as const)
   test(`active and prepared planets share the ${kind} lattice until its last owner releases it`, () => {
@@ -144,5 +145,30 @@ test('solid and gas detail join staged uploads with the shared lattice without c
     } finally {
       view.dispose()
     }
+  }
+})
+
+test('the settlement map is staged with the land maps and keeps its pixels for context restoration', () => {
+  const body = getPlanetBody('wet')
+  const view = createSurfaceView(1, body, { uniforms: {}, declarations: '', enabled: false }, surfaceOptions(body))
+  const land = {
+    version: LAND_MAPS_VERSION,
+    rivers: new Uint8Array(8),
+    water: new Uint8Array(8),
+    light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4),
+    lights: new Uint8Array(8),
+  }
+  try {
+    const uploads = view.install({ key: 'fixture', width: 2, height: 1, field: new Uint8Array(8), biomes: new Uint8Array(8), land })
+    const settlements = view.mesh.material.uniforms.uSettlements.value
+    assert.ok(uploads.includes(settlements))
+    assert.ok(settlements instanceof DataTexture)
+    // three.js re-uploads retained pixels after a lost context is restored.
+    assert.strictEqual(settlements.image.data, land.lights)
+    assert.equal(settlements.magFilter, NearestFilter)
+    assert.equal(settlements.minFilter, NearestFilter)
+    assert.equal(settlements.generateMipmaps, false)
+  } finally {
+    view.dispose()
   }
 })

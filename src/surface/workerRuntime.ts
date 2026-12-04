@@ -3,7 +3,7 @@ import { crossOriginWorker } from '../crossOrigin.js'
 import { isGasBody, parsePlanetBody, type PlanetBody } from '../generator/body.js'
 import type { PlanetDefinition } from '../generator/definition.js'
 import { assembleBands, FIELD_HEIGHT, generateBand, generatePlanetPixels, type FieldBand } from '../generator/surfaceField.js'
-import { linearColour, terrainPlan, type TerrainPlan } from '../generator/tectonic.js'
+import { terrainPlan, type TerrainPlan } from '../generator/tectonic.js'
 import type { PlanetPixels } from './data.js'
 import { airOptics, airOpticsKey, solidAirTables, type PlanetAir } from './airTables.js'
 import { readSurfaceCache, writeSurfaceCache } from './cache.js'
@@ -19,7 +19,7 @@ import {
   type LandMaps,
   type LandTiming,
 } from './landMaps.js'
-import { buildSettlements } from './settlements.js'
+import { buildSettlements, settlementPalette } from './settlements.js'
 
 /** A band of field rows for a helper worker; solid bands carry the world's plan. */
 type BandRequest = { kind: 'band'; body: PlanetBody; first: number; end: number; plan?: TerrainPlan }
@@ -98,7 +98,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   const field = data.field as Uint8Array,
     biomes = data.biomes!,
     sea = body.terrain.sea
-  const { rivers, water, shading } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
+  const { rivers, water, shading, smooth } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
   const drained = performance.now()
   const relief = shadingRelief(shading, sea)
   const pool = helpersFailed ? [] : helpers.slice(0, helperCount())
@@ -117,13 +117,9 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
           }),
         )
   void helped?.catch(() => {})
-  const palette = {
-    snow: linearColour(body.palette.snow),
-    tundra: linearColour(body.palette.tundra),
-    rock: linearColour(body.palette.rock),
-    desert: linearColour(body.palette.desert),
-  }
-  const lights = buildSettlements(field, biomes, rivers, data.width, data.height, sea, body.terrain.seed, palette).map
+  const palette = settlementPalette(body.palette)
+  const { width, height } = data
+  const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed: body.terrain.seed, palette }).map
   const settled = performance.now()
   let bands: { first: number; end: number; rows: Uint8Array }[]
   if (!helped) bands = local()

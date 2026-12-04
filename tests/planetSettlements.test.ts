@@ -27,8 +27,8 @@ function continent(moisture: number) {
 
 function settle(moisture: number) {
   const { field, biomes } = continent(moisture)
-  const { rivers } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 3)
-  return { field, ...buildSettlements(field, biomes, rivers, WIDTH, HEIGHT, SEA, 3) }
+  const { rivers, smooth } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 3)
+  return { field, ...buildSettlements({ field, biomes, rivers, smooth, width: WIDTH, height: HEIGHT, sea: SEA, seed: 3 }) }
 }
 
 test('settlements light wet land with towns and roads, and are deterministic', () => {
@@ -55,4 +55,33 @@ test('deserts stay dark', () => {
     return sum
   }
   assert.ok(total(settle(0.05).map) < total(settle(0.6).map) * 0.05)
+})
+
+test('small islands are not left dark by regional development', () => {
+  const field = new Uint8Array(WIDTH * HEIGHT * 4),
+    biomes = new Uint8Array(WIDTH * HEIGHT * 4)
+  // A ring of small, low, wet islands around the equator.
+  const islands = Array.from({ length: 12 }, (_, k) => ({ lon: -Math.PI + (k + 0.5) * ((Math.PI * 2) / 12), lat: (k % 3) * 0.2 - 0.2 }))
+  for (let y = 0; y < HEIGHT; y++)
+    for (let x = 0; x < WIDTH; x++) {
+      const lat = ((y + 0.5) / HEIGHT - 0.5) * Math.PI,
+        lon = ((x + 0.5) / WIDTH - 0.5) * Math.PI * 2
+      let height = SEA - 0.05
+      for (const island of islands) {
+        const d = Math.acos(Math.sin(lat) * Math.sin(island.lat) + Math.cos(lat) * Math.cos(island.lat) * Math.cos(lon - island.lon))
+        height = Math.max(height, SEA + 0.06 * (1 - d / 0.07) - 0.002)
+      }
+      const i = (y * WIDTH + x) * 4
+      field[i] = Math.round(Math.min(1, height) * 255)
+      field[i + 1] = Math.round(0.6 * 255)
+    }
+  const { rivers, smooth } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 5)
+  const { map } = buildSettlements({ field, biomes, rivers, smooth, width: WIDTH, height: HEIGHT, sea: SEA, seed: 5 })
+  for (const island of islands) {
+    const cx = Math.floor((island.lon / (Math.PI * 2) + 0.5) * WIDTH),
+      cy = Math.floor((island.lat / Math.PI + 0.5) * HEIGHT)
+    let light = 0
+    for (let y = cy - 10; y <= cy + 10; y++) for (let x = cx - 10; x <= cx + 10; x++) light += (map[(y * WIDTH + x) * 4] / 255) ** 2
+    assert.ok(light > 1, `island at ${island.lon.toFixed(2)}, ${island.lat.toFixed(2)} is lit (${light.toFixed(2)})`)
+  }
 })

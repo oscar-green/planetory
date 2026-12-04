@@ -1,4 +1,5 @@
 import { fbm } from '../generator/noise.js'
+import { blur, MinHeap } from './grid.js'
 import { buildSettlements, type SettlementPalette } from './settlements.js'
 
 /*
@@ -83,75 +84,8 @@ export const LAKE_DEPTH = 0.06
 /** Valley depth (field units) at full scale in the water map. */
 export const VALLEY_DEPTH = 0.05
 
-export class MinHeap {
-  keys: Float64Array
-  items: Int32Array
-  size = 0
-  constructor(capacity: number) {
-    this.keys = new Float64Array(capacity)
-    this.items = new Int32Array(capacity)
-  }
-  push(key: number, item: number) {
-    let i = this.size++
-    while (i > 0) {
-      const parent = (i - 1) >> 1
-      if (this.keys[parent] <= key) break
-      this.keys[i] = this.keys[parent]
-      this.items[i] = this.items[parent]
-      i = parent
-    }
-    this.keys[i] = key
-    this.items[i] = item
-  }
-  pop(): number {
-    const top = this.items[0]
-    const key = this.keys[--this.size],
-      item = this.items[this.size]
-    let i = 0
-    for (;;) {
-      let child = i * 2 + 1
-      if (child >= this.size) break
-      if (child + 1 < this.size && this.keys[child + 1] < this.keys[child]) child++
-      if (this.keys[child] >= key) break
-      this.keys[i] = this.keys[child]
-      this.items[i] = this.items[child]
-      i = child
-    }
-    this.keys[i] = key
-    this.items[i] = item
-    return top
-  }
-}
-
-/** Wrapping separable box blur, applied twice (close to a Gaussian). */
-function blur(source: Float32Array, width: number, height: number, radius: number) {
-  const a = source.slice(),
-    b = new Float32Array(source.length)
-  const span = radius * 2 + 1
-  for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < height; y++) {
-      const row = y * width
-      let sum = 0
-      for (let k = -radius; k <= radius; k++) sum += a[row + ((k + width) % width)]
-      for (let x = 0; x < width; x++) {
-        b[row + x] = sum / span
-        sum += a[row + ((x + radius + 1) % width)] - a[row + ((x - radius + width) % width)]
-      }
-    }
-    for (let x = 0; x < width; x++) {
-      const at = (y: number) => b[Math.max(0, Math.min(height - 1, y)) * width + x]
-      let sum = 0
-      for (let k = -radius; k <= radius; k++) sum += at(k)
-      for (let y = 0; y < height; y++) {
-        a[y * width + x] = sum / span
-        sum += at(y + radius + 1) - at(y - radius)
-      }
-    }
-  }
-  return a
-}
-
-type Drainage = { rivers: Uint8Array<ArrayBuffer>; water: Uint8Array<ArrayBuffer>; shading: Float32Array }
+/** `smooth` is the height (field units) as the shader reconstructs it at texel centres. */
+type Drainage = { rivers: Uint8Array<ArrayBuffer>; water: Uint8Array<ArrayBuffer>; shading: Float32Array; smooth: Float32Array }
 
 /** Rivers, lakes and valleys for a field; `shading` is the carved height (field units) at texel centres. */
 export function buildDrainage(
@@ -415,7 +349,7 @@ export function buildDrainage(
       water[o + 2] = Math.round(Math.min(1, softValley[i] / VALLEY_DEPTH) * 255)
       water[o + 3] = Math.round(coverage[i] * 255)
     }
-  return { rivers, water, shading }
+  return { rivers, water, shading, smooth }
 }
 
 /** Shading heights in planet radii for the horizon bake: water is flat at sea level. */
@@ -584,8 +518,8 @@ export function buildLandMaps(
   valleyStrength = 1,
   palette?: SettlementPalette,
 ) {
-  const { rivers, water, shading } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
-  const lights = buildSettlements(field, biomes, rivers, width, height, sea, seed, palette).map
+  const { rivers, water, shading, smooth } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
+  const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed, palette }).map
   const rows = bakeHorizonRows(shadingRelief(shading, sea), width, height, 0, LIGHT_TILE_HEIGHT)
   const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea))
   return { version: LAND_MAPS_VERSION, rivers, water, light, lights } satisfies LandMaps
