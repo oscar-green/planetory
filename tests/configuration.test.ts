@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { frameQuery, readSettings } from '../lab/viewer/settings.js'
 import { configurePlanetory, newWorld, resolveWorld } from '../src/index.js'
 import { configureDevelopment } from '../src/runtime.js'
 import { createFramePreparation } from '../src/framePreparation.js'
@@ -26,6 +27,25 @@ test('development switches tune shaders after import and defaults remain unchang
     original.dispose()
     tuned.dispose()
     restored.dispose()
+  }
+})
+
+test.each([
+  ['kind=continents&seed=8&cityLights=1', 'gl_FragColor.rgb+=glow*night'],
+  ['kind=continents&seed=8&style=lit', 'gl_FragColor.rgb+=glow*night'],
+  ['kind=hot-giant&seed=8', 'uGasLook.z*'],
+])('the lab night-side switch controls renderer emission for %s', (worldParams, emission) => {
+  for (const off of ['', '&off=night', '']) {
+    const settings = readSettings(`?${worldParams}${off}`)
+    const address = new URLSearchParams(frameQuery(settings))
+    configureDevelopment(name => address.get(name) ?? undefined)
+    const { body, style } = resolveWorld(settings.world)
+    const view = createSurfaceView(1, body, { uniforms: {}, declarations: '', enabled: false }, { quality: 'low', style })
+    try {
+      expect(view.mesh.material.fragmentShader.includes(emission)).toBe(!off)
+    } finally {
+      view.dispose()
+    }
   }
 })
 

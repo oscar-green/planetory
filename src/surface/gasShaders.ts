@@ -5,9 +5,13 @@ import { surfaceNoiseLookup } from './detailNoise.js'
 import { surfaceAir, surfaceAirComposite } from './atmosphere.js'
 import { planetOutput, planetSurfaceOutput } from './output.js'
 import { gasLookShading } from './worldLooks.js'
+import { planetFeature } from './features.js'
 
 /** The gas material is assembled from explicit chunks, including the comparison path. */
 export function gasSurfaceFragment(options: { simulation: boolean; flow: boolean; shadows: string; shadow: string }) {
+  const thermal = planetFeature('night')
+    ? 'vec3(0.75,0.13,0.04)*uGasLook.z*(1.0-smoothstep(-0.25,0.05,sunDot))*(0.008+0.03*smoothstep(0.55,0.15,dot(albedo,vec3(0.4))))'
+    : 'vec3(0.0)'
   return /* glsl */ `
 uniform vec3 uSun, uGasLook;
 /** Where the camera is, in the planet's frame and radii (w 1), or the direction toward an orthographic one (w 0). */
@@ -40,7 +44,7 @@ void main() {
   // Deep cloud decks darken toward the limb beneath the high haze.
   albedo*=mix(1.0,pow(max(dot(n,toViewer),0.0),0.32),0.55);
   float shadow=1.0; ${options.shadow}
-  vec3 thermal=vec3(0.75,0.13,0.04)*uGasLook.z*(1.0-smoothstep(-0.25,0.05,sunDot))*(0.008+0.03*smoothstep(0.55,0.15,dot(albedo,vec3(0.4))));
+  vec3 thermal=${thermal};
   gl_FragColor=vec4(albedo*(0.055*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45)+diffuse*1.48*shadow*airTint(sunDot,0.35))+thermal,1.0);
   gl_FragColor.rgb=planetDisplay(gl_FragColor.rgb);
   ${surfaceAirComposite}

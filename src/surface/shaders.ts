@@ -13,6 +13,7 @@ import { planetGradeSampling } from './planetGrade.js'
 import { landDetailSampling } from './landDetail.js'
 import { colourSampling } from './style.js'
 import { planetOutput, planetSurfaceOutput } from './output.js'
+import { planetFeature } from './features.js'
 
 /** Cosmetic albedo only. Resolved ridges retain their original lattice values.
  * The unresolved mean is measured from the shared seeded cosmetic lattice. */
@@ -40,7 +41,7 @@ void main() {
   #include <logdepthbuf_vertex>
 }`
 
-const common = () => /* glsl */ `
+const common = (night: boolean) => /* glsl */ `
 uniform sampler2D uField, uBiomes;
 uniform highp sampler3D uSurfaceNoiseCorners;
 uniform vec3 uSun, uOcean, uSnow, uSand, uRock;
@@ -78,8 +79,7 @@ ${surfaceAir}
 ${solidAirLight}
 ${planetGradeSampling}
 ${oceanSampling()}
-${nightSampling}
-${cityLightSampling}
+${night ? nightSampling + cityLightSampling : ''}
 /** Night fill: skyglow tinted by the air rather than neutral grey, plus the lit sky's light. */
 vec3 nightFill(float level) {
   return gradeFill(level*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))
@@ -92,8 +92,10 @@ vec3 bumpNormal(vec3 n, float h, float strength) {
 }
 `
 
-export const solidFragment = () => /* glsl */ `
-${common()}
+export function solidFragment() {
+  const night = planetFeature('night')
+  return /* glsl */ `
+${common(night)}
 // SHADOW_DECLARATIONS
 ${planetOutput}
 #include <logdepthbuf_pars_fragment>
@@ -326,7 +328,8 @@ void main() {
   // Clouds blend over the ground in display space, so translucent weather
   // does not turn into opaque white patches.
   if(cloud>0.001) gl_FragColor.rgb=mix(gl_FragColor.rgb,planetDisplay(cloudColour),cloudOpacity*edge);
-  ${solidNightEmission}
+  ${night ? solidNightEmission : ''}
   ${solidAirComposite}
   ${planetSurfaceOutput}
 }`
+}

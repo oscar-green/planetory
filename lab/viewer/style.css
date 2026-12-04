@@ -325,7 +325,7 @@ header .actions {
 }
 .seed-row {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px;
   margin: 14px 0 6px;
@@ -333,10 +333,6 @@ header .actions {
 .seed-row label {
   margin-right: 6px;
   color: var(--muted);
-}
-.seed-row button:not(:last-child) {
-  width: 30px;
-  padding: 0;
 }
 input[type='number'],
 textarea {

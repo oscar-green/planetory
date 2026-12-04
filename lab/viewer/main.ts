@@ -510,24 +510,6 @@ function renderControls() {
     kinds.append(b)
   }
   world.append(kinds, el('p', { class: 'help kind-help', text: kind.description }))
-  if (kind.styles.length > 1)
-    world.append(
-      subheading('Starting style'),
-      segmented(
-        'Starting style',
-        kind.styles.map(s => ({ id: s.id, label: s.label })),
-        (state.world.style ?? kind.styles[0].id) as string,
-        (id, source) =>
-          edit(
-            w => {
-              if (id === kind.styles[0].id) delete w.style
-              else w.style = id
-            },
-            source,
-            true,
-          ),
-      ),
-    )
   const seedInput = el('input', {
     type: 'number',
     id: 'seed',
@@ -538,14 +520,11 @@ function renderControls() {
     'aria-label': 'Seed',
   })
   seedInput.onchange = () => edit(w => (w.seed = Number(seedInput.value) >>> 0), seedInput.parentElement!, true)
-  const stepSeed = (by: number) => edit(w => (w.seed = ((w.seed as number) + by) >>> 0), seedRow, true)
   const seedRow = el(
     'div',
     { class: 'seed-row' },
     el('label', { for: 'seed', text: 'Seed' }),
-    button('', 'prev', () => stepSeed(-1), { title: 'Previous seed' }),
     seedInput,
-    button('', 'next', () => stepSeed(1), { title: 'Next seed' }),
     button('Random', 'dice', () => edit(w => (w.seed = crypto.getRandomValues(new Uint32Array(1))[0]), seedRow, true), {
       title: 'Random seed',
     }),

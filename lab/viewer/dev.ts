@@ -37,6 +37,11 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     description: 'Fine streaks, storm interiors, collars and polar swirls.',
   },
   { id: 'lookdev', group: 'Colour', label: 'Colour grade', description: 'Per-style land, ocean and light grading.' },
-  { id: 'night', group: 'Colour', label: 'Night-side light', description: 'City lights, lightning and lava where a world has them.' },
+  {
+    id: 'night',
+    group: 'Colour',
+    label: 'Night-side light',
+    description: 'Shows any city lights, lightning, lava, glowing shallows or heat glow the world has.',
+  },
   { id: 'cost', group: 'Performance', label: 'Efficient sampling', description: 'Less shader work for the same world.' },
 ]
