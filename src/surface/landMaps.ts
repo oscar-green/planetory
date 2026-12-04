@@ -1,4 +1,5 @@
 import { fbm } from '../generator/noise.js'
+import { buildSettlements, type SettlementPalette } from './settlements.js'
 
 /*
  * Cosmetic land maps derived once from a solid world's canonical field, in the
@@ -24,7 +25,7 @@ import { fbm } from '../generator/noise.js'
  * so gullies, valleys and shadows describe one terrain.
  */
 
-export const LAND_MAPS_VERSION = 1
+export const LAND_MAPS_VERSION = 2
 /** Height of the canonical field in planet radii, as the shader's bump uses it. */
 export const LAND_RELIEF = 0.034
 export const HORIZON_DIRECTIONS = 8
@@ -45,14 +46,16 @@ export const LIGHT_TILE_HEIGHT = 256
  * - light (filtered, LIGHT_WIDTH x 3*LIGHT_TILE_HEIGHT): tiles 0 and 1 hold eight horizon elevations (east,
  *   north-east, north, ... south-east); tile 2 holds the shading height's east/north slope (R, G) and
  *   ruggedness (B, local relief range).
+ * - lights (texel fetch only, field size): the settlement map for night lights (settlements.ts).
  */
 export type LandMaps = {
   version: number
   rivers: Uint8Array<ArrayBuffer>
   water: Uint8Array<ArrayBuffer>
   light: Uint8Array<ArrayBuffer>
+  lights: Uint8Array<ArrayBuffer>
 }
-export type LandTiming = { drainage: number; horizons: number }
+export type LandTiming = { drainage: number; horizons: number; settlements: number }
 
 export function validLandMaps(value: unknown, width: number, height: number): value is LandMaps {
   if (!value || typeof value !== 'object') return false
@@ -64,7 +67,9 @@ export function validLandMaps(value: unknown, width: number, height: number): va
     v.water instanceof Uint8Array &&
     v.water.length === width * height * 4 &&
     v.light instanceof Uint8Array &&
-    v.light.length === LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4
+    v.light.length === LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4 &&
+    v.lights instanceof Uint8Array &&
+    v.lights.length === width * height * 4
   )
 }
 
@@ -78,7 +83,7 @@ export const LAKE_DEPTH = 0.06
 /** Valley depth (field units) at full scale in the water map. */
 export const VALLEY_DEPTH = 0.05
 
-class MinHeap {
+export class MinHeap {
   keys: Float64Array
   items: Int32Array
   size = 0
@@ -577,9 +582,11 @@ export function buildLandMaps(
   sea: number,
   seed: number,
   valleyStrength = 1,
+  palette?: SettlementPalette,
 ) {
   const { rivers, water, shading } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
+  const lights = buildSettlements(field, biomes, rivers, width, height, sea, seed, palette).map
   const rows = bakeHorizonRows(shadingRelief(shading, sea), width, height, 0, LIGHT_TILE_HEIGHT)
   const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea))
-  return { version: LAND_MAPS_VERSION, rivers, water, light } satisfies LandMaps
+  return { version: LAND_MAPS_VERSION, rivers, water, light, lights } satisfies LandMaps
 }

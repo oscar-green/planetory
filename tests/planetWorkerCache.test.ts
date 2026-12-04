@@ -17,6 +17,7 @@ const landMaps = (): LandMaps => ({
   rivers: new Uint8Array(8),
   water: new Uint8Array(8),
   light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4),
+  lights: new Uint8Array(8),
 })
 const transfers = (data: Pixels) => [
   data.field.buffer,
@@ -25,6 +26,7 @@ const transfers = (data: Pixels) => [
   data.land?.rivers.buffer,
   data.land?.water.buffer,
   data.land?.light.buffer,
+  data.land?.lights.buffer,
 ]
 beforeEach(() => {
   vi.resetModules()
@@ -67,6 +69,8 @@ test('persistence stores a copy, so the reply does not wait and transfer cannot 
   // The generated world's land maps are stored as copies too.
   expect(stored.land.light).toEqual(data.land?.light)
   expect(stored.land.light.buffer).not.toBe(data.land?.light.buffer)
+  expect(stored.land.lights).toEqual(data.land?.lights)
+  expect(stored.land.lights.buffer).not.toBe(data.land?.lights.buffer)
   expect(stored.land.rivers.buffer).not.toBe(data.land?.rivers.buffer)
 })
 test('helpers that fail fall back to generating on the surface worker, and are not used again', async () => {
