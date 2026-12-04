@@ -64,6 +64,7 @@ import {
   type StepId,
   type WizardAddress,
 } from './steps.js'
+import { techFor, type Tech } from './tech.js'
 
 /*
  * The wizard: one front door that explains how a planet is made, one layer at
@@ -247,9 +248,44 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   )
   const canvas = el('canvas', { class: 'wz-canvas', role: 'img' })
   const card = el('section', { class: 'wz-card', 'aria-live': 'polite' })
+  /** "How it works": the step's techniques, in a box of its own that folds away. Phones show it as a tab of the card. */
+  const TECH_KEY = 'planetory.wizard.tech'
+  let techOpen = true
+  try {
+    techOpen = localStorage.getItem(TECH_KEY) !== 'closed'
+  } catch {
+    // No storage: the box starts open.
+  }
+  /** On a phone, the card shows the techniques in place of the step's text and choices. */
+  let techTab = false
+  const phoneWidth = matchMedia('(max-width: 760px)')
+  const techContent = el('div', { class: 'wz-tech-content', id: 'wz-tech-content' })
+  const techToggle = button('How it works', 'chevron', () => setTechOpen(!techOpen), {
+    class: 'wz-tech-toggle',
+    'aria-controls': techContent.id,
+  })
+  const techBox = el('section', { class: 'wz-tech', 'aria-label': 'How it works' }, techToggle, techContent)
+  function setTechOpen(open: boolean) {
+    techOpen = open
+    techBox.classList.toggle('closed', !open)
+    techContent.hidden = !open
+    techToggle.setAttribute('aria-expanded', String(open))
+    techToggle.title = open ? 'Minimise the technical notes' : 'Show how this step works'
+    try {
+      localStorage.setItem(TECH_KEY, open ? 'open' : 'closed')
+    } catch {
+      // Not remembered.
+    }
+  }
+  setTechOpen(techOpen)
+  function techBody(tech: Tech) {
+    const list = el('dl', { class: 'wz-tech-list' })
+    for (const [name, text] of tech.techniques) list.append(el('dt', { text: name }), el('dd', { text }))
+    return el('div', { class: 'wz-tech-body' }, el('p', { class: 'wz-text', text: tech.intro }), list)
+  }
   /** Buttons over the drawing: each sheet of All layers, and each legend row of a plate, opens its step. */
   const hits = el('nav', { class: 'wz-hits', 'aria-label': 'Layers in the drawing' })
-  const controls = el('div', { class: 'wz-controls' }, card)
+  const controls = el('div', { class: 'wz-controls' }, techBox, card)
   const stage = el('div', { class: 'wz-stage' }, canvas, hits, controls)
   root.classList.add('wizard')
   root.replaceChildren(head, stage)
@@ -912,15 +948,51 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     card.replaceChildren()
     controls.classList.toggle('first', step.id === 'seed')
     card.hidden = step.id === 'reveal'
+    const tech = techFor(step.id, worldKind(world.kind)!.body)
+    const phone = phoneWidth.matches
+    techBox.hidden = phone || !tech
+    if (tech && !phone && techContent.dataset.step !== `${world.kind} ${step.id}`) {
+      techContent.dataset.step = `${world.kind} ${step.id}`
+      techContent.replaceChildren(techBody(tech))
+      techContent.scrollTop = 0
+    }
     if (step.id === 'reveal') return
     const total = steps.length - 1
-    card.append(
+    const top = el(
+      'div',
+      { class: 'wz-top' },
       el('p', { class: 'wz-count', text: `${String(index() + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')} · ${step.short}` }),
     )
+    const shownTech = phone && techTab ? tech : undefined
+    if (phone && tech) {
+      const tabs = el('div', { class: 'wz-tabs', role: 'tablist', 'aria-label': 'What the card shows' })
+      for (const [on, text] of [
+        [false, 'Step'],
+        [true, 'How it works'],
+      ] as const)
+        tabs.append(
+          button(
+            text,
+            undefined,
+            () => {
+              if (techTab === on) return
+              techTab = on
+              renderCard()
+              controls.scrollTop = 0
+              card.querySelector<HTMLElement>('.wz-tabs .selected')?.focus()
+              invalidate()
+            },
+            { role: 'tab', 'aria-selected': String(techTab === on), class: techTab === on ? 'selected' : '' },
+          ),
+        )
+      top.append(tabs)
+    }
+    card.append(top)
     card.append(el('h2', { text: step.title }))
-    if (step.text) card.append(el('p', { class: 'wz-text', text: step.text }))
+    if (shownTech) card.append(techBody(shownTech))
+    else if (step.text) card.append(el('p', { class: 'wz-text', text: step.text }))
     const kindExtras = el('div', { class: 'wz-kind-extras' })
-    for (const choice of step.choices) {
+    for (const choice of shownTech ? [] : step.choices) {
       if ('count' in choice) {
         card.append(countControl(choice.count, choice.label, choice.noun, world))
         continue
@@ -1682,6 +1754,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     invalidate()
   })
   reduced.addEventListener('change', invalidate)
+  phoneWidth.addEventListener('change', () => {
+    renderCard()
+    invalidate()
+  })
   window.addEventListener('keydown', (event: KeyboardEvent) => {
     if (!isOpen || !address || event.target instanceof HTMLInputElement || event.altKey || event.metaKey || event.ctrlKey) return
     const k = index()

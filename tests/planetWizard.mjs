@@ -242,6 +242,24 @@ export async function run({ browser, origin, artifacts }) {
     await checkKindLayout(page)
     await settled(page)
 
+    // How it works: a box of its own beside the card, open at first, that folds down to its heading and stays folded.
+    const tech = page.locator('.wz-tech')
+    await expect(tech.locator('dt').first()).toHaveText('Integer hash')
+    const techBox = await tech.boundingBox(),
+      cardBox = await page.locator('.wz-card').boundingBox()
+    expect(techBox.y + techBox.height).toBeLessThanOrEqual(cardBox.y)
+    await expect(page.locator('.wz-next')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('tab')).toHaveCount(0)
+    await page.locator('.wz-tech-toggle').click()
+    await expect(page.locator('.wz-tech-toggle')).toHaveAttribute('aria-expanded', 'false')
+    await expect(tech.locator('dt').first()).toBeHidden()
+    await page.locator('.wz-next').click()
+    await expect(tech.locator('dt').first()).toBeHidden()
+    await page.locator('.wz-tech-toggle').click()
+    await expect(tech.locator('dt').first()).toHaveText('Spherical Voronoi cells')
+    await page.goBack()
+    await expect(tech.locator('dt').first()).toHaveText('Integer hash')
+
     // Walk every solid step with the Next button; each is in the address.
     const watching = watchStage(page)
     for (const [index, id] of SOLID_STEPS.entries()) {
@@ -458,6 +476,19 @@ export async function run({ browser, origin, artifacts }) {
       expect(await lit(p)).toBeGreaterThan(0.02)
       if (id === 'seed') await checkKindLayout(p)
       await capture(p, `phone-${id}`)
+      // The card's second tab swaps the step's text and choices for how it works; Next stays in view.
+      await expect(p.locator('.wz-tech')).toBeHidden()
+      const text = p.locator('.wz-card > .wz-text')
+      if (id !== 'layers') await expect(text).toBeVisible()
+      await p.getByRole('tab', { name: 'How it works' }).tap()
+      await expect(p.locator('.wz-card dt').first()).toBeVisible()
+      await expect(text).toHaveCount(0)
+      await expect(p.locator('.wz-card .wz-choice')).toHaveCount(0)
+      await expect(p.locator('.wz-next')).toBeInViewport({ ratio: 1 })
+      expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390)
+      if (id === 'terrain') await capture(p, 'phone-terrain-how')
+      await p.getByRole('tab', { name: 'Step' }).tap()
+      await expect(p.locator('.wz-card dt')).toHaveCount(0)
     }
     await p.goto(muted('/lab/planet-viewer.html?wizard=layers&kind=giant&seed=5', origin))
     await settled(p)
