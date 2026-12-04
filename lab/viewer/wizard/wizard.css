@@ -23,16 +23,6 @@
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-.wz-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-.wz-brand strong {
-  font-size: 15px;
-  font-weight: 600;
-}
 .wz-rail {
   display: flex;
   flex: 1;

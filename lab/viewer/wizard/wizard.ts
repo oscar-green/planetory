@@ -199,7 +199,8 @@ export function layerNumbers(id: LayerId, p: Prepared | undefined, world: WorldD
     switch (id) {
       case 'plates': {
         const count = world.plates ?? d.plates
-        return [`${count} plates`, world.plates === undefined ? "the seed's count" : 'your count']
+        const label = `${count} plates`
+        return world.plates === undefined ? [label, "the seed's count"] : [label]
       }
       case 'terrain':
         return [`sea level ${(world.seaLevel ?? d.seaLevel).toFixed(2)}`]
@@ -242,12 +243,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const head = el(
     'header',
     { class: 'wz-head' },
-    el(
-      'div',
-      { class: 'wz-brand' },
-      el('img', { src: '/tidal-atlas.svg', width: 26, height: 26, alt: '' }),
-      el('strong', { text: 'Planetory' }),
-    ),
+    el('h1', {}, el('img', { src: '/tidal-atlas.svg', width: 26, height: 26, alt: '' }), 'Planetory'),
     rail,
     el('div', { class: 'wz-actions' }, layersButton, skipButton),
   )
