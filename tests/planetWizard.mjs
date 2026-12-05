@@ -264,6 +264,20 @@ export async function run({ browser, origin, artifacts }) {
     await checkKindLayout(page)
     await settled(page)
 
+    // Shrink the desktop window and expand it again. The last row of planets must clear Next.
+    const desktop = page.viewportSize()
+    await page.setViewportSize({ width: 420, height: 800 })
+    await expect(page.getByRole('tab', { name: 'Step' })).toBeVisible()
+    await page.setViewportSize(desktop)
+    await expect(page.locator('.wz-card h2')).toBeVisible()
+    await expect
+      .poll(async () => {
+        const tiles = await page.locator('.wz-card .kinds').boundingBox()
+        const next = await page.locator('.wz-next').boundingBox()
+        return next.y - (tiles.y + tiles.height)
+      })
+      .toBeGreaterThan(0)
+
     // How it works: a box of its own at the bottom of the column, under the card, open at first, as tall as its text;
     // its heading folds it down to that heading and it stays folded.
     const tech = page.locator('.wz-tech')

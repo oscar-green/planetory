@@ -1123,6 +1123,9 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   function sizeCard() {
     if (!address || card.hidden) return
     const phone = phoneLayout.matches
+    // Resize can fire before the media query's change handler applies the new layout.
+    // renderCard measures again once the probe and the visible card share that layout.
+    if (phone !== root.classList.contains('wz-phone')) return
     if (phone && landscape.matches) {
       card.style.height = '100%'
       return
