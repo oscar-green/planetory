@@ -308,7 +308,7 @@
 }
 
 /* Phones: the drawing above, the card below. */
-@media (max-width: 760px) {
+.wizard.wz-phone {
   .wz-head {
     padding: 8px 12px;
   }
@@ -319,8 +319,7 @@
     width: 34px;
     padding: 0;
   }
-  .wz-controls,
-  .wz-controls.first {
+  .wz-controls {
     display: block;
     left: 0;
     right: 0;
@@ -329,7 +328,7 @@
     width: auto;
     overflow: visible;
   }
-  /* Only the body scrolls: the title, the tabs and the buttons stay still. */
+  /* Only the body scrolls. The step count, tabs and buttons stay still. */
   .wz-card > .wz-body {
     margin: 0 -11px 0 -3px;
     padding: 0 11px 0 3px;
@@ -342,21 +341,8 @@
     border-width: 1px 0 0;
     border-radius: 12px 12px 0 0;
   }
-  .wz-kind-picker {
-    --extras-width: clamp(88px, 26vw, 140px);
-    padding-right: calc(var(--extras-width) + 8px);
-  }
-  .wz-options.kinds {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .wz-kind-extras {
-    left: auto;
-    right: 0;
-    width: var(--extras-width);
-    padding: 6px;
-  }
-  .wz-kind-extras button {
-    padding-inline: 3px;
+  .wz-card h2 {
+    display: none;
   }
   .wz-text {
     margin-bottom: 6px;
@@ -367,6 +353,35 @@
   .wz-nav {
     margin-top: 12px;
   }
+}
+@media (orientation: landscape) {
+  .wizard.wz-phone .wz-controls {
+    left: 50%;
+    top: 0;
+  }
+  .wizard.wz-phone .wz-card {
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+}
+.wz-style-dialog {
+  position: fixed;
+  inset: auto;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: 180px;
+  max-width: 90vw;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--panel);
+}
+.wz-style-dialog::backdrop {
+  background: #0005;
+}
+.wz-style-dialog .wz-options {
+  display: grid;
 }
 @media (prefers-reduced-motion: reduce) {
   .wizard {

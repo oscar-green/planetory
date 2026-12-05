@@ -51,8 +51,8 @@ const TILT: Choice = { id: 'tilt', label: 'Tilt', options: relative('Upright', '
 const SOLID: Step[] = [
   {
     id: 'seed',
-    title: 'A kind and a seed',
-    short: 'Seed',
+    title: 'Planet type',
+    short: 'Planet type',
     text: '',
     choices: [
       { id: 'kind', label: 'Kind', options: [] },

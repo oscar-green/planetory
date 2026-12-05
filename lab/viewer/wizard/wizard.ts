@@ -97,7 +97,7 @@ const FOLD_MS = 1400
 const AXIS_VIEW_MS = 700
 
 const LONG_TITLES: Record<LayerId, string> = {
-  seed: 'Kind and seed',
+  seed: 'Planet type',
   plates: 'Tectonic plates',
   terrain: 'Terrain',
   climate: 'Climate and biomes',
@@ -112,7 +112,7 @@ const LONG_TITLES: Record<LayerId, string> = {
 }
 
 const SHORT_TITLES: Record<LayerId, string> = {
-  seed: 'Seed',
+  seed: 'Planet type',
   plates: 'Plates',
   terrain: 'Terrain',
   climate: 'Climate',
@@ -236,9 +236,14 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   /* ---------------------------------------------------------------- DOM --- */
   const layersButton = button('All layers', 'parameters', () => go('layers'), {
     class: 'wz-layers',
+    'aria-label': 'All layers',
     title: 'Every layer as a stack of map sheets',
   })
-  const skipButton = button('Skip to editor', 'next', () => leave(), { class: 'wz-skip', title: 'Open this planet in the editor now' })
+  const skipButton = button('Skip to editor', 'next', () => leave(), {
+    class: 'wz-skip',
+    'aria-label': 'Skip to editor',
+    title: 'Open this planet in the editor now',
+  })
   const head = el(
     'header',
     { class: 'wz-head' },
@@ -257,7 +262,11 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   }
   /** On a phone, the card shows the techniques in place of the step's text and choices. */
   let techTab = false
-  const phoneWidth = matchMedia('(max-width: 760px)')
+  const phoneLayout = matchMedia(
+    '(max-width: 760px), (pointer: coarse) and (max-width: 1000px) and (max-height: 540px) and (orientation: landscape)',
+  )
+  const landscape = matchMedia('(orientation: landscape)')
+  const styleDialog = el('dialog', { class: 'wz-style-dialog', 'aria-label': 'Planet style' })
   const techContent = el('div', { class: 'wz-tech-content', id: 'wz-tech-content' })
   const techToggle = button('How it works', 'chevron', () => setTechOpen(!techOpen), {
     class: 'wz-tech-toggle',
@@ -287,7 +296,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const controls = el('div', { class: 'wz-controls' }, card, techBox)
   const stage = el('div', { class: 'wz-stage' }, canvas, hits, controls)
   root.classList.add('wizard')
-  root.replaceChildren(head, stage)
+  root.replaceChildren(head, stage, styleDialog)
   const ctx = canvas.getContext('2d')!
   warmHatching()
   const context = document.createElement('canvas')
@@ -852,6 +861,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (index() >= last) editor.prepare(address.world)
   }
   function enter(previous?: ReturnType<typeof mode>, left?: StepId) {
+    if (styleDialog.open) styleDialog.close()
     const leftStarted = stepStarted
     stepStarted = performance.now()
     renderHits()
@@ -948,7 +958,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     controls.classList.toggle('first', step.id === 'seed')
     card.hidden = step.id === 'reveal'
     const tech = techFor(step.id, worldKind(world.kind)!.body)
-    const phone = phoneWidth.matches
+    const phone = phoneLayout.matches
+    root.classList.toggle('wz-phone', phone)
     techBox.hidden = phone || !tech
     if (tech && !phone && techContent.dataset.step !== `${world.kind} ${step.id}`) {
       techContent.dataset.step = `${world.kind} ${step.id}`
@@ -1013,6 +1024,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         body.append(countControl(choice.count, choice.label, choice.noun, world))
         continue
       }
+      if (phone && choice.id === 'style') continue
       const options = optionsOf(world, choice)
       if (options.length < 2) continue
       const current = selected(world, choice.id)
@@ -1024,12 +1036,24 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       for (const option of options) {
         const on = option.id === current
         const isKind = choice.id === 'kind'
-        const b = button(option.label, isKind ? (option.id as IconName) : undefined, () => setWorld(choose(world, choice.id, option.id)), {
-          role: 'radio',
-          'aria-checked': String(on),
-          class: on ? 'selected' : '',
-          title: isKind ? (WORLD_KINDS.find(k => k.id === option.id)?.description ?? option.label) : option.label,
-        })
+        const kind = isKind ? worldKind(option.id) : undefined
+        const hasPopup = phone && kind && kind.styles.length > 1
+        const b = button(
+          option.label,
+          isKind ? (option.id as IconName) : undefined,
+          () => {
+            const next = choose(world, choice.id, option.id)
+            setWorld(next)
+            if (hasPopup) openStyles(next)
+          },
+          {
+            role: 'radio',
+            'aria-checked': String(on),
+            class: on ? 'selected' : '',
+            title: kind?.description ?? option.label,
+            ...(hasPopup ? { 'aria-haspopup': 'dialog' } : {}),
+          },
+        )
         group.append(b)
       }
       const field = el('div', { class: 'wz-choice' }, el('span', { class: 'wz-label', text: choice.label }), group)
@@ -1056,6 +1080,40 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       )
     target.replaceChildren(top, el('h2', { text: step.title }), body, nav)
   }
+  function openStyles(world: WorldDescription) {
+    const kind = worldKind(world.kind)!
+    const options = el('div', { class: 'wz-options', role: 'radiogroup', 'aria-label': 'Style' })
+    for (const style of kind.styles) {
+      const on = style.id === selected(world, 'style')
+      options.append(
+        button(
+          style.label,
+          undefined,
+          () => {
+            styleDialog.close()
+            setWorld(choose(world, 'style', style.id))
+          },
+          { role: 'radio', 'aria-checked': String(on), class: on ? 'selected' : '' },
+        ),
+      )
+    }
+    styleDialog.replaceChildren(el('span', { class: 'wz-label', text: kind.label + ' style' }), options)
+    const grid = card.querySelector('.wz-options.kinds')!.getBoundingClientRect()
+    const body = card.querySelector('.wz-body')!.getBoundingClientRect()
+    styleDialog.style.left = `${grid.left + grid.width / 2}px`
+    styleDialog.style.top = `${(Math.max(grid.top, body.top) + Math.min(grid.bottom, body.bottom)) / 2}px`
+    styleDialog.showModal()
+    options.querySelector<HTMLButtonElement>('.selected')?.focus()
+  }
+  styleDialog.onclose = () => card.querySelector<HTMLButtonElement>('.kinds .selected')?.focus({ preventScroll: true })
+  styleDialog.onclick = event => {
+    const box = styleDialog.getBoundingClientRect()
+    if (
+      event.target === styleDialog &&
+      (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)
+    )
+      styleDialog.close()
+  }
   /**
    * The card is one size on every step, the tallest any step of a solid or a
    * gas world needs, so its title and buttons never move. A phone caps it at
@@ -1064,7 +1122,11 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   let cardSize = { key: '', height: 0 }
   function sizeCard() {
     if (!address || card.hidden) return
-    const phone = phoneWidth.matches
+    const phone = phoneLayout.matches
+    if (phone && landscape.matches) {
+      card.style.height = '100%'
+      return
+    }
     const key = `${phone} ${phone ? stage.clientWidth : 0}`
     if (key !== cardSize.key) {
       const probe = el('section', { class: 'wz-card wz-probe', 'aria-hidden': 'true' })
@@ -1192,11 +1254,12 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   function geometry() {
     const W = stage.clientWidth,
       H = stage.clientHeight
-    const phone = W <= 760
+    const phone = phoneLayout.matches
     const c = card.hidden ? undefined : controls.getBoundingClientRect(),
       s = stage.getBoundingClientRect()
     let free: Box
-    if (phone) free = { x: 0, y: 0, w: W, h: c ? Math.max(200, c.top - s.top) : H }
+    if (phone && landscape.matches) free = { x: 0, y: 0, w: c ? c.left - s.left : W, h: H }
+    else if (phone) free = { x: 0, y: 0, w: W, h: c ? Math.max(200, c.top - s.top) : H }
     else free = c ? { x: c.right - s.left + 12, y: 0, w: W - (c.right - s.left) - 12, h: H } : { x: 0, y: 0, w: W, h: H }
     return { W, H, phone, free, stageRect: s }
   }
@@ -1384,7 +1447,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       cctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       cctx.clearRect(0, 0, g.W, g.H)
       drawGlobe(cctx, drawn, map, { ...options, part: 'context' })
-      drawAxis(cctx, map, 1, base.phone ? g.W - 12 : base.legendX - 24, keep)
+      drawAxis(cctx, map, 1, base.phone ? g.free.w - 12 : base.legendX - 24, keep)
       drawPlateText(cctx, map, base, g, active, 1, drawn, keep)
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -1431,7 +1494,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       badge(c, 22, y, active + 1, ACC, alpha, keep)
       label(c, LONG_TITLES[id].toUpperCase(), 36, y, ACC, alpha, 'left', '600 11px ui-monospace, "SF Mono", Menlo, monospace')
       label(c, numbers.join(' · '), 36, y + 17, INK, alpha * 0.72, 'left', '10px ui-monospace, "SF Mono", Menlo, monospace')
-      const [leader] = placeLeaders([{ index: active, id, y: y + 30, x: Math.min(g.W - 30, base.cx) }], drawn, map, 0)
+      const [leader] = placeLeaders([{ index: active, id, y: y + 30, x: Math.min(g.free.w - 30, base.cx) }], drawn, map, 0)
       if (leader) drawLeader(c, shrink(leader), ACC, alpha)
       return
     }
@@ -1764,17 +1827,27 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
 
   /* ------------------------------------------------------------- public --- */
   window.addEventListener('resize', () => {
+    if (styleDialog.open) styleDialog.close()
     sizeCard()
     contextKey = ''
     invalidate()
   })
   reduced.addEventListener('change', invalidate)
-  phoneWidth.addEventListener('change', () => {
+  phoneLayout.addEventListener('change', () => {
     renderCard()
     invalidate()
   })
   window.addEventListener('keydown', (event: KeyboardEvent) => {
-    if (!isOpen || !address || event.target instanceof HTMLInputElement || event.altKey || event.metaKey || event.ctrlKey) return
+    if (
+      !isOpen ||
+      !address ||
+      styleDialog.open ||
+      event.target instanceof HTMLInputElement ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey
+    )
+      return
     const k = index()
     if (event.key === 'ArrowRight' && steps[k + 1]) go(steps[k + 1].id)
     else if (event.key === 'ArrowLeft' && k > 0) go(steps[k - 1].id)
@@ -1818,6 +1891,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       if (reveal && previous === 'reveal') reveal = { start: performance.now() }
     },
     hide() {
+      if (styleDialog.open) styleDialog.close()
       isOpen = false
       reveal = undefined
       root.hidden = true

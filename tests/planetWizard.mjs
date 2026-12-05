@@ -232,7 +232,7 @@ export async function run({ browser, origin, artifacts }) {
   /** Where the card, its title and its buttons are: the same on every step. */
   const cardPlaces = page =>
     page.evaluate(() =>
-      ['.wz-card', '.wz-card h2', '.wz-next'].map(selector => {
+      ['.wz-card', '.wz-top', '.wz-next'].map(selector => {
         const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect()
         return selector === '.wz-next' ? [y, height] : [x, y, width, height]
       }),
@@ -244,7 +244,7 @@ export async function run({ browser, origin, artifacts }) {
     await page.goto(muted('/lab/planet-viewer.html', origin))
     await expect(page.locator('#wizard')).toBeVisible()
     await expect(page.locator('.wz-head nav')).toHaveCount(0)
-    await expect(page.locator('.wz-card h2')).toHaveText('A kind and a seed')
+    await expect(page.locator('.wz-card h2')).toHaveText('Planet type')
     await expect(page.locator('.wz-next')).toHaveText('Next')
     await expect.poll(() => lit(page), { timeout: 2000 }).toBeGreaterThan(0.02)
     const picked = new URL(page.url()).searchParams
@@ -511,7 +511,34 @@ export async function run({ browser, origin, artifacts }) {
       expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390)
       await expect(p.locator('.wz-next')).toBeInViewport()
       expect(await lit(p)).toBeGreaterThan(0.02)
-      if (id === 'seed') await checkKindLayout(p)
+      await expect(p.locator('.wz-card h2')).toBeHidden()
+      if (id === 'seed') {
+        const grid = p.getByRole('radiogroup', { name: 'Kind', exact: true })
+        const continents = grid.getByRole('radio', { name: 'Continents', exact: true })
+        const popup = p.getByRole('dialog', { name: 'Planet style' })
+        expect((await grid.boundingBox()).width).toBeGreaterThan(350)
+        await expect(p.locator('.wz-top')).toContainText('Planet type')
+        expect(await p.locator('.wz-skip path').evaluate(path => path.getTotalLength())).toBeGreaterThan(0)
+        await continents.tap()
+        await popup.getByRole('radio', { name: 'Lit at night' }).tap()
+        await expect(popup).toBeHidden()
+        expect(new URL(p.url()).searchParams.get('style')).toBe('lit')
+        await continents.tap()
+        await expect(popup.getByRole('radio', { name: 'Lit at night' })).toBeChecked()
+        await p.keyboard.press('Escape')
+        await grid.getByRole('radio', { name: 'Monsoon', exact: true }).tap()
+        await expect(popup).toBeHidden()
+        await continents.tap()
+        await popup.getByRole('radio', { name: 'Wild' }).tap()
+        await p.setViewportSize({ width: 844, height: 390 })
+        await expect(p.getByRole('tab', { name: 'Step' })).toBeVisible()
+        await expect.poll(async () => (await p.locator('.wz-card').boundingBox()).x).toBe(422)
+        await expect(p.locator('.wz-next')).toBeInViewport({ ratio: 1 })
+        await continents.tap()
+        await popup.getByRole('radio', { name: 'Wild' }).tap()
+        await capture(p, 'phone-landscape-seed')
+        await p.setViewportSize({ width: 390, height: 844 })
+      }
       await capture(p, `phone-${id}`)
       // The card's second tab swaps the step's text and choices for how it works. Only the body scrolls:
       // the card, its title and its buttons stay exactly where they are, on both tabs and every step.
