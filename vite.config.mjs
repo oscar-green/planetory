@@ -15,6 +15,7 @@ export default defineConfig({
   resolve: { dedupe: ['three'] },
   server: {
     host: '0.0.0.0',
+    allowedHosts: ['dev-machine.example.ts.net'],
     port: 5353,
     strictPort: true,
     open: '/lab/planet-viewer.html?mute=1',
