@@ -1,29 +1,28 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Planetory</title>
 <script>/* Same rule as readWizard: the wizard unless the address names a world. */document.documentElement.dataset.boot=(function(q){return q.has('wizard')||[...q.keys()].every(function(k){return k==='mute'||k==='wizard'})?'wizard':'editor'})(new URLSearchParams(location.search))</script>
-<link rel="stylesheet" href="/theme/tokens.css">
 <style>
 /* The first frame, before any script or style sheet arrives: the page's own colours and its header, then an empty stage. main.ts removes it once the live page is up. */
-html{color-scheme:dark;background:var(--bg);color:var(--text);font:13px/1.4 var(--site-font)}
-body{margin:0;background:var(--bg)}
+html{color-scheme:dark;background:var(--bg,#121213);color:var(--text,#e6e6e6);font:13px/1.4 var(--site-font,system-ui,sans-serif)}
+body{margin:0;background:inherit}
 html:not(.live) body>:not(#boot){visibility:hidden}
 #boot{position:fixed;inset:0;z-index:30;display:grid;grid-template-rows:auto minmax(0,1fr);pointer-events:none}
 #boot *{box-sizing:border-box}
-#boot .bar{display:flex;align-items:center;gap:8px;height:51.19px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+#boot .bar{display:flex;align-items:center;gap:8px;height:51.19px;padding:10px 16px;border-bottom:1px solid var(--line,#333336);background:var(--panel,#1b1b1c)}
 #boot .bar b{font-size:16px;font-weight:600;letter-spacing:.01em}
 #boot .body{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
 #boot .side,#boot .foot{display:none}
 [data-boot=editor] #boot{grid-template-rows:auto minmax(0,1fr) 28.39px}
 [data-boot=editor] #boot .body{grid-template-columns:minmax(0,1fr) 360px}
 [data-boot=editor] #boot .stage{background:#020203}
-[data-boot=editor] #boot .side{display:block;background:var(--panel);border-left:1px solid var(--line)}
-[data-boot=editor] #boot .foot{display:block;background:var(--panel);border-top:1px solid var(--line)}
+[data-boot=editor] #boot .side{display:block;background:var(--panel,#1b1b1c);border-left:1px solid var(--line,#333336)}
+[data-boot=editor] #boot .foot{display:block;background:var(--panel,#1b1b1c);border-top:1px solid var(--line,#333336)}
 @media (max-width:760px){
 #boot .bar{height:47px;padding:8px 12px}
 [data-boot=editor] #boot .bar{height:57.58px}
 [data-boot=editor] #boot .body{display:flex;flex-direction:column}
 [data-boot=editor] #boot .stage{height:46%;min-height:200px;flex:none}
-[data-boot=editor] #boot .side{flex:1;border-left:0;border-top:1px solid var(--line)}
+[data-boot=editor] #boot .side{flex:1;border-left:0;border-top:1px solid var(--line,#333336)}
 }
 </style></head>
 <body><div id="boot" aria-hidden="true"><div class="bar"><img src="/tidal-atlas.svg" width="26" height="26" alt=""><b>Planetory</b></div><div class="body"><div class="stage"></div><div class="side"></div></div><div class="foot"></div></div>

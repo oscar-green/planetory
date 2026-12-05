@@ -17,9 +17,19 @@ export async function checkDocs(browser, origin, suffix) {
   watchPage(page, { errors })
   const rootResponse = await page.request.get(`${origin}/?mute=1`)
   assert.equal(rootResponse.status(), 200, 'The site root serves an index document')
+  // Capture the redirect document before the browser replaces it with the viewer.
+  await page.addInitScript(() => {
+    if (location.pathname === '/')
+      document.addEventListener('DOMContentLoaded', () => {
+        sessionStorage.setItem('redirectText', document.body.innerText.trim())
+        sessionStorage.setItem('redirectBackground', getComputedStyle(document.documentElement).backgroundColor)
+      })
+  })
   await page.goto(`${origin}/?mute=1`)
   await expect(page).toHaveURL(`${origin}/lab/planet-viewer.html?mute=1`)
   await expect(page.locator('#wizard')).toBeVisible({ timeout: 60000 })
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('redirectText')), '')
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('redirectBackground')), 'rgb(18, 18, 19)')
   // The static entry works without JavaScript or a host-specific redirect rule.
   const noScript = await browser.newContext({ javaScriptEnabled: false })
   try {
@@ -221,6 +231,17 @@ export async function navigationTimings(browser, origin) {
   await writeFile(resolve(directory, 'navigation.json'), JSON.stringify(results, null, 2))
 }
 export async function firstPaints(browser, origin, suffix = 'static') {
+  const boot = await browser.newPage()
+  try {
+    await boot.route('**/*', route =>
+      ['stylesheet', 'script'].includes(route.request().resourceType()) ? route.abort() : route.continue(),
+    )
+    await boot.goto(origin + '/lab/planet-viewer.html?mute=1')
+    await expect(boot.locator('#boot .bar')).toHaveCSS('font-family', /system-ui/)
+    await expect(boot.locator('html')).toHaveCSS('background-color', 'rgb(18, 18, 19)')
+  } finally {
+    await boot.close()
+  }
   const targets = [
     ['wizard', '/lab/planet-viewer.html?mute=1'],
     ['editor', '/lab/planet-viewer.html?mute=1&kind=continents&seed=7'],
