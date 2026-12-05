@@ -106,8 +106,8 @@ export const WORLD_KINDS = [
     body: 'solid',
     family: 'continental',
     styles: [
-      { id: 'wild', label: 'Wild', night: NO_NIGHT, grade: GRADE.earthlike, air: AIR.temperate },
-      { id: 'lit', label: 'Lit at night', night: night({ cities: 1 }), grade: GRADE.earthlike, air: AIR.temperate },
+      { id: 'wild', label: 'Uninhabited', night: NO_NIGHT, grade: GRADE.earthlike, air: AIR.temperate },
+      { id: 'lit', label: 'Cities', night: night({ cities: 1 }), grade: GRADE.earthlike, air: AIR.temperate },
     ],
   },
   {
