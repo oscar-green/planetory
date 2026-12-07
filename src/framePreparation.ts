@@ -1,15 +1,12 @@
+import { configuredRequestFrame } from './runtime.js'
+
 /** CPU-only steps share one yielded slot while it stays under this budget. */
 export const CHEAP_STEP_BUDGET_MS = 4
 
 /** Run one preparation step after a rendered frame, yielding between GPU jobs.
  * Steps marked cheap (CPU construction, never upload/compile/draw) continue in
  * the current slot while it is under budget instead of spending a frame each. */
-function nextFrame(callback: FrameRequestCallback) {
-  const id = requestAnimationFrame(callback)
-  return () => cancelAnimationFrame(id)
-}
-
-export function createFramePreparation(clock: (callback: FrameRequestCallback) => () => void = nextFrame) {
+export function createFramePreparation(clock: (callback: FrameRequestCallback) => () => void = configuredRequestFrame) {
   let cancelled = false
   let cancelFrame: (() => void) | undefined
   let task: ReturnType<typeof setTimeout> | undefined

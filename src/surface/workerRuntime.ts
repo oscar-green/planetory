@@ -27,7 +27,7 @@ type BandRequest = { kind: 'band'; body: PlanetBody; first: number; end: number;
 type HorizonRequest = { kind: 'horizons'; relief: Float32Array; width: number; height: number; first: number; end: number }
 /** A world's surface; solid worlds also get the scattering tables of the air they are dressed in. */
 export type SurfaceRequest = { kind: 'surface'; body: PlanetBody; air?: PlanetAir }
-type Request = SurfaceRequest | BandRequest | HorizonRequest
+type Request = SurfaceRequest | BandRequest | HorizonRequest | { kind: 'air'; air: PlanetAir }
 /** Per-phase worker timing, sent with every surface reply for preparation benches. */
 export type SurfaceTiming = {
   cacheRead: number
@@ -171,6 +171,11 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       if ('kind' in request && request.kind === 'horizons') {
         const rows = bakeHorizonRows(request.relief, request.width, request.height, request.first, request.end)
         self.postMessage({ band: rows }, { transfer: [rows.buffer] })
+        return
+      }
+      if (request.kind === 'air') {
+        const { tables } = airFor(request.air)
+        self.postMessage({ data: tables }, { transfer: [tables.buffer] })
         return
       }
       if (request.kind !== 'surface') throw new Error('Unknown planet worker request')

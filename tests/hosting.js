@@ -1,6 +1,6 @@
 // The page for tests/hosting.mjs: one system drawn the ways a host may place and view it.
 import * as THREE from 'three'
-import { createPlanetSystem } from 'planetory'
+import { CELESTIAL_EMITTER_LAYER, createPlanetSystem, preloadPlanet, resolveWorld } from 'planetory'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
@@ -65,7 +65,11 @@ try {
   const parent = new THREE.Group()
   scene.add(parent)
   const ringed = { kind: 'giant', seed: 7, moons: 4, rings: [{ inner: 1.4, outer: 2.4, opacity: 0.7, color: '#c8b89a' }] }
-  const giant = createPlanetSystem(renderer, ringed, { quality: 'low' })
+  const preload = preloadPlanet(ringed)
+  await preload.ready
+  const options = { quality: 'low' }
+  const giant = createPlanetSystem(renderer, ringed, options)
+  preload.cancel()
   parent.add(giant.scene)
   await giant.ready
   const eye = new THREE.Vector3(0, giant.radius * 1.2, giant.radius * 6)
@@ -78,6 +82,73 @@ try {
   place()
   const reference = await picture(giant, own)
   report.lit = reference.reduce((count, value, i) => count + (i % 4 === 0 && value > 40 ? 1 : 0), 0) / (WIDTH * HEIGHT)
+
+  // The host can supply exactly the default pose, then change it independently of the clock.
+  const resolved = resolveWorld(ringed)
+  options.orientation = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(resolved.axisTilt, resolved.spinPhase, resolved.axisLongitude, 'ZXY'),
+  )
+  options.companionPlane = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(resolved.axisTilt, 0, resolved.axisLongitude, 'ZXY'))
+  report.hostPose = difference(reference, await picture(giant, own))
+  options.orientation.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 1.4))
+  report.turned = difference(reference, await picture(giant, own))
+  delete options.orientation
+  options.companionPlane.set(1, 0, 0)
+  report.orbitalPlane = difference(reference, await picture(giant, own))
+  delete options.companionPlane
+  giant.ring.visible = false
+  giant.moons[0].visible = false
+  await picture(giant, own)
+  report.hiddenShadows = giant.planet.material.uniforms.uRingOuter.value === 0 && giant.planet.material.uniforms.uMoons.value[0].w === 0
+  giant.ring.visible = giant.moons[0].visible = true
+
+  // Public bloom selection and extra host layers need no names or private uniforms.
+  report.emitters = 0
+  giant.scene.traverse(object => {
+    if (object.layers.isEnabled(CELESTIAL_EMITTER_LAYER)) report.emitters++
+  })
+  for (const object of [giant.planet, ...giant.moons]) object.layers.enable(9)
+  report.hostLayers = difference(reference, await picture(giant, own))
+
+  // Warm the actual offscreen configuration using only public three.js methods.
+  const target = new THREE.WebGLRenderTarget(WIDTH, HEIGHT, { type: THREE.HalfFloatType })
+  const uploaded = new Set()
+  giant.scene.traverse(object => {
+    const materials = object.material ? (Array.isArray(object.material) ? object.material : [object.material]) : []
+    for (const material of materials) {
+      const values = [...Object.values(material), ...Object.values(material.uniforms ?? {}).map(uniform => uniform.value)]
+      for (const value of values)
+        if (value?.isTexture && !value.isRenderTargetTexture && !uploaded.has(value)) {
+          renderer.initTexture(value)
+          uploaded.add(value)
+        }
+    }
+  })
+  giant.update(camera, 0)
+  const previous = renderer.getRenderTarget()
+  let compilation
+  try {
+    renderer.setRenderTarget(target)
+    compilation = renderer.compileAsync(scene, camera)
+  } finally {
+    renderer.setRenderTarget(previous)
+  }
+  await compilation
+  renderer.setRenderTarget(target)
+  renderer.render(scene, camera)
+  const programs = renderer.info.programs.length
+  renderer.render(scene, camera)
+  report.hostWarm = uploaded.size > 0 && renderer.info.programs.length === programs
+  renderer.setRenderTarget(previous)
+  target.dispose()
+
+  const fallback = createPlanetSystem(renderer, ringed, { quality: 'low', sky: false, shadows: false })
+  await fallback.ready
+  const fallbackScene = new THREE.Scene()
+  fallbackScene.add(fallback.scene, new THREE.AmbientLight(0xffffff, 1))
+  const fallbackPixels = await picture(fallback, () => renderer.render(fallbackScene, camera))
+  report.fallbackLit = fallbackPixels.some((value, i) => i % 4 === 0 && value > 40)
+  await fallback.dispose()
 
   parent.position.set(3000, -400, 120)
   place()

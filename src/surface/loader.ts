@@ -3,7 +3,7 @@ import { crossOriginWorker } from '../crossOrigin.js'
 import { planetBodyKey, type PlanetBody } from '../generator/body.js'
 import { validPlanetReply, type PlanetPixels } from './data.js'
 import type { SurfaceRequest, SurfaceTiming } from './workerRuntime.js'
-import type { PlanetAir } from './airTables.js'
+import { validAirTables, type PlanetAir } from './airTables.js'
 
 // Reuse the warmed worker from one planet to the next. Keep only one idle worker.
 let idle: Worker | undefined
@@ -98,4 +98,9 @@ export function requestPlanetPixelsTimed(body: PlanetBody, air?: PlanetAir) {
     value => (timing = value),
   )
   return { ...request, timing: () => timing }
+}
+
+/** Additional air optics for a shared field; never regenerates geography or land maps. */
+export function requestPlanetAir(air: PlanetAir) {
+  return requestPixels({ kind: 'air', air }, validAirTables)
 }

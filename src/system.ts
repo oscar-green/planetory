@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { isGasBody, type PlanetBody } from './generator/body.js'
-import { requestPlanetPixels } from './surface/loader.js'
+import { acquirePlanetPixels } from './preload.js'
 import { lookMultiplier } from './surface/lookTuning.js'
 import { createSurfaceView, type SurfaceQuality } from './surface/view.js'
 import { updateColours, type PlanetStyle } from './surface/style.js'
@@ -33,6 +33,14 @@ const SKY_DENSITY: Record<SurfaceQuality, number> = { low: 0.6, medium: 0.75, hi
 export type PlanetSystemOptions = {
   /** Detail and cost: 'low', 'medium' or 'high'. Defaults to 'medium'. A different quality needs a new system. */
   quality?: SurfaceQuality
+  /** Saved geography, validated and matched to the world's solid/gas type. World palette overrides still apply. */
+  body?: PlanetBody
+  /** Planet-local to system-frame orientation, read each update instead of the world's axis and spin. Keep and mutate this quaternion. */
+  orientation?: THREE.Quaternion
+  /** Ring and moon orbital plane normal in system space, read each update. Must be finite and nonzero. Defaults to the world's equator. */
+  companionPlane?: THREE.Vector3
+  /** Analytic companion shadows and material patches. Defaults to true; false gives moons and rings stock materials lit by the host. */
+  shadows?: boolean
   /** Background stars in `render`. On unless false. Stars are never part of `scene`. */
   sky?: boolean
   /**
@@ -112,15 +120,17 @@ export type PlanetSystem = {
    * the same on every axis. It holds no lights and no stars.
    */
   scene: THREE.Scene
+  /** Opaque globe and bloom occluder. Hosts may enable additional render layers on it. */
   planet: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
   /** The planet's radius in `scene`'s own units, before any scale you give it. */
   radius: number
+  /** Opaque moon meshes and bloom occluders; hosts may enable additional render layers. Setting visible=false also disables their analytic shadows on the next update. */
   readonly moons: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>[]
-  /** The ring, one annulus carrying every band, or undefined without rings. */
+  /** The ring, one annulus carrying every band, or undefined without rings. visible=false also disables its analytic shadow on the next update. */
   readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshStandardMaterial> | undefined
   /** The world as built or last applied, with every default filled in. */
   readonly resolved: ResolvedWorld
-  /** Resolves once the surface is generated, uploaded and its programs prepared. Rejects if disposed first. */
+  /** Resolves once CPU data is installed and internal weather/gas passes are prepared. Host-output materials and textures may still need warming; see docs/scene.md. Rejects if disposed first. */
   ready: Promise<void>
   /**
    * Whether apply(next) can show this world without a new system: true when
@@ -147,8 +157,9 @@ export type PlanetSystem = {
 
 /**
  * One planet with its air, clouds, moons and rings, lit by its own sun, built
- * from a world description on a caller's renderer. The caller owns the camera
- * and the clock.
+ * from a world description on a caller's renderer. Pass options.body to pin saved
+ * geography under that world's look, or pass a body as the second argument for
+ * its plain family/palette look. The caller owns the camera and the clock.
  *
  * Await `ready`, then each frame call `update(camera, seconds)` followed by
  * either `render(camera)` or your own `renderer.render` of a scene that
@@ -156,11 +167,18 @@ export type PlanetSystem = {
  */
 export function createPlanetSystem(
   renderer: THREE.WebGLRenderer,
-  world: WorldDescription,
+  world: WorldDescription | PlanetBody,
   options: PlanetSystemOptions = {},
 ): PlanetSystem {
   const quality = options.quality ?? 'medium'
-  let resolved = tuned(resolveWorld(world))
+  const savedBody =
+    options.body ?? (world && typeof world === 'object' && ('schemaVersion' in world || 'schema' in world) ? world : undefined)
+  const resolve = (input: WorldDescription | PlanetBody) => {
+    const value = resolveWorld(input, savedBody)
+    const result = tuned(value)
+    return savedBody ? { ...result, body: value.body } : result
+  }
+  let resolved = resolve(world)
   const builtPreparation = preparationKey(resolved.world)
   const { body } = resolved
   const scene = new THREE.Scene()
@@ -170,7 +188,7 @@ export function createPlanetSystem(
   const view = createSurfaceView(
     PLANET_RADIUS,
     body,
-    { uniforms: shadows, declarations: VICINITY_SHADOW_GLSL, enabled: true },
+    { uniforms: shadows, declarations: VICINITY_SHADOW_GLSL, enabled: options.shadows !== false },
     { quality, style: resolved.style },
   )
   const planet = view.mesh
@@ -212,7 +230,12 @@ export function createPlanetSystem(
     disposeCompanions()
     const seed = resolved.world.seed
     if (resolved.rings.length) {
-      ring = createBandedRing(radius, resolved.rings, seededRandom((seed ^ PLANET_RING_SALT) >>> 0), shadows)
+      ring = createBandedRing(
+        radius,
+        resolved.rings,
+        seededRandom((seed ^ PLANET_RING_SALT) >>> 0),
+        options.shadows === false ? undefined : shadows,
+      )
       equator.add(ring.ring)
     }
     const random = seededRandom((seed ^ PLANET_MOON_SALT) >>> 0)
@@ -223,7 +246,7 @@ export function createPlanetSystem(
         random,
         seed,
         index,
-        shadows,
+        shadows: options.shadows === false ? undefined : shadows,
         ringOuter: ring?.outer,
         size: resolved.moonSize,
         tint,
@@ -240,7 +263,7 @@ export function createPlanetSystem(
   })
 
   let disposal: Promise<void> | undefined
-  const request = requestPlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
+  const request = acquirePlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
   const ready = request.data.then(async data => {
     if (disposal) throw new Error('Planet preparation cancelled')
     view.install(data)
@@ -274,7 +297,7 @@ export function createPlanetSystem(
     },
     apply(next: WorldDescription) {
       const before = resolved,
-        after = tuned(resolveWorld(next))
+        after = resolve(next)
       // Keep the turn at the last drawn time, so a new spin speed does not jump the surface around.
       resolved = { ...after, body, spinPhase: before.spinPhase + lastTime * (before.spinRate - after.spinRate) }
       liveUniforms(uniforms, resolved.style)
@@ -282,8 +305,13 @@ export function createPlanetSystem(
     },
     update(camera: THREE.Camera, time: number) {
       lastTime = time
-      planet.rotation.set(resolved.axisTilt, resolved.spinPhase + time * resolved.spinRate, resolved.axisLongitude)
-      equator.rotation.set(resolved.axisTilt, 0, resolved.axisLongitude)
+      if (options.orientation) planet.quaternion.copy(options.orientation).normalize()
+      else planet.rotation.set(resolved.axisTilt, resolved.spinPhase + time * resolved.spinRate, resolved.axisLongitude)
+      if (options.companionPlane) {
+        const normal = offset.copy(options.companionPlane)
+        if (!Number.isFinite(normal.lengthSq()) || normal.lengthSq() === 0) throw new Error('companionPlane must be finite and nonzero')
+        equator.quaternion.setFromUnitVectors(toward.set(0, 1, 0), normal.normalize())
+      } else equator.rotation.set(resolved.axisTilt, 0, resolved.axisLongitude)
       for (const moon of moons) {
         const angle = moon.phase + time * moon.speed
         moon.mesh.position.set(Math.cos(angle) * moon.orbitRadius, 0, Math.sin(angle) * moon.orbitRadius)
@@ -309,13 +337,13 @@ export function createPlanetSystem(
       shadows.uSunDirection.value.copy(sun).transformDirection(frame)
       shadows.uSunLight.value.setRGB(...resolved.sun).multiplyScalar(SUN_LIGHT)
       shadows.uPlanetRadius.value = radius
-      shadows.uRingInner.value = ring ? radius * ring.inner : 0
-      shadows.uRingOuter.value = ring ? radius * ring.outer : 0
+      shadows.uRingInner.value = ring?.ring.visible ? radius * ring.inner : 0
+      shadows.uRingOuter.value = ring?.ring.visible ? radius * ring.outer : 0
       shadows.uRingTexture.value = ring?.texture ?? EMPTY_RING_TEXTURE
       shadows.uRingNormal.value.set(0, 1, 0).transformDirection(equator.matrixWorld).transformDirection(frame)
       shadows.uMoons.value.forEach((target, index) => {
         const moon = moons[index]
-        if (!moon) target.set(0, 0, 0, 0)
+        if (!moon || !moon.mesh.visible) target.set(0, 0, 0, 0)
         else {
           moon.mesh.getWorldPosition(offset).applyMatrix4(frame)
           target.set(offset.x, offset.y, offset.z, moon.radius)

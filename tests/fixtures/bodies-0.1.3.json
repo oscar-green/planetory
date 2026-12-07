@@ -1,0 +1,251 @@
+{
+  "commit": "25912c9",
+  "fixtures": [
+    {
+      "creator": "createPlanetBody",
+      "body": {
+        "schemaVersion": 1,
+        "generatorVersion": "tectonic-v1",
+        "samplingVersion": "bspline-u8-v1",
+        "canonicalHeight": 512,
+        "id": "saved-continental",
+        "seed": 42,
+        "family": "continental",
+        "radius": 1.0569,
+        "topology": {
+          "version": "icosphere-dual-v2",
+          "frequency": 8,
+          "style": "centroid"
+        },
+        "terrain": {
+          "seed": 4286810619,
+          "scale": 3.7288,
+          "sea": 0.5159,
+          "warp": 0.253,
+          "contrast": 1.8089
+        },
+        "climate": {
+          "seed": 1035532970,
+          "warmth": 1.0385,
+          "wetness": 0.627,
+          "latitudeCooling": 1.1376,
+          "lapse": 0.8146
+        },
+        "clouds": {
+          "seed": 4032680386,
+          "coverage": 0.1459
+        },
+        "palette": {
+          "desert": "#bfa473",
+          "grass": "#88915d",
+          "forest": "#3b6242",
+          "jungle": "#244d38",
+          "tundra": "#9b9d88",
+          "rock": "#8b8378",
+          "snow": "#e9eee9",
+          "ocean": "#1b5979"
+        }
+      },
+      "field": "45ed5262bef07acfdc117d1950fdd8a610936dfacdf77db0d0df2bc0545f0db5",
+      "biomes": "f497f51e216e9d9ebfd1bfeb5629f35f2af951b03b911b9c9dabd0a250d5d78c"
+    },
+    {
+      "creator": "createPlanetDefinition",
+      "body": {
+        "schemaVersion": 1,
+        "generatorVersion": "tectonic-v1",
+        "samplingVersion": "bspline-u8-v1",
+        "canonicalHeight": 512,
+        "id": "saved-island",
+        "seed": 7,
+        "family": "island",
+        "radius": 1.6,
+        "topology": {
+          "version": "icosphere-dual-v2",
+          "frequency": 13,
+          "style": "centroid"
+        },
+        "terrain": {
+          "seed": 1480610179,
+          "scale": 4.5768,
+          "sea": 0.5406,
+          "warp": 0.2707,
+          "contrast": 1.5205
+        },
+        "climate": {
+          "seed": 568759088,
+          "warmth": 0.9129,
+          "wetness": 0.7591,
+          "latitudeCooling": 1.113,
+          "lapse": 0.6522
+        },
+        "clouds": {
+          "seed": 1892169494,
+          "coverage": 0.2309
+        },
+        "palette": {
+          "desert": "#d1b880",
+          "grass": "#97a166",
+          "forest": "#467546",
+          "jungle": "#275b3d",
+          "tundra": "#a7aa8a",
+          "rock": "#7d8179",
+          "snow": "#e9eee5",
+          "ocean": "#13677e"
+        }
+      },
+      "field": "03e988aeb5cff0f8af67853a811dd97711c44f5e6a5a94ee1703432ab81dd3ff",
+      "biomes": "880f8dd5ee584f9d1e81defba7181c9283f6bb4ba6b0928e430456f6cb4d6d7e"
+    },
+    {
+      "creator": "createPlanetBody",
+      "body": {
+        "schemaVersion": 1,
+        "generatorVersion": "tectonic-v1",
+        "samplingVersion": "bspline-u8-v1",
+        "canonicalHeight": 512,
+        "id": "saved-steppe",
+        "seed": 4242,
+        "family": "cold-steppe",
+        "radius": 1.3379,
+        "topology": {
+          "version": "icosphere-dual-v2",
+          "frequency": 11,
+          "style": "centroid"
+        },
+        "terrain": {
+          "seed": 1061818247,
+          "scale": 3.1535,
+          "sea": 0.3866,
+          "warp": 0.2553,
+          "contrast": 1.465
+        },
+        "climate": {
+          "seed": 3217603298,
+          "warmth": 0.772,
+          "wetness": 0.4827,
+          "latitudeCooling": 1.0106,
+          "lapse": 0.821
+        },
+        "clouds": {
+          "seed": 984204544,
+          "coverage": 0.2671
+        },
+        "palette": {
+          "desert": "#a57b58",
+          "grass": "#8d9376",
+          "forest": "#4e6257",
+          "jungle": "#385b4c",
+          "tundra": "#a6a398",
+          "rock": "#867c74",
+          "snow": "#e3edf0",
+          "ocean": "#284c69"
+        }
+      },
+      "field": "a35f6807df3043c1dbb6d8e97c9d76b02a141ef3537b551c28451faaf7bf1426",
+      "biomes": "4d43f91947964e2229169612e2595d004a65a1506277b25cef0eabc5943a4b3f"
+    },
+    {
+      "creator": "createPlanetDefinition",
+      "body": {
+        "schemaVersion": 1,
+        "generatorVersion": "tectonic-v1",
+        "samplingVersion": "bspline-u8-v1",
+        "canonicalHeight": 512,
+        "id": "saved-alien",
+        "seed": 19,
+        "family": "alien",
+        "radius": 1.4892,
+        "topology": {
+          "version": "icosphere-dual-v2",
+          "frequency": 12,
+          "style": "centroid"
+        },
+        "terrain": {
+          "seed": 353839757,
+          "scale": 4.9259,
+          "sea": 0.4404,
+          "warp": 0.266,
+          "contrast": 1.7215
+        },
+        "climate": {
+          "seed": 735403603,
+          "warmth": 1.0276,
+          "wetness": 0.4686,
+          "latitudeCooling": 1.1164,
+          "lapse": 0.7944
+        },
+        "clouds": {
+          "seed": 620688731,
+          "coverage": 0.3105
+        },
+        "palette": {
+          "desert": "#ac9762",
+          "grass": "#8fa68b",
+          "forest": "#3f807d",
+          "jungle": "#27585b",
+          "tundra": "#babaa1",
+          "rock": "#897b6e",
+          "snow": "#ebe6d8",
+          "ocean": "#2b344e"
+        }
+      },
+      "field": "e20c32fb459a5421ed22ea607e31008788bc8561ad7eae9b7544849334dd8606",
+      "biomes": "047c7e78c90bfde3fa41081b18be25003eb4e62ec8bdadbb9bf70bde764999cc"
+    },
+    {
+      "creator": "createPlanetBody",
+      "body": {
+        "schema": 1,
+        "kind": "gas-giant",
+        "generator": "gas-bands-v1",
+        "id": "saved-lagoon",
+        "seed": 13,
+        "radius": 2,
+        "flowSeed": 3086977371,
+        "detailSeed": 1208361665,
+        "bands": 21,
+        "turbulence": 0.8312144392728806,
+        "contrast": 1.0106880663195625,
+        "palette": [
+          "#103949",
+          "#287e88",
+          "#8dc5b9",
+          "#f1dfb4",
+          "#b96d46"
+        ],
+        "storms": [
+          {
+            "longitude": -3.0640709231957,
+            "latitude": 0.3762696069292724,
+            "width": 0.3631839636480436,
+            "height": 0.13252451829845086,
+            "twist": -3.9180591714102775
+          },
+          {
+            "longitude": -2.212877439867652,
+            "latitude": -0.5526899757329374,
+            "width": 0.11943762596696617,
+            "height": 0.05536375526338816,
+            "twist": 6.3353123783599585
+          },
+          {
+            "longitude": 3.071142376607262,
+            "latitude": -0.1750681319180876,
+            "width": 0.08939640499651433,
+            "height": 0.04811175365000964,
+            "twist": 5.5428415110800415
+          },
+          {
+            "longitude": 0.7643840883511598,
+            "latitude": -0.3601369381137192,
+            "width": 0.07870158588979394,
+            "height": 0.0651045584026724,
+            "twist": -6.338367234217003
+          }
+        ]
+      },
+      "field": "0952671b1d38d7b6b71ec2756801ed0c0758670f882e5c5fc73014796843f087"
+    }
+  ]
+}

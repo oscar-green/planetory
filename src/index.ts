@@ -62,3 +62,7 @@ export {
   type SolidBlueprint,
   type SolidPreview,
 } from './blueprint.js'
+
+// Prepare CPU data and select emitters in a host's bloom pass.
+export { preloadPlanet } from './preload.js'
+export { CELESTIAL_EMITTER_LAYER } from './layers.js'
