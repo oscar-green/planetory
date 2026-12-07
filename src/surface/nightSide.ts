@@ -285,7 +285,6 @@ vec3 seaGlow(vec3 n, float below, float landAround, float surf, float wind, floa
     light+=surf*sets*(0.03+habitat*0.6)*smoothstep(1.5,9.0,wind)*2.4;
   }
   if(light<0.002) return vec3(0.0);
-  // What a cloud overhead sees: the blooms without their fine structure.
   // Magnified, the glow gathers into beads, then sparks that twinkle. Each
   // level averages one and fades in once resolved, so total light holds.
   float scale=60.0;
