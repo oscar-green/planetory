@@ -303,7 +303,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   function techBody(tech: Tech) {
     const list = el('dl', { class: 'wz-tech-list' })
     for (const [name, text] of tech.techniques) list.append(el('dt', { text: name }), el('dd', {}, ...techText(text)))
-    return el('div', { class: 'wz-tech-body' }, el('p', { class: 'wz-text' }, ...techText(tech.intro)), list)
+    const intro = tech.intro ? el('p', { class: 'wz-text' }, ...techText(tech.intro)) : undefined
+    return el('div', { class: 'wz-tech-body' }, intro, list)
   }
   /** Buttons over the drawing: each sheet of All layers, and each legend row of a plate, opens its step. */
   const hits = el('nav', { class: 'wz-hits', 'aria-label': 'Layers in the drawing' })
