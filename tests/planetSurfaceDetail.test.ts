@@ -154,14 +154,14 @@ test('the settlement and lava maps are staged with the land maps and keeps its p
   const view = createSurfaceView(1, body, { uniforms: {}, declarations: '', enabled: false }, surfaceOptions(body))
   const land = {
     version: LAND_MAPS_VERSION,
-    rivers: new Uint8Array(8),
-    water: new Uint8Array(8),
+    rivers: new Uint8Array(32),
+    water: new Uint8Array(32),
     light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4),
-    lights: new Uint8Array(8),
-    lava: new Uint8Array(16),
+    lights: new Uint8Array(32),
+    lava: new Uint8Array(24),
   }
   try {
-    const uploads = view.install({ key: 'fixture', width: 2, height: 1, field: new Uint8Array(8), biomes: new Uint8Array(8), land })
+    const uploads = view.install({ key: 'fixture', width: 4, height: 2, field: new Uint8Array(32), biomes: new Uint8Array(32), land })
     const settlements = view.mesh.material.uniforms.uSettlements.value
     assert.ok(uploads.includes(settlements))
     assert.ok(settlements instanceof DataTexture)
@@ -170,11 +170,12 @@ test('the settlement and lava maps are staged with the land maps and keeps its p
     assert.equal(settlements.magFilter, NearestFilter)
     assert.equal(settlements.minFilter, NearestFilter)
     assert.equal(settlements.generateMipmaps, false)
-    // The lava map: lines above, a filtered, mipmapped area tile below, in one texture.
+    // The lava map: a filtered, mipmapped area tile above the line tile, in one texture of half the field's width and 1.5 times its height.
     const lava = view.mesh.material.uniforms.uLavaMap.value
     assert.ok(uploads.includes(lava))
     assert.strictEqual(lava.image.data, land.lava)
-    assert.equal(lava.image.height, 2)
+    assert.equal(lava.image.width, 2)
+    assert.equal(lava.image.height, 3)
     assert.equal(lava.generateMipmaps, true)
   } finally {
     view.dispose()

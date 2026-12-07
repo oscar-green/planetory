@@ -218,14 +218,13 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
       })
   }
 
-
   // 2. Hot provinces and seas, on the area grid (half the field's resolution).
   const aw = width >> 1,
     ah = height >> 1,
     areaCount = aw * ah
   const areaOf = (i: number) => {
     const x = i % width
-    return ((i - x) / width >> 1) * aw + (x >> 1)
+    return (((i - x) / width) >> 1) * aw + (x >> 1)
   }
   const areaCos = new Float32Array(ah)
   for (let y = 0; y < ah; y++) areaCos[y] = Math.max(0.02, Math.cos(((y + 0.5) / ah - 0.5) * Math.PI))
@@ -240,7 +239,9 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
   // Provinces are hot near active vents and rifts, and where the seeded province field is strong.
   const sourcesGrid = new Float32Array(areaCount)
   for (const vent of vents) sourcesGrid[areaOf(vent.y * width + vent.x)] += vent.active ? 1 : 0.35
-  for (const rift of rifts) for (let k = 0; k < rift.points.length; k += 4) sourcesGrid[areaOf(at(Math.floor(rift.points[k][0]), Math.floor(rift.points[k][1])))] += 0.3 * rift.heat[k]
+  for (const rift of rifts)
+    for (let k = 0; k < rift.points.length; k += 4)
+      sourcesGrid[areaOf(at(Math.floor(rift.points[k][0]), Math.floor(rift.points[k][1])))] += 0.3 * rift.heat[k]
   const REACH = 10,
     near = blur(sourcesGrid, aw, ah, REACH)
   const provinceHeat = new Float32Array(areaCount)
@@ -338,7 +339,8 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
       if (record && !scout && filled[i] - smooth[i] > 0.006) lakeSeed[i] += Math.max(0, 1 - travelled / length) / source.paths
     }
   }
-  for (const source of sources) if (source.active) for (let k = 0; k < 6; k++) run({ ...source, paths: 6 }, source.length, source.perturb, true, true)
+  for (const source of sources)
+    if (source.active) for (let k = 0; k < 6; k++) run({ ...source, paths: 6 }, source.length, source.perturb, true, true)
   // Where flows arrive and slow, the ground is hot: seas form there and the flows end in them.
   const arrived = blur(reach, aw, ah, 2)
   for (let a = 0; a < areaCount; a++) if (dry[a]) provinceHeat[a] = Math.min(1, provinceHeat[a] + arrived[a] * 6)
@@ -400,7 +402,11 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
         }
       }
     }
-    if (cells.length < 16) for (const a of cells) (seaMask[a] = 0), (seaOf[a] = -2)
+    if (cells.length < 16)
+      for (const a of cells) {
+        seaMask[a] = 0
+        seaOf[a] = -2
+      }
     else seas.push({ cells, inflow: 0, heat: 0 })
   }
   for (let a = 0; a < areaCount; a++) if (seaOf[a] === -2) seaOf[a] = -1
@@ -679,7 +685,10 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
       let dx = jx - x
       if (dx > width / 2) dx -= width
       if (dx < -width / 2) dx += width
-      code = Math.max(0, DX.findIndex((value, k) => value === dx && DY[k] === jy - y))
+      code = Math.max(
+        0,
+        DX.findIndex((value, k) => value === dx && DY[k] === jy - y),
+      )
       // Mean light: the segment's area times its mean light, laid down in half-texel steps.
       const ax = x + 0.5 + offsetX[i],
         ay = y + 0.5 + offsetY[i]
@@ -699,7 +708,10 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
       let lowest = Infinity
       for (let d = 0; d < 8; d++) {
         const k = at(x + DX[d], y + DY[d])
-        if (smooth[k] < lowest) (lowest = smooth[k]), (code = d)
+        if (smooth[k] < lowest) {
+          lowest = smooth[k]
+          code = d
+        }
       }
     }
     const widthCode = Math.max(0, Math.min(7, Math.round((drawnHalf[i] - 0.1) / 0.075)))

@@ -18,7 +18,7 @@ const landMaps = (): LandMaps => ({
   water: new Uint8Array(8),
   light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4),
   lights: new Uint8Array(8),
-  lava: new Uint8Array(16),
+  lava: new Uint8Array(6),
 })
 const transfers = (data: Pixels) => [
   data.field.buffer,
