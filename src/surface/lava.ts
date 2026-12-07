@@ -38,20 +38,26 @@ float lavaBasin(vec3 n, float altitude, float radius) {
   for(int k=0;k<12;k++) sum+=texture(uField,sphereUv(normalize(n+LAVA_AROUND[k]*radius))).r;
   return altitude-(sum/12.0-uSea);
 }
-/** Masks for one fragment. Called in uniform control flow: it takes derivatives. */
+/** Masks for one fragment. It takes derivatives, so call it outside per-pixel branches. */
 Lava lavaField(vec3 n, float altitude, float dry, float footprint) {
-  Lava l;
+  Lava l=Lava(0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0);
   vec3 s=n+uCloudSeed*0.37;
   float province=latticeFbm(s+71.0,1.7,3,0.5,footprint);
   l.heat=smoothstep(-0.12,0.3,province);
   // Lava pools in basins, lower ground first; tar seas around a basin lift
-  // nothing, so lava and tar keep apart. Shores are roughened at every
-  // resolved scale, for bays and islands.
+  // nothing, so lava and tar keep apart.
   float basin=lavaBasin(n,altitude,0.11)+0.3*altitude;
-  float rough=latticeFbm(s-37.0,20.0,PLANET_RELIEF_OCTAVES,0.58,footprint);
   l.level=mix(-0.075,0.014,l.heat);
-  float above=basin+rough*0.022-l.level;
-  float width=max(fwidth(above)*0.7,1e-5);
+  float shore=basin-l.level;
+  l.halo=exp(-max(shore,0.0)/0.012)*l.heat*dry;
+  l.regional=smoothstep(0.04,-0.03,shore)*l.heat*dry;
+  // Far above any flow: the rough shores below cannot reach here. Derivatives
+  // taken past this branch are only wrong where both masks are zero anyway.
+  if(shore>0.07||dry<=0.0) return l;
+  // Shores are roughened at every resolved scale, for bays and islands.
+  float rough=latticeFbm(s-37.0,20.0,PLANET_RELIEF_OCTAVES,0.58,footprint);
+  float above=shore+rough*0.022;
+  float width=clamp(fwidth(above)*0.7,1e-5,0.01);
   // Lava quenches to a black rim where it meets a sea of tar or water.
   float quench=smoothstep(0.002,0.014,altitude+rough*0.006);
   l.melt=smoothstep(width,-width,above)*dry*quench;
@@ -59,12 +65,9 @@ Lava lavaField(vec3 n, float altitude, float dry, float footprint) {
   // Older flows spill further, lobed by their own roughness.
   float flows=latticeFbm(s+13.0,14.0,PLANET_RELIEF_OCTAVES,0.6,footprint);
   float aboveFlows=above+(flows-rough)*0.02-0.006-0.014*smoothstep(-0.3,0.2,province);
-  float flowWidth=max(fwidth(aboveFlows)*0.7,1e-5);
+  float flowWidth=clamp(fwidth(aboveFlows)*0.7,1e-5,0.01);
   l.basalt=smoothstep(flowWidth,-flowWidth,aboveFlows)*dry;
   l.inside=max(-aboveFlows,0.0);
-  float shore=basin-l.level;
-  l.halo=exp(-max(shore,0.0)/0.012)*l.heat*dry;
-  l.regional=smoothstep(0.04,-0.03,shore)*l.heat*dry;
   return l;
 }
 /** Temperature 0..1 to emitted light: deep red, the lava colour, yellow, near white. */
@@ -129,12 +132,12 @@ vec3 lavaCrust(vec3 n, Lava l, float footprint, out vec3 albedo) {
   float pixel=footprint*PLATES;
   float resolved=1.0-smoothstep(0.15,0.45,pixel);
   float edge=resolved>0.0?lavaPlates(at*PLATES,n):1.0;
-  float width=mix(0.022,0.045,hot)+thin*thin*0.3;
+  float width=mix(0.018,0.036,hot)+thin*thin*0.3;
   float seam=lavaSeam(edge,width,pixel,resolved);
   // The middle of a wide seam is hotter than its edges.
   float centre=mix(0.5,smoothstep(width,width*0.2,edge),resolved);
   // Open melt churns: darker skins stretch across it and tear, so only small cores run white.
-  float skin=terrainNoise(vec3(at.x*PLATES*5.0,at.y*PLATES*11.0,at.z*PLATES*5.0)+vec3(sin(t*20.0),cos(t*20.0),sin(t*13.0))*0.6);
+  float skin=terrainNoise(at*PLATES*7.0+vec3(sin(t*20.0),cos(t*20.0),sin(t*13.0))*0.6);
   skin=smoothstep(0.45,0.7,skin)*(1.0-smoothstep(0.3,0.6,pixel*11.0))+0.25*smoothstep(0.3,0.6,pixel*11.0);
   float core=centre*smoothstep(0.9,1.0,thin)*smoothstep(0.5,1.0,hot);
   float seamHeat=mix(0.48+0.3*hot,0.58+0.12*centre-0.16*skin+0.3*core*core*core,thin)*(0.92+0.08*pulse);
@@ -183,7 +186,7 @@ export const lavaGround = /* glsl */ `
       // dust drifts over their outer edges.
       float age=smoothstep(-0.35,0.35,biomeVariation+biomeFine*0.4);
       vec3 basalt=mix(vec3(0.045,0.043,0.044),vec3(0.13,0.1,0.082),age)*(0.8+detail*0.4+hills.x*0.15);
-      float dusted=mix(0.5,1.0,smoothstep(0.0,0.002,lava.inside-0.005-0.005*biomeFine));
+      float dusted=mix(0.55,1.0,smoothstep(-0.25,0.25,biomeFine+smoothstep(0.0,0.01,lava.inside)-0.5));
       land=mix(land,basalt,lava.basalt*(1.0-lava.melt)*dusted*uLava);
       land=mix(land,lavaAlbedo,lava.melt*uLava);
     }`
@@ -197,8 +200,9 @@ export const lavaEmission = /* glsl */ `
   if(uLava>0.0&&lava.regional+lava.halo+lava.melt>0.0) {
     float lavaNight=nightSide(sunDot);
     float veil=1.0-cloudOpacity*edge;
-    vec3 lavaGlow=lavaLight*lava.melt*mix(0.2,1.0,lavaNight)*veil;
+    // Against daylight only the hottest light shows, dull and red.
+    vec3 lavaGlow=lavaLight*mix(vec3(0.22,0.12,0.08),vec3(1.0),lavaNight)*lava.melt*veil;
     vec3 warm=lavaRamp(0.4);
-    lavaGlow+=warm*lavaNight*(lava.halo*(1.0-lava.melt)*0.1*veil+lava.regional*(cloudOpacity*edge*0.3+dust*0.35));
+    lavaGlow+=warm*lavaNight*(lava.halo*(1.0-lava.melt)*0.12*veil+lava.regional*(cloudOpacity*edge*0.7+dust*0.5));
     gl_FragColor.rgb+=lavaGlow*uLava;
   }`

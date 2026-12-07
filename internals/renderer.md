@@ -147,6 +147,18 @@ held below white so their fabric shows. `low` draws no point lights. The
 light in the shader (packed into cities, or spread into towns, countryside and
 roadsides) without moving a settlement or rebuilding the map.
 
+Lava seas ([lava.ts](../src/surface/lava.ts)) flood the basins of hot regions
+the way moon plains flood a moon's lowlands: a level over the canonical height
+relative to the surrounding country, roughened at every resolved scale, so they
+have shores, bays and islands and keep apart from tar seas. Older flows lie
+around them as basalt. The melt wears a cooling crust of drifting plates split
+by thin incandescent seams, more and hotter toward the middle of hot seas, with
+open melt where upwellings thin it; colour follows a temperature ramp tinted by
+the lava colour. By day the crust is black with dull red seams, and the glow
+takes over through twilight; at night it warms the ground around it and lights
+cloud and dust from below. Plates, seams and cracks fade to their mean before
+they are smaller than a pixel; `low` draws no secondary plates or cracks.
+
 Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
 desert, vegetation and storm treatments dress existing features without moving
 canonical land, water or biomes.

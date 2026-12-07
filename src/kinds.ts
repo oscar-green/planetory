@@ -174,7 +174,7 @@ export const WORLD_KINDS = [
   {
     id: 'desert',
     label: 'Hot desert',
-    description: 'Dust storms, tar basins and lava fissures.',
+    description: 'Dust storms, tar basins and lava seas.',
     body: 'solid',
     family: 'continental',
     styles: [
