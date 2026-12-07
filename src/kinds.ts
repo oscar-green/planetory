@@ -219,7 +219,7 @@ export const WORLD_KINDS = [
         id: 'sulphur',
         label: 'Sulphur haze',
         look: look({ cloudTint: [0.95, 0.94, 0.72], glacial: 0.7 }),
-        night: night({ shallows: [0.35, 1, 0.3], shallowsStrength: 0.7 }),
+        night: night({ shallows: [0.62, 0.9, 0.42], shallowsStrength: 0.75 }),
         grade: GRADE.dark,
         air: AIR.thin,
         landPalette: 1,

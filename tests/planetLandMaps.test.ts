@@ -14,6 +14,7 @@ import {
   shadingRelief,
   validLandMaps,
 } from '../src/surface/landMaps.js'
+import { buildSeaGlow } from '../src/surface/seaGlow.js'
 
 const WIDTH = 1024,
   HEIGHT = 512,
@@ -116,13 +117,23 @@ test('horizon bands join into the same light map as one bake', () => {
   const { field, biomes } = continent(0.8)
   const whole = buildLandMaps(field, biomes, WIDTH, HEIGHT, SEA, 7)
   assert.ok(validLandMaps(whole, WIDTH, HEIGHT))
-  const { shading } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
+  const { shading, smooth, outflow } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
   const relief = shadingRelief(shading, SEA)
+  const glow = buildSeaGlow({
+    smooth,
+    outflow,
+    width: WIDTH,
+    height: HEIGHT,
+    sea: SEA,
+    seed: 7,
+    tileWidth: LIGHT_WIDTH,
+    tileHeight: LIGHT_TILE_HEIGHT,
+  })
   const edges = [0, 100, 173, LIGHT_TILE_HEIGHT]
   const bands = edges
     .slice(1)
     .map((end, index) => ({ first: edges[index], end, rows: bakeHorizonRows(relief, WIDTH, HEIGHT, edges[index], end) }))
-  const joined = assembleLight(bands, reliefTile(shading, WIDTH, HEIGHT, SEA))
+  const joined = assembleLight(bands, reliefTile(shading, WIDTH, HEIGHT, SEA), glow)
   assert.deepEqual(joined, whole.light)
 })
 
@@ -142,4 +153,59 @@ test('look-lab valley tuning rebuilds coherent shading without changing canonica
     }
   }
   assert.ok(carved > 100, 'The fixture has carved valleys whose shading responds to the control')
+})
+
+test('sea glow gathers off river mouths, stays near the sea, dims off dry land, caps small seas and is deterministic', () => {
+  const TW = LIGHT_WIDTH,
+    TH = LIGHT_TILE_HEIGHT
+  const total = (moisture: number) => {
+    const { field, biomes } = continent(moisture)
+    // A small sea inland of the east coast, fed by the slopes around it.
+    for (let y = 0; y < HEIGHT; y++)
+      for (let x = 0; x < WIDTH; x++) {
+        const lat = ((y + 0.5) / HEIGHT - 0.5) * Math.PI,
+          lon = ((x + 0.5) / WIDTH - 0.5) * Math.PI * 2
+        if (Math.hypot(lon - 0.4, lat - 0.2) < 0.06) field[(y * WIDTH + x) * 4] = Math.round((SEA - 0.05) * 255)
+      }
+    const { rivers, smooth, outflow } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
+    const glow = buildSeaGlow({ smooth, outflow, width: WIDTH, height: HEIGHT, sea: SEA, seed: 7, tileWidth: TW, tileHeight: TH })
+    const light = (x: number, y: number) => (glow[((y >> 1) * TW + (x >> 1)) * 4] / 255) ** 2
+    let sea = 0,
+      inland = 0,
+      mouths = 0,
+      shore = 0,
+      mouthCount = 0,
+      shoreCount = 0,
+      smallSea = 0,
+      brightest = 0
+    for (let y = 0; y < HEIGHT; y++)
+      for (let x = 0; x < WIDTH; x++) {
+        const i = y * WIDTH + x,
+          lat = ((y + 0.5) / HEIGHT - 0.5) * Math.PI,
+          lon = ((x + 0.5) / WIDTH - 0.5) * Math.PI * 2,
+          away = Math.acos(Math.cos(lat) * Math.cos(lon))
+        if (Math.hypot(lon - 0.4, lat - 0.2) < 0.04) smallSea = Math.max(smallSea, light(x, y))
+        else if (smooth[i] <= SEA) brightest = Math.max(brightest, light(x, y))
+        // Well inside the coast, more than the few texels the tile spreads onto land.
+        if (away < 0.4 && Math.hypot(lon - 0.4, lat - 0.2) > 0.15) inland += light(x, y)
+        if (smooth[i] > SEA) continue
+        sea += light(x, y)
+        if (rivers[i * 4] & 16) {
+          mouths += light(x, y)
+          mouthCount++
+        } else if (outflow[i] > 0) {
+          shore += light(x, y)
+          shoreCount++
+        }
+      }
+    return { glow, sea, inland, smallSea, brightest, mouth: mouths / Math.max(1, mouthCount), shore: shore / Math.max(1, shoreCount) }
+  }
+  const wet = total(0.8),
+    dry = total(0.1)
+  assert.equal(wet.inland, 0, 'No sea glow deep inland')
+  assert.ok(wet.mouth > wet.shore * 1.5, `Mouths ${wet.mouth} glow more than other shores ${wet.shore}`)
+  assert.ok(dry.sea < wet.sea, 'Dry land feeds less glow')
+  assert.ok(wet.smallSea > 0 && wet.smallSea < 0.14, `The small sea glows ${wet.smallSea} but is capped`)
+  assert.ok(wet.brightest > wet.smallSea * 2, `Open coasts ${wet.brightest} outshine the small sea`)
+  assert.deepEqual(total(0.8).glow, wet.glow)
 })

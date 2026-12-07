@@ -1,6 +1,6 @@
 import { fbm } from '../generator/noise.js'
 import { blur, MinHeap } from './grid.js'
-import { NIGHT_PERIOD_SECONDS } from './nightSide.js'
+import { NIGHT_PERIOD_SECONDS } from './nightPeriod.js'
 
 /*
  * Lava as one volcanic system, baked once from a solid world's canonical

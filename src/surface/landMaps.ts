@@ -1,5 +1,6 @@
 import { fbm } from '../generator/noise.js'
 import { blur, MinHeap } from './grid.js'
+import { buildSeaGlow } from './seaGlow.js'
 import { buildSettlements, type SettlementPalette } from './settlements.js'
 import { buildLava } from './lava.js'
 
@@ -36,18 +37,20 @@ export const HORIZON_MIN = -0.2
 export const HORIZON_RANGE = 1.0
 /** Relief slopes are stored as sign(g)*sqrt(|g|/SLOPE_RANGE), in height units per radian. */
 export const SLOPE_RANGE = 48
-/** The light map: two horizon tiles and one relief tile stacked vertically. */
+/** The light map: two horizon tiles, one relief tile and the sea-glow tile stacked vertically. */
 export const LIGHT_WIDTH = 512
 export const LIGHT_TILE_HEIGHT = 256
+export const LIGHT_TILES = 4
 
 /**
  * - rivers (texel fetch only, field size): R = downstream code (low 4 bits, 0 none) | 16 river | 32 river nearby,
  *   G = flow strength, B/A = centreline offset within the cell.
  * - water (filtered, field size): R = lake depth, G = water influence, B = valley depth, A = mean river coverage;
  *   depths as fractions of LAKE_DEPTH and VALLEY_DEPTH.
- * - light (filtered, LIGHT_WIDTH x 3*LIGHT_TILE_HEIGHT): tiles 0 and 1 hold eight horizon elevations (east,
- *   north-east, north, ... south-east); tile 2 holds the shading height's east/north slope (R, G) and
- *   ruggedness (B, local relief range).
+ * - light (filtered, LIGHT_WIDTH x LIGHT_TILES*LIGHT_TILE_HEIGHT): tiles 0 and 1 hold eight horizon
+ *   elevations (east, north-east, north, ... south-east); tile 2 holds the shading height's east/north slope
+ *   (R, G) and ruggedness (B, local relief range); tile 3 is the sea-glow map for bioluminescent seas
+ *   (seaGlow.ts).
  * - lights (texel fetch only, field size): the settlement map for night lights (settlements.ts).
  * - lava (half the field's width, 1.5 times its height): the lava map's area and line tiles (lava.ts).
  */
@@ -71,7 +74,7 @@ export function validLandMaps(value: unknown, width: number, height: number): va
     v.water instanceof Uint8Array &&
     v.water.length === width * height * 4 &&
     v.light instanceof Uint8Array &&
-    v.light.length === LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4 &&
+    v.light.length === LIGHT_WIDTH * LIGHT_TILE_HEIGHT * LIGHT_TILES * 4 &&
     v.lights instanceof Uint8Array &&
     v.lights.length === width * height * 4 &&
     v.lava instanceof Uint8Array &&
@@ -89,7 +92,10 @@ export const LAKE_DEPTH = 0.06
 /** Valley depth (field units) at full scale in the water map. */
 export const VALLEY_DEPTH = 0.05
 
-/** `smooth` is the height (field units) as the shader reconstructs it at texel centres; `filled` has its depressions filled. */
+/**
+ * `smooth` is the height (field units) as the shader reconstructs it at texel centres; `filled` has its
+ * depressions filled; `outflow` is the rain-weighted runoff each water cell receives from the land draining into it.
+ */
 type Drainage = {
   rivers: Uint8Array<ArrayBuffer>
   water: Uint8Array<ArrayBuffer>
@@ -97,6 +103,7 @@ type Drainage = {
   smooth: Float32Array
   /** The depression-filled height lava flows route on (lava.ts). */
   filled: Float32Array
+  outflow: Float32Array
 }
 
 /** Rivers, lakes and valleys for a field; `shading` is the carved height (field units) at texel centres. */
@@ -212,9 +219,12 @@ export function buildDrainage(
       ice = biomes[i * 4 + 3] / 255
     flow[i] = cosLat[(i / width) | 0] * (0.08 + 1.6 * moisture * moisture) * (1 - ice * 0.8)
   }
+  const outflow = new Float32Array(count)
   for (let k = ordered - 1; k >= 0; k--) {
     const i = order[k]
-    if (down[i] >= 0) flow[down[i]] += flow[i]
+    if (down[i] < 0) continue
+    flow[down[i]] += flow[i]
+    if (!land[down[i]]) outflow[down[i]] += flow[i]
   }
 
   // 4. Implicit stream-power steps on a copy, downstream first: big rivers cut deep valleys.
@@ -361,7 +371,7 @@ export function buildDrainage(
       water[o + 2] = Math.round(Math.min(1, softValley[i] / VALLEY_DEPTH) * 255)
       water[o + 3] = Math.round(coverage[i] * 255)
     }
-  return { rivers, water, shading, smooth, filled }
+  return { rivers, water, shading, smooth, filled, outflow }
 }
 
 /** Shading heights in planet radii for the horizon bake: water is flat at sea level. */
@@ -505,17 +515,18 @@ export function reliefTile(shading: Float32Array, fieldWidth: number, fieldHeigh
   return out
 }
 
-/** Joins horizon bands and the relief tile into the light map. */
-export function assembleLight(bands: { first: number; end: number; rows: Uint8Array }[], relief: Uint8Array) {
+/** Joins horizon bands, the relief tile and the sea-glow tile into the light map. */
+export function assembleLight(bands: { first: number; end: number; rows: Uint8Array }[], relief: Uint8Array, glow: Uint8Array) {
   const width = LIGHT_WIDTH,
     tile = LIGHT_TILE_HEIGHT * width * 4,
-    light = new Uint8Array(tile * 3)
+    light = new Uint8Array(tile * LIGHT_TILES)
   for (const { first, end, rows } of bands) {
     const size = (end - first) * width * 4
     light.set(rows.subarray(0, size), first * width * 4)
     light.set(rows.subarray(size, size * 2), tile + first * width * 4)
   }
   light.set(relief, tile * 2)
+  light.set(glow, tile * 3)
   return light
 }
 
@@ -530,10 +541,11 @@ export function buildLandMaps(
   valleyStrength = 1,
   palette?: SettlementPalette,
 ) {
-  const { rivers, water, shading, smooth, filled } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
+  const { rivers, water, shading, smooth, filled, outflow } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
   const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed, palette }).map
   const lava = buildLava({ field, biomes, smooth, filled, width, height, sea, seed }).map
+  const glow = buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWidth: LIGHT_WIDTH, tileHeight: LIGHT_TILE_HEIGHT })
   const rows = bakeHorizonRows(shadingRelief(shading, sea), width, height, 0, LIGHT_TILE_HEIGHT)
-  const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea))
+  const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea), glow)
   return { version: LAND_MAPS_VERSION, rivers, water, light, lights, lava } satisfies LandMaps
 }

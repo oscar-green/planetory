@@ -13,12 +13,14 @@ import {
   buildDrainage,
   LAND_MAPS_VERSION,
   LIGHT_TILE_HEIGHT,
+  LIGHT_WIDTH,
   reliefTile,
   shadingRelief,
   validLandMaps,
   type LandMaps,
   type LandTiming,
 } from './landMaps.js'
+import { buildSeaGlow } from './seaGlow.js'
 import { buildSettlements, settlementPalette } from './settlements.js'
 import { buildLava } from './lava.js'
 
@@ -99,7 +101,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   const field = data.field as Uint8Array,
     biomes = data.biomes!,
     sea = body.terrain.sea
-  const { rivers, water, shading, smooth, filled } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
+  const { rivers, water, shading, smooth, filled, outflow } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
   const drained = performance.now()
   const relief = shadingRelief(shading, sea)
   const pool = helpersFailed ? [] : helpers.slice(0, helperCount())
@@ -121,6 +123,16 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   const palette = settlementPalette(body.palette)
   const { width, height } = data
   const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed: body.terrain.seed, palette }).map
+  const glow = buildSeaGlow({
+    smooth,
+    outflow,
+    width,
+    height,
+    sea,
+    seed: body.terrain.seed,
+    tileWidth: LIGHT_WIDTH,
+    tileHeight: LIGHT_TILE_HEIGHT,
+  })
   const settled = performance.now()
   const lava = buildLava({ field, biomes, smooth, filled, width, height, sea, seed: body.terrain.seed }).map
   const erupted = performance.now()
@@ -138,7 +150,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     version: LAND_MAPS_VERSION,
     rivers,
     water,
-    light: assembleLight(bands, reliefTile(shading, data.width, data.height, sea)),
+    light: assembleLight(bands, reliefTile(shading, data.width, data.height, sea), glow),
     lights,
     lava,
   }

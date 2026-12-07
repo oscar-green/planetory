@@ -135,6 +135,8 @@ export function resolveWorld(input: WorldDescription): ResolvedWorld {
       lava: world.lava ?? dressed.night.lava,
       lightning: world.lightning ?? dressed.night.lightning,
       shallowsStrength: world.shallowGlow ?? dressed.night.shallowsStrength,
+      // Glowing seas take the hue of the shallow sea when it is chosen, at full brightness.
+      shallows: colors.shallows ? peak(linearFromHex(colors.shallows)) : dressed.night.shallows,
     },
     grade: dressed.grade,
     air: {

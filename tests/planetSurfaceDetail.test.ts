@@ -13,7 +13,7 @@ import {
 import { getPlanetBody, surfaceOptions, setVisualQualityTier } from './fixtures.js'
 import { acquireSurfaceNoise, DETAIL_NOISE_SIZE } from '../src/surface/detailNoise.js'
 import { createSurfaceView } from '../src/surface/view.js'
-import { LAND_MAPS_VERSION, LIGHT_TILE_HEIGHT, LIGHT_WIDTH } from '../src/surface/landMaps.js'
+import { LAND_MAPS_VERSION, LIGHT_TILE_HEIGHT, LIGHT_TILES, LIGHT_WIDTH } from '../src/surface/landMaps.js'
 
 for (const kind of ['scalar', 'corners'] as const)
   test(`active and prepared planets share the ${kind} lattice until its last owner releases it`, () => {
@@ -156,7 +156,7 @@ test('the settlement and lava maps are staged with the land maps and keeps its p
     version: LAND_MAPS_VERSION,
     rivers: new Uint8Array(32),
     water: new Uint8Array(32),
-    light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4),
+    light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * LIGHT_TILES * 4),
     lights: new Uint8Array(32),
     lava: new Uint8Array(24),
   }

@@ -7,6 +7,7 @@ import {
   HORIZON_RANGE,
   LAKE_DEPTH,
   LIGHT_TILE_HEIGHT,
+  LIGHT_TILES,
   LIGHT_WIDTH,
   VALLEY_DEPTH,
   SLOPE_RANGE,
@@ -94,7 +95,7 @@ export function createLandDetail() {
       if (!land) return all()
       uniforms.uRivers.value = map(land.rivers, data.width, data.height, THREE.NearestFilter)
       uniforms.uLandWater.value = map(land.water, data.width, data.height, THREE.LinearFilter)
-      uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * 3, THREE.LinearFilter)
+      uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * LIGHT_TILES, THREE.LinearFilter)
       uniforms.uSettlements.value = map(land.lights, data.width, data.height, THREE.NearestFilter)
       uniforms.uLavaMap.value = map(land.lava, data.width / 2, (data.height * 3) / 2, THREE.LinearFilter, true)
       return all()
@@ -109,14 +110,16 @@ const f = (value: number) => value.toFixed(6)
 
 /** Declarations and functions; after the noise, biome and world-look helpers. */
 export const landDetailSampling = () => /* glsl */ `
-#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)
-uniform highp sampler2D uRivers;
-uniform sampler2D uLandWater, uLandLight;
-/** One tile of the stacked light map; rows are clamped so tiles never bleed. */
+// The light map also holds the sea-glow tile night light reads, so it is declared for every solid.
+uniform sampler2D uLandLight;
+/** One tile of the stacked light map at level 0; rows are clamped so tiles never bleed. */
 vec4 landLightTile(vec2 uv, float tile) {
   float v=clamp(uv.y,${f(0.5 / LIGHT_TILE_HEIGHT)},${f(1 - 0.5 / LIGHT_TILE_HEIGHT)});
-  return texture(uLandLight,vec2(uv.x,(v+tile)/3.0));
+  return textureLod(uLandLight,vec2(uv.x,(v+tile)/${LIGHT_TILES.toFixed(1)}),0.0);
 }
+#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)
+uniform highp sampler2D uRivers;
+uniform sampler2D uLandWater;
 vec3 landEast(vec3 n) {
   vec3 east=vec3(-n.z,0.0,n.x);
   float length2=dot(east,east);
@@ -318,10 +321,11 @@ vec3 riverLines(vec2 uv, vec3 n, float pxPerCell) {
 }
 /**
  * Lakes, rivers, wetlands and dry beds over finished land albedo. frozen: ice
- * or snow cover 0..1; dry: desert look 0..1. gloss returns wet area for glint.
+ * or snow cover 0..1; dry: desert look 0..1. wet returns open water for glint (x), the flat lake
+ * surface (y) and the river cover glowing night water reads (z).
  */
 vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, float frozen, float dry, float footprint,
-    out vec2 wet) {
+    out vec3 wet) {
   float pxPerCell=${f((Math.PI * 2) / 1024)}/max(footprint,1e-7);
   float lake=0.0;
   if(waterMap.r>0.01) {
@@ -382,8 +386,11 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   // Snow-covered lakes all but vanish under the snow instead of reading as flat pale blobs.
   lake*=(1.0-dry)*(1.0-lakeIce*0.85);
   land=mix(land,lakeColour,${lookLiteral('lakes', 'lake')});
-  // x: open water for glint, y: flat water surface.
-  wet=vec2(max(lake,river*(1.0-dry))*(1.0-frozen),lake);
+  // Night glow follows the big rivers more than their creeks; unresolved, the mean cover.
+  float glowing=mix(min(waterMap.a,0.6)*0.6,lines.x*mix(0.25,1.0,smoothstep(0.1,0.7,lines.y)),lineWeight)
+    *(1.0-smoothstep(0.55,0.95,frozen)*(1.0-lines.y*0.6))*(1.0-0.7*dry);
+  // x: open water for glint, y: flat water surface, z: glowing river cover.
+  wet=vec3(max(lake,river*(1.0-dry))*(1.0-frozen),lake,glowing);
   return land;
 }
 #endif
