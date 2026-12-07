@@ -713,7 +713,9 @@ export const lavaEmission = /* glsl */ `
     vec4 nearArea=lavaAreaBlur(uv,1.5),farArea=lavaAreaBlur(uv,4.0);
     float near=nearArea.b+nearArea.a*0.15,far=farArea.b+farArea.a*0.1;
     float veil=cloudOpacity*edge;
-    vec3 ground=lavaLight*coast*mix(0.18,1.0,lavaNight)+warm*near*0.45*lavaNight*coast;
+    // In daylight only the cores show, as a dull red against the sunlit basalt.
+    vec3 dull=lavaRamp(0.4)*dot(lavaLight,vec3(0.3,0.5,0.2))*0.3;
+    vec3 ground=mix(dull,lavaLight,lavaNight)*coast+warm*near*0.45*lavaNight*coast;
     vec3 under=warm*far*1.2*lavaNight*min(1.0,veil+dust*0.6);
     gl_FragColor.rgb+=(ground*(1.0-veil*0.8)*(1.0-dust*0.35)+under)*uLava*3.0;
   }
