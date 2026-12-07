@@ -28,7 +28,10 @@ renderer.toneMappingExposure = 1.05
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 document.body.append(renderer.domElement)
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000)
-camera.position.set(0, 0, 1000)
+/** How far the camera stands from what it looks at; an orthographic view looks the same from any distance. */
+const DISTANCE = 1000
+const target = new THREE.Vector3(),
+  offset = new THREE.Vector3()
 
 let system: PlanetSystem | undefined,
   live: FrameMessage | undefined,
@@ -70,7 +73,11 @@ function showCompanions() {
 }
 
 let reportedRadius = 0
-/** Orthographic framing around the planet, or around its first moon. */
+/**
+ * Orthographic framing around the planet, or around its first moon. The
+ * orientation is the turn the world appears to make on screen; the camera
+ * makes the opposite turn around the world, which stays put under its sun and stars.
+ */
 function frame() {
   if (!system || !live) return
   const width = innerWidth,
@@ -78,23 +85,22 @@ function frame() {
   if (renderer.domElement.clientWidth !== width || renderer.domElement.clientHeight !== height) renderer.setSize(width, height)
   const framing = FRAMINGS[live.view],
     aspect = width / height
-  let half = system.radius / Math.max(framing.fill, 0.01),
-    x = framing.centre[0] * system.radius,
-    y = framing.centre[1] * system.radius
+  let half = system.radius / Math.max(framing.fill, 0.01)
+  camera.quaternion.set(...live.orientation).invert()
+  // The framing's centre is in the view's own right and up.
+  target.set(framing.centre[0] * system.radius, framing.centre[1] * system.radius, 0).applyQuaternion(camera.quaternion)
   const moon = live.view === 'moon' ? system.moons[0] : undefined
   if (live.view === 'moon' && !moon) half = system.radius / FRAMINGS.wide.fill
   if (moon && moon.geometry instanceof THREE.SphereGeometry) {
-    const centre = moon.getWorldPosition(new THREE.Vector3())
+    moon.getWorldPosition(target)
     half = moon.geometry.parameters.radius * 2.4
-    x = centre.x
-    y = centre.y
   }
   half /= live.zoom
   camera.left = -half * aspect
   camera.right = half * aspect
   camera.top = half
   camera.bottom = -half
-  camera.position.set(x, y, 1000)
+  camera.position.copy(target).add(offset.set(0, 0, DISTANCE).applyQuaternion(camera.quaternion))
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
   const radius = (system.radius / half) * (height / 2)
@@ -106,7 +112,7 @@ function frame() {
 
 function draw() {
   if (!system || !live) return
-  system.scene.quaternion.set(...live.orientation)
+  // The first update places the moons the framing may follow.
   system.update(camera, live.time)
   frame()
   system.update(camera, live.time)
