@@ -13,6 +13,7 @@ import {
   buildDrainage,
   LAND_MAPS_VERSION,
   LIGHT_TILE_HEIGHT,
+  LIGHT_WIDTH,
   reliefTile,
   shadingRelief,
   validLandMaps,
@@ -121,7 +122,16 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   const palette = settlementPalette(body.palette)
   const { width, height } = data
   const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed: body.terrain.seed, palette }).map
-  const glow = buildSeaGlow({ smooth, outflow, width, height, sea, seed: body.terrain.seed })
+  const glow = buildSeaGlow({
+    smooth,
+    outflow,
+    width,
+    height,
+    sea,
+    seed: body.terrain.seed,
+    tileWidth: LIGHT_WIDTH,
+    tileHeight: LIGHT_TILE_HEIGHT,
+  })
   const settled = performance.now()
   let bands: { first: number; end: number; rows: Uint8Array }[]
   if (!helped) bands = local()
@@ -137,9 +147,8 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     version: LAND_MAPS_VERSION,
     rivers,
     water,
-    light: assembleLight(bands, reliefTile(shading, data.width, data.height, sea)),
+    light: assembleLight(bands, reliefTile(shading, data.width, data.height, sea), glow),
     lights,
-    glow,
   }
   // Horizons overlap the settlements on helpers; this is the wait after them.
   return { maps, timing: { drainage: drained - started, settlements: settled - drained, horizons: performance.now() - settled } }
@@ -207,7 +216,6 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
                   water: data.land.water.slice(),
                   light: data.land.light.slice(),
                   lights: data.land.lights.slice(),
-                  glow: data.land.glow.slice(),
                 },
               }
             : {}),
@@ -223,7 +231,7 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       data.air = air?.tables
       data.airKey = air?.key
       const landBuffers = data.land
-        ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer, data.land.glow.buffer]
+        ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer]
         : []
       self.postMessage(
         { data, timing },

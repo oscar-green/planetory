@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { getPlanetDefinition, planetStyle } from './fixtures.js'
-import { LAND_MAPS_VERSION, LIGHT_TILE_HEIGHT, LIGHT_WIDTH, type LandMaps } from '../src/surface/landMaps.js'
+import { LAND_MAPS_VERSION, LIGHT_TILE_HEIGHT, LIGHT_TILES, LIGHT_WIDTH, type LandMaps } from '../src/surface/landMaps.js'
 const state = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), generate: vi.fn() }))
 vi.mock('../src/surface/cache.js', () => ({ readSurfaceCache: state.read, writeSurfaceCache: state.write }))
 vi.mock('../src/generator/surfaceField.js', async original => ({
@@ -16,9 +16,8 @@ const landMaps = (): LandMaps => ({
   version: LAND_MAPS_VERSION,
   rivers: new Uint8Array(8),
   water: new Uint8Array(8),
-  light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4),
+  light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * LIGHT_TILES * 4),
   lights: new Uint8Array(8),
-  glow: new Uint8Array(8),
 })
 const transfers = (data: Pixels) => [
   data.field.buffer,
@@ -28,7 +27,6 @@ const transfers = (data: Pixels) => [
   data.land?.water.buffer,
   data.land?.light.buffer,
   data.land?.lights.buffer,
-  data.land?.glow.buffer,
 ]
 beforeEach(() => {
   vi.resetModules()

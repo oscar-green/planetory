@@ -2,9 +2,9 @@ import { fbm } from '../generator/noise.js'
 import { blur } from './grid.js'
 
 /*
- * A baked sea-glow map for bioluminescent seas, derived once from a solid
- * world's canonical height and drainage in the surface worker. Presentation
- * only: nothing here changes height, land/water or placement.
+ * The sea-glow tile for bioluminescent seas, derived once from a solid world's
+ * canonical height and drainage in the surface worker. Presentation only:
+ * nothing here changes height, land/water or placement.
  *
  * The glow is an ecosystem fed by the land:
  * 1. Sources: the rain-weighted runoff every coastal water cell receives from
@@ -14,22 +14,22 @@ import { blur } from './grid.js'
  *    coastal current that keeps the coast on its right in the north and its
  *    left in the south (as river plumes do) and bent by seeded eddies, fading
  *    as they go. Bigger rivers send more parcels further. Each parcel deposits
- *    its glow, its travel distance (age, which the shader uses to send tidal
- *    pulses down the plumes) and its heading along its path. The trickle off
- *    short coastal slopes only spreads a little.
+ *    its glow and its travel distance (age, which the shader uses to send
+ *    tidal pulses down the plumes). The trickle off short coastal slopes
+ *    spreads along the shore, so fed coasts read as one lit band.
  * 3. Habitat, at field resolution: sheltered bays and lagoons (land on most
  *    sides) and wide shallow shelves hold the glow; deep water and exposed,
- *    steep coasts let it go.
- * 4. Bake (RGBA8, filtered): R = sqrt(mean glow), G = travel, B/A = the
- *    plumes' heading, or away from them the current (east, north), in texels
- *    per step. Land near the coast takes its water neighbours' glow so
- *    filtering does not dim it where it crosses a shore.
+ *    steep coasts let it go. Small enclosed seas are capped, so a river ending
+ *    in one does not flood it white.
+ * 4. Bake at light-map tile size (RGBA8, filtered; the fourth tile of the land
+ *    light map): R = sqrt(mean glow over the water in each texel), G = sqrt of
+ *    a wide haze of it (cloud underlight, and where the shader may skip), B =
+ *    travel. Land near the coast takes its water neighbours' glow so filtering
+ *    does not dim it where it crosses a shore.
  */
 
-/** Travel distance (field texels) at full scale in the G channel. */
+/** Travel distance (field texels) at full scale in the B channel. */
 export const GLOW_AGE_RANGE = 96
-/** Heading (texels per step) at full scale in B and A. */
-export const GLOW_FLOW_RANGE = 2
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
@@ -44,9 +44,12 @@ export type SeaGlowInput = {
   height: number
   sea: number
   seed: number
+  /** Size of the baked tile; the field must be a whole multiple of it. */
+  tileWidth: number
+  tileHeight: number
 }
 
-export function buildSeaGlow({ smooth, outflow, width, height, sea, seed }: SeaGlowInput) {
+export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWidth, tileHeight }: SeaGlowInput) {
   const count = width * height
   const water = new Uint8Array(count),
     landF = new Float32Array(count)
@@ -112,10 +115,8 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed }: SeaG
 
   // Plumes: parcels traced from every mouth through that current, at field resolution.
   const C = new Float32Array(count),
-    A = new Float32Array(count),
-    FE = new Float32Array(count),
-    FN = new Float32Array(count)
-  const splat = (fx: number, fy: number, w: number, travel: number, e: number, n: number) => {
+    A = new Float32Array(count)
+  const splat = (fx: number, fy: number, w: number, travel: number) => {
     const x0 = Math.floor(fx),
       y0 = Math.floor(fy),
       tx = fx - x0,
@@ -125,8 +126,6 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed }: SeaG
       const v = w * (k & 1 ? tx : 1 - tx) * (k >> 1 ? ty : 1 - ty)
       C[i] += v
       A[i] += v * travel
-      FE[i] += v * e
-      FN[i] += v * n
     }
   }
   const wet = (fx: number, fy: number) => fy >= 0 && fy < height && water[at(Math.round(fx), Math.round(fy))] === 1
@@ -184,19 +183,17 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed }: SeaG
         x = nx
         y = ny
         travel += Math.hypot(de, dn)
-        splat(x, y, w, travel, de, dn)
+        splat(x, y, w, travel)
         w *= fade
       }
     }
   }
-  // The trickle off short slopes and creeks spreads only a little.
+  // The trickle off short slopes and creeks spreads along the shore, so a fed coast reads as one band.
   const trickle = new Float32Array(count)
   for (let i = 0; i < count; i++) if (outflow[i] > 0) trickle[i] = Math.pow(outflow[i], 0.8) * 0.6
   const soft = blur(C, width, height, 1),
-    softTrickle = blur(trickle, width, height, 2),
-    softA = blur(A, width, height, 1),
-    softE = blur(FE, width, height, 1),
-    softN = blur(FN, width, height, 1)
+    softTrickle = blur(trickle, width, height, 3),
+    softA = blur(A, width, height, 1)
 
   // Nutrients relative to the world's own busy coasts, so a dry world still has bright mouths.
   const values: number[] = []
@@ -212,60 +209,118 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed }: SeaG
   const shallow = new Float32Array(count)
   for (let i = 0; i < count; i++) shallow[i] = water[i] && sea - smooth[i] < 0.025 ? 1 : 0
   const shelf = blur(shallow, width, height, 4)
+  const area = waterBodyArea(water, cos, width, height)
   const glow = new Float32Array(count),
-    age = new Float32Array(count),
-    fe = new Float32Array(count),
-    fn = new Float32Array(count)
+    age = new Float32Array(count)
   for (let i = 0; i < count; i++) {
-    const plume = soft[i],
-      c = gat((i % width) >> 1, Math.floor(i / width) >> 1)
-    age[i] = plume > 1e-6 ? softA[i] / plume : 0
-    // Away from plumes the current itself steers the streaks.
-    const mixed = smoothstep(0, floor * 0.5, plume)
-    fe[i] = (plume > 1e-6 ? softE[i] / plume : 0) * mixed + ve[c] * (1 - mixed)
-    fn[i] = (plume > 1e-6 ? softN[i] / plume : 0) * mixed + vn[c] * (1 - mixed)
     if (!water[i]) continue
+    const plume = soft[i]
+    age[i] = plume > 1e-6 ? softA[i] / plume : 0
     const nutrients = Math.min(1, Math.log(1 + (plume + softTrickle[i]) / floor) / span) ** 1.5
     const below = sea - smooth[i]
     const sheltered = smoothstep(0.22, 0.6, enclosed[i]),
       wide = smoothstep(0.35, 0.85, shelf[i])
     const habitat = (0.35 + 0.65 * Math.max(sheltered, wide)) * (1 - 0.5 * smoothstep(0.015, 0.12, below))
-    glow[i] = nutrients * habitat
+    // Small enclosed seas fill with whatever runs into them: cap them below the open coasts' best.
+    const cap = 0.12 + 0.73 * smoothstep(500, 20000, area[i])
+    glow[i] = Math.min(cap, nutrients * habitat)
   }
-  // Land beside the sea takes its water neighbours' glow, two texels deep.
+
+  // 4. The tile: the mean over each texel's water, then land beside the sea takes its neighbours' glow.
+  const sx = width / tileWidth,
+    sy = height / tileHeight,
+    tiles = tileWidth * tileHeight
+  const tileGlow = new Float32Array(tiles),
+    tileAge = new Float32Array(tiles),
+    filled = new Uint8Array(tiles)
+  for (let y = 0; y < tileHeight; y++)
+    for (let x = 0; x < tileWidth; x++) {
+      let sum = 0,
+        travel = 0,
+        cells = 0
+      for (let dy = 0; dy < sy; dy++)
+        for (let dx = 0; dx < sx; dx++) {
+          const i = (y * sy + dy) * width + x * sx + dx
+          if (!water[i]) continue
+          sum += glow[i]
+          travel += glow[i] * age[i]
+          cells++
+        }
+      const t = y * tileWidth + x
+      if (!cells) continue
+      filled[t] = 1
+      tileGlow[t] = sum / cells
+      tileAge[t] = sum > 1e-6 ? travel / sum : 0
+    }
   for (let pass = 0; pass < 2; pass++) {
-    const from = glow.slice(),
-      seen = water.slice()
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        const i = y * width + x
-        if (water[i]) continue
+    const from = tileGlow.slice(),
+      seen = filled.slice()
+    for (let y = 0; y < tileHeight; y++)
+      for (let x = 0; x < tileWidth; x++) {
+        const t = y * tileWidth + x
+        if (seen[t]) continue
         let sum = 0,
           n = 0
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++) {
             const ny = y + dy
-            if (ny < 0 || ny >= height) continue
-            const j = ny * width + ((((x + dx) % width) + width) % width)
+            if (ny < 0 || ny >= tileHeight) continue
+            const j = ny * tileWidth + ((((x + dx) % tileWidth) + tileWidth) % tileWidth)
             if (seen[j]) {
               sum += from[j]
               n++
             }
           }
         if (n) {
-          glow[i] = sum / n
-          water[i] = 1
+          tileGlow[t] = sum / n
+          filled[t] = 1
         }
       }
   }
-
-  const map = new Uint8Array(count * 4)
-  for (let i = 0; i < count; i++) {
-    const o = i * 4
-    map[o] = Math.round(Math.sqrt(Math.min(1, glow[i])) * 255)
-    map[o + 1] = Math.round(Math.min(1, age[i] / GLOW_AGE_RANGE) * 255)
-    map[o + 2] = Math.round(Math.max(0, Math.min(255, 127.5 + (fe[i] / GLOW_FLOW_RANGE) * 127.5)))
-    map[o + 3] = Math.round(Math.max(0, Math.min(255, 127.5 + (fn[i] / GLOW_FLOW_RANGE) * 127.5)))
+  const haze = blur(tileGlow, tileWidth, tileHeight, 4)
+  const map = new Uint8Array(tiles * 4)
+  for (let t = 0; t < tiles; t++) {
+    const o = t * 4
+    map[o] = Math.round(Math.sqrt(Math.min(1, tileGlow[t])) * 255)
+    map[o + 1] = Math.round(Math.sqrt(Math.min(1, haze[t])) * 255)
+    map[o + 2] = Math.round(Math.min(1, tileAge[t] / GLOW_AGE_RANGE) * 255)
+    map[o + 3] = 255
   }
   return map
+}
+
+/** Area of the water body each water cell belongs to, in equatorial cells (0 on land). */
+function waterBodyArea(water: Uint8Array, cos: Float32Array, width: number, height: number) {
+  const count = width * height,
+    label = new Int32Array(count).fill(-1),
+    sizes: number[] = [],
+    stack: number[] = []
+  for (let start = 0; start < count; start++) {
+    if (!water[start] || label[start] >= 0) continue
+    const id = sizes.length
+    let size = 0
+    label[start] = id
+    stack.push(start)
+    while (stack.length) {
+      const i = stack.pop()!,
+        x = i % width,
+        y = (i - x) / width
+      size += cos[y]
+      const next = [
+        y * width + ((x + 1) % width),
+        y * width + ((x + width - 1) % width),
+        y > 0 ? i - width : -1,
+        y < height - 1 ? i + width : -1,
+      ]
+      for (const j of next)
+        if (j >= 0 && water[j] && label[j] < 0) {
+          label[j] = id
+          stack.push(j)
+        }
+    }
+    sizes.push(size)
+  }
+  const area = new Float32Array(count)
+  for (let i = 0; i < count; i++) if (label[i] >= 0) area[i] = sizes[label[i]]
+  return area
 }

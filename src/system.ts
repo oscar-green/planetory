@@ -81,7 +81,7 @@ function liveUniforms(uniforms: Record<string, THREE.IUniform>, style: PlanetSty
   set('uLightning', style.night.lightning)
   set('uCities', style.night.cities * lookMultiplier('nightLights'))
   set('uCityClustering', style.night.clustering)
-  if (uniforms.uShallowGlow) uniforms.uShallowGlow.value.w = style.night.shallowsStrength
+  if (uniforms.uShallowGlow) uniforms.uShallowGlow.value.set(...style.night.shallows, style.night.shallowsStrength)
   if (uniforms.uCloudTint) uniforms.uCloudTint.value.set(...style.look.cloudTint).multiplyScalar(lookMultiplier('cloudBrightness'))
   if (uniforms.uGasLook) uniforms.uGasLook.value.set(style.gas.turbulence, style.gas.ice, style.gas.thermal)
   updateColours(uniforms, style)

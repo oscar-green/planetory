@@ -7,6 +7,7 @@ import {
   HORIZON_RANGE,
   LAKE_DEPTH,
   LIGHT_TILE_HEIGHT,
+  LIGHT_TILES,
   LIGHT_WIDTH,
   VALLEY_DEPTH,
   SLOPE_RANGE,
@@ -55,7 +56,6 @@ export function createLandDetail() {
     water: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     light: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     lights: blank(THREE.NearestFilter, [0, 0, 0, 0]),
-    glow: blank(THREE.LinearFilter, [0, 0, 128, 128]),
   }
   const uniforms = {
     uRivers: { value: empty.rivers as THREE.Texture },
@@ -63,10 +63,8 @@ export function createLandDetail() {
     uLandLight: { value: empty.light as THREE.Texture },
     /** The settlement map night lights draw from (settlements.ts). */
     uSettlements: { value: empty.lights as THREE.Texture },
-    /** The sea-glow map bioluminescent seas draw from (seaGlow.ts). */
-    uSeaGlow: { value: empty.glow as THREE.Texture },
   }
-  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights, empty.glow]
+  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights]
   function map(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, filter: THREE.MagnificationTextureFilter) {
     const texture = new THREE.DataTexture(pixels, width, height)
     texture.wrapS = THREE.RepeatWrapping
@@ -83,22 +81,12 @@ export function createLandDetail() {
     /** Uploads to stage with the surface. */
     install(data: PlanetPixels): THREE.Texture[] {
       const land: LandMaps | undefined = data.land
-      const all = () => [
-        uniforms.uRivers.value,
-        uniforms.uLandWater.value,
-        uniforms.uLandLight.value,
-        uniforms.uSettlements.value,
-        uniforms.uSeaGlow.value,
-      ]
+      const all = () => [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value, uniforms.uSettlements.value]
       if (!land) return all()
       uniforms.uRivers.value = map(land.rivers, data.width, data.height, THREE.NearestFilter)
       uniforms.uLandWater.value = map(land.water, data.width, data.height, THREE.LinearFilter)
-      uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * 3, THREE.LinearFilter)
+      uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * LIGHT_TILES, THREE.LinearFilter)
       uniforms.uSettlements.value = map(land.lights, data.width, data.height, THREE.NearestFilter)
-      uniforms.uSeaGlow.value = map(land.glow, data.width, data.height, THREE.LinearFilter)
-      // Cosmetic only: its mips light the underside of cloud with a wide, soft glow.
-      uniforms.uSeaGlow.value.minFilter = THREE.LinearMipmapLinearFilter
-      uniforms.uSeaGlow.value.generateMipmaps = true
       return all()
     },
     dispose() {
@@ -111,14 +99,16 @@ const f = (value: number) => value.toFixed(6)
 
 /** Declarations and functions; after the noise, biome and world-look helpers. */
 export const landDetailSampling = () => /* glsl */ `
-#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)
-uniform highp sampler2D uRivers;
-uniform sampler2D uLandWater, uLandLight;
-/** One tile of the stacked light map; rows are clamped so tiles never bleed. */
+// The light map also holds the sea-glow tile night light reads, so it is declared for every solid.
+uniform sampler2D uLandLight;
+/** One tile of the stacked light map at level 0; rows are clamped so tiles never bleed. */
 vec4 landLightTile(vec2 uv, float tile) {
   float v=clamp(uv.y,${f(0.5 / LIGHT_TILE_HEIGHT)},${f(1 - 0.5 / LIGHT_TILE_HEIGHT)});
-  return texture(uLandLight,vec2(uv.x,(v+tile)/3.0));
+  return textureLod(uLandLight,vec2(uv.x,(v+tile)/${LIGHT_TILES.toFixed(1)}),0.0);
 }
+#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)
+uniform highp sampler2D uRivers;
+uniform sampler2D uLandWater;
 vec3 landEast(vec3 n) {
   vec3 east=vec3(-n.z,0.0,n.x);
   float length2=dot(east,east);

@@ -36,20 +36,21 @@ export const HORIZON_MIN = -0.2
 export const HORIZON_RANGE = 1.0
 /** Relief slopes are stored as sign(g)*sqrt(|g|/SLOPE_RANGE), in height units per radian. */
 export const SLOPE_RANGE = 48
-/** The light map: two horizon tiles and one relief tile stacked vertically. */
+/** The light map: two horizon tiles, one relief tile and the sea-glow tile stacked vertically. */
 export const LIGHT_WIDTH = 512
 export const LIGHT_TILE_HEIGHT = 256
+export const LIGHT_TILES = 4
 
 /**
  * - rivers (texel fetch only, field size): R = downstream code (low 4 bits, 0 none) | 16 river | 32 river nearby,
  *   G = flow strength, B/A = centreline offset within the cell.
  * - water (filtered, field size): R = lake depth, G = water influence, B = valley depth, A = mean river coverage;
  *   depths as fractions of LAKE_DEPTH and VALLEY_DEPTH.
- * - light (filtered, LIGHT_WIDTH x 3*LIGHT_TILE_HEIGHT): tiles 0 and 1 hold eight horizon elevations (east,
- *   north-east, north, ... south-east); tile 2 holds the shading height's east/north slope (R, G) and
- *   ruggedness (B, local relief range).
+ * - light (filtered, LIGHT_WIDTH x LIGHT_TILES*LIGHT_TILE_HEIGHT): tiles 0 and 1 hold eight horizon
+ *   elevations (east, north-east, north, ... south-east); tile 2 holds the shading height's east/north slope
+ *   (R, G) and ruggedness (B, local relief range); tile 3 is the sea-glow map for bioluminescent seas
+ *   (seaGlow.ts).
  * - lights (texel fetch only, field size): the settlement map for night lights (settlements.ts).
- * - glow (filtered, field size): the sea-glow map for bioluminescent seas (seaGlow.ts).
  */
 export type LandMaps = {
   version: number
@@ -57,7 +58,6 @@ export type LandMaps = {
   water: Uint8Array<ArrayBuffer>
   light: Uint8Array<ArrayBuffer>
   lights: Uint8Array<ArrayBuffer>
-  glow: Uint8Array<ArrayBuffer>
 }
 export type LandTiming = { drainage: number; horizons: number; settlements: number }
 
@@ -71,11 +71,9 @@ export function validLandMaps(value: unknown, width: number, height: number): va
     v.water instanceof Uint8Array &&
     v.water.length === width * height * 4 &&
     v.light instanceof Uint8Array &&
-    v.light.length === LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4 &&
+    v.light.length === LIGHT_WIDTH * LIGHT_TILE_HEIGHT * LIGHT_TILES * 4 &&
     v.lights instanceof Uint8Array &&
-    v.lights.length === width * height * 4 &&
-    v.glow instanceof Uint8Array &&
-    v.glow.length === width * height * 4
+    v.lights.length === width * height * 4
   )
 }
 
@@ -510,17 +508,18 @@ export function reliefTile(shading: Float32Array, fieldWidth: number, fieldHeigh
   return out
 }
 
-/** Joins horizon bands and the relief tile into the light map. */
-export function assembleLight(bands: { first: number; end: number; rows: Uint8Array }[], relief: Uint8Array) {
+/** Joins horizon bands, the relief tile and the sea-glow tile into the light map. */
+export function assembleLight(bands: { first: number; end: number; rows: Uint8Array }[], relief: Uint8Array, glow: Uint8Array) {
   const width = LIGHT_WIDTH,
     tile = LIGHT_TILE_HEIGHT * width * 4,
-    light = new Uint8Array(tile * 3)
+    light = new Uint8Array(tile * LIGHT_TILES)
   for (const { first, end, rows } of bands) {
     const size = (end - first) * width * 4
     light.set(rows.subarray(0, size), first * width * 4)
     light.set(rows.subarray(size, size * 2), tile + first * width * 4)
   }
   light.set(relief, tile * 2)
+  light.set(glow, tile * 3)
   return light
 }
 
@@ -537,8 +536,8 @@ export function buildLandMaps(
 ) {
   const { rivers, water, shading, smooth, outflow } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
   const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed, palette }).map
-  const glow = buildSeaGlow({ smooth, outflow, width, height, sea, seed })
+  const glow = buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWidth: LIGHT_WIDTH, tileHeight: LIGHT_TILE_HEIGHT })
   const rows = bakeHorizonRows(shadingRelief(shading, sea), width, height, 0, LIGHT_TILE_HEIGHT)
-  const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea))
-  return { version: LAND_MAPS_VERSION, rivers, water, light, lights, glow } satisfies LandMaps
+  const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea), glow)
+  return { version: LAND_MAPS_VERSION, rivers, water, light, lights } satisfies LandMaps
 }

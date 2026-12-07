@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { GLOW_AGE_RANGE, GLOW_FLOW_RANGE } from './seaGlow.js'
+import { LIGHT_TILE_HEIGHT, LIGHT_WIDTH } from './landMaps.js'
+import { GLOW_AGE_RANGE } from './seaGlow.js'
 import { LIGHT_SCALE, ROAD_RANGE } from './settlements.js'
 
 type Rgb = readonly [number, number, number]
@@ -181,119 +182,158 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
 `
 
 /*
- * Bioluminescent seas from the sea-glow map the surface worker bakes
- * (seaGlow.ts): the mean glow, fed by river runoff, carried along the coast
- * and held by sheltered, shallow water; the parcels' travel distance; and the
- * current. The mean holds at every distance. Magnified, it gathers into
- * streaks drawn out along the current, filaments and patches (a lognormal
- * cascade that averages one), and closest into sparks; tidal pulses run down
- * the plumes and along the coast on shared time. Pale where it is dense, the
- * deep glow colour at the fringes.
+ * Bioluminescent seas. Where the glow lies and how bright it is comes from the
+ * sea-glow tile the surface worker bakes (seaGlow.ts): fed by river runoff,
+ * carried along the coast and held by sheltered, shallow water. Inside that
+ * soft footprint the plankton blooms on the ocean's current eddies, the same
+ * eddies that colour the water by day (ocean.ts): a milky wash, brighter
+ * swirls, and filaments along the stream function's contours; magnified, beads
+ * and then sparks on the filaments. Every level multiplies the light by a
+ * pattern that averages one and resolves before it can alias, so the mean the
+ * map holds is what orbit shows. Wind, storms and surf make it flash; tidal
+ * pulses run down the plumes. Pale where dense, the deep tint at the fringes.
  */
 export const seaGlowSampling = /* glsl */ `
-uniform sampler2D uSeaGlow;
-const float GLOW_TEXELS_PER_RADIAN=${(512 / Math.PI).toFixed(4)};
-/** Cubic B-spline of the sea-glow map at level 0, so it may run inside branches. */
+const float SEA_GLOW_TURN=6.28318530718/${NIGHT_PERIOD_SECONDS.toFixed(1)};
+/** The sea-glow tile as a cubic B-spline (bilinear on low); level 0, so it may run inside branches. */
 vec4 sampleSeaGlow(vec2 uv) {
-  vec2 size=vec2(textureSize(uSeaGlow,0));
+#if PLANET_DETAIL_LAYERS < 2
+  return landLightTile(uv,3.0);
+#else
+  const vec2 size=vec2(${LIGHT_WIDTH.toFixed(1)},${LIGHT_TILE_HEIGHT.toFixed(1)});
   vec2 p=uv*size-0.5,i=floor(p),f=fract(p);
   vec2 w0=pow(1.0-f,vec2(3.0))/6.0,w1=(3.0*f*f*f-6.0*f*f+4.0)/6.0;
   vec2 w2=(-3.0*f*f*f+3.0*f*f+3.0*f+1.0)/6.0,w3=f*f*f/6.0;
   vec2 g1=w2+w3,a=(i-0.5+w1/(w0+w1))/size,b=(i+1.5+w3/g1)/size;
-  return mix(mix(textureLod(uSeaGlow,a,0.0),textureLod(uSeaGlow,vec2(b.x,a.y),0.0),g1.x),
-    mix(textureLod(uSeaGlow,vec2(a.x,b.y),0.0),textureLod(uSeaGlow,b,0.0),g1.x),g1.y);
+  return mix(mix(landLightTile(a,3.0),landLightTile(vec2(b.x,a.y),3.0),g1.x),
+    mix(landLightTile(vec2(a.x,b.y),3.0),landLightTile(b,3.0),g1.x),g1.y);
+#endif
 }
-/** Soft glow over a few texels around uv, for the underside of cloud. */
-float seaGlowHaze(vec2 uv) {
-  float g=textureLod(uSeaGlow,uv,2.5).r;
-  return g*g;
-}
-/** Two noise values for a displacement, centred on zero. */
-vec2 glowStir(vec3 p) { return vec2(terrainNoise(p),terrainNoise(p+vec3(31.7,-17.3,9.1)))-0.5; }
+#if PLANET_DETAIL_LAYERS >= 2
+#define GLOW_EDDY_OCTAVES 4
+#else
+#define GLOW_EDDY_OCTAVES 2
+#endif
 /**
- * Glow light at n. water: open sea cover; river and lake: glowing inland water
- * (lake already weighted toward its shallow margins). Returns the glow colour
- * times its brightness.
+ * The ocean's current eddies (seaState in ocean.ts), from the same lattice
+ * with float interpolation and an exact gradient: filtered 8-bit lookups step
+ * when magnified, and thin filaments drawn on them would jag. Returns the eddy
+ * and its gradient per radian; variance is the eddy's spread over the octaves
+ * still drawn at this footprint, and broad the largest eddies' gradient.
  */
-vec3 seaGlow(vec3 n, vec2 uv, float water, float river, float lake, float footprint) {
-  float inland=river+lake;
-  // A wide look first: stirring below may bring glow a few texels into this pixel.
-  float near=textureLod(uSeaGlow,uv,2.0).r;
-  if(near*near*water+inland<0.001) return vec3(0.0);
-  float pixel=footprint*GLOW_TEXELS_PER_RADIAN;
-  vec3 q=n*GLOW_TEXELS_PER_RADIAN;
-  vec3 east=vec3(-n.z,0.0,n.x);
-  east=dot(east,east)>1e-10?normalize(east):vec3(0.0,0.0,1.0);
-  vec3 north=cross(n,east);
-  float cosLat=max(0.1,sqrt(max(0.0,1.0-n.y*n.y)));
-  // The plumes' heading here (or the current), in texels per step.
-  vec4 here=sampleSeaGlow(uv);
-  vec2 flow=(here.ba*2.0-1.0)*${GLOW_FLOW_RANGE.toFixed(3)};
-  float speed=length(flow);
-  vec2 along=speed>1e-4?flow/speed:vec2(0.0);
-  float streaming=smoothstep(0.1,0.8,speed);
-  // Eddies stir the baked plumes into tongues and fronts, and the current
-  // draws them out into streaks, as ocean colour shows them. Displacement
-  // moves light without making more of it, so the mean holds; the stirring
-  // slowly turns on a closed loop through noise.
-  float turnTime=6.2831853*uNightTime/900.0;
-  vec3 loop=vec3(cos(turnTime),sin(turnTime),0.0)*0.8;
-  vec2 stir=glowStir(q*0.07+loop+uCloudSeed*0.2)*7.0;
-  stir+=glowStir(q*0.24-loop*1.3)*2.5*(1.0-smoothstep(0.6,1.6,pixel));
-  stir+=along*(terrainNoise(q*0.16-loop)-0.5)*12.0*streaming;
-  vec4 s=sampleSeaGlow(uv+vec2(stir.x/(6.2831853*cosLat),stir.y/3.14159265)/GLOW_TEXELS_PER_RADIAN);
-  float mean=s.r*s.r*water;
-  // Fronts: stirred water brighter than its surroundings gathers into tongues
-  // with a crisp edge, the rest clears; about as much light either way.
-  float local=textureLod(uSeaGlow,uv,3.0).r;
-  local=local*local*water;
-  float contrast=(mean-local)/(local*0.35+0.01);
-  mean*=1.0+0.5*(1.0-smoothstep(0.25,1.0,pixel))*(2.0*smoothstep(-1.0,1.0,contrast)-1.0);
-  float travel=s.g*${GLOW_AGE_RANGE.toFixed(1)};
-  // Tidal pulses run down the plumes and drift along calm coasts.
-  float drift=terrainNoise(q*0.045+uCloudSeed*0.3)*9.0;
-  float tide=sin(6.2831853*(travel/18.0-uNightTime/50.0)+drift)*0.6+sin(6.2831853*uNightTime/137.0+drift*0.7)*0.4;
-  float detail=mean*(1.0+0.35*tide)+lake;
-  // Streaks along the plumes: noise averaged along the heading. It averages
-  // one and fades before its cells are under about five pixels.
-  float streaks=streaming*(1.0-smoothstep(0.1,0.25,pixel*0.4));
-  if(streaks>0.0) {
-    vec3 dir=(east*along.x+north*along.y)*1.6;
-    vec3 at=q*0.4+loop*0.5+7.7;
-    float z=(terrainNoise(at)+terrainNoise(at+dir)+terrainNoise(at-dir)+terrainNoise(at+dir*2.0)-2.0)*0.25/0.1;
-    float strength=streaks*0.5;
-    detail*=exp(strength*z-strength*strength*0.5);
-  }
-  // Patches, each level averaging one, faded before a lattice cell is under
-  // about five pixels.
-  float scale=1.2;
+vec4 glowEddies(vec3 n, float footprint, out float variance, out vec3 broad) {
+  vec3 q=n*5.0+uCloudSeed*0.11;
+  vec4 wx=noised(q*0.7+1.7),wy=noised(q*0.7-4.4),wz=noised(q*0.7+8.2);
+  // terrainNoise is noised*0.5+0.5, so the warp is half of noised.
+  q+=vec3(wx.x,wy.x,wz.x)*0.5*2.6;
+  vec3 g=vec3(0.0);
+  float sum=0.0,amplitude=1.0,norm=0.0,frequency=2.0;
+  variance=0.0;
   mat3 turn=mat3(1.0);
+  for(int i=0;i<GLOW_EDDY_OCTAVES;i++) {
+    float fade=forgeOctaveFade(frequency,footprint*12.0);
+    vec4 v=noised(turn*q*frequency+float(i)*17.31);
+    sum+=amplitude*fade*v.x;
+    g+=amplitude*fade*frequency*(transpose(turn)*v.yzw);
+    variance+=amplitude*fade*amplitude*fade;
+    norm+=amplitude;
+    if(i==0) broad=g;
+    amplitude*=0.55;frequency*=2.03;turn=FORGE_TURN*turn;
+    if(fade<=0.0) break;
+  }
+  broad=5.0*(broad-n*dot(broad,n));
+  // One octave of noised has variance 0.16.
+  variance*=0.16/(norm*norm);
+  g/=norm;
+  // Back through the warp to the sphere: q changes by 5 (I + 0.91 J) per radian.
+  g=5.0*(g+0.91*(g.x*wx.yzw+g.y*wy.yzw+g.z*wz.yzw));
+  return vec4(sum/norm,g-n*dot(g,n));
+}
+/** Wide, soft glow around uv: the underside of cloud, and where seaGlow has nothing to draw. */
+float seaGlowHaze(vec2 uv) {
+  float haze=landLightTile(uv,3.0).g;
+  return haze*haze;
+}
+/**
+ * Glow at n. water: open sea cover; river and lake: glowing inland water (lake
+ * already weighted toward its shallow margins); surf: the breaker line; wind:
+ * the sea's wind speed (m/s); footprint: a pixel in radians. Returns the glow
+ * colour times its brightness.
+ */
+vec3 seaGlow(vec3 n, vec2 uv, float water, float river, float lake, float surf, float wind, float footprint) {
+  if(seaGlowHaze(uv)*water+river+lake<0.0005) return vec3(0.0);
+  float t=uNightTime*SEA_GLOW_TURN;
+  float variance;
+  vec3 broad;
+  vec4 eddies=glowEddies(n,footprint,variance,broad);
+  // The footprint, drawn a little along the large eddies' flow so plume edges
+  // curl into tongues around them; moving light without making more keeps the
+  // mean. A wide, faint halo shows from orbit which coasts the rivers feed.
+  vec2 at=sphereUv(normalize(n+cross(n,broad)*0.0012));
+  vec4 baked=sampleSeaGlow(at);
+  float mean=(baked.r*baked.r+0.5*seaGlowHaze(at))*water;
+  // Tidal pulses run down the plumes and drift along calm coasts.
+  float drift=terrainNoise(n*14.0+uCloudSeed*0.3)*9.0;
+  float travel=baked.b*${GLOW_AGE_RANGE.toFixed(1)};
+  float tide=sin(6.2831853*travel/18.0-t*144.0+drift)*0.6+sin(t*50.0+drift*0.7)*0.4;
+  // Structure, each term averaging one: a milky base, swirls brighter where
+  // the eddies turn one way, and one family of filaments along the eddies'
+  // contours. Their level wanders between two values from region to region,
+  // so neighbouring contours never stack into parallel bands, and breathes
+  // slowly, so filaments drift. Unresolved, a filament widens to a pixel at the
+  // same light; dividing by its expected value for the eddies' spread keeps
+  // the mean at one at every distance.
+  float swirl=max(0.0,1.0+1.6*eddies.x);
+  float level=mix(0.06,-0.16,smoothstep(0.3,0.7,terrainNoise(n*3.1+5.3)))
+    +(terrainNoise(n*9.0+2.7)-0.5)*0.06+0.015*sin(t*40.0+drift);
+  // Filaments thicken and thin along their length; the light per length holds.
+  float width=0.03*(0.55+drift/9.0);
+  float wide=max(width,length(eddies.yzw)*footprint*1.6);
+  float d=(eddies.x-level)/wide,spread=wide*wide+2.0*variance;
+  // 0.935: the eddies are a little flatter than normal near their middle.
+  float front=exp(level*level/spread-d*d)*sqrt(spread)/(wide*0.935);
+  float filament=mix(1.0,front,smoothstep(0.3,0.65,terrainNoise(n*7.0+7.3)));
+  float structure=0.5+0.2*swirl+0.3*filament;
+  // Disturbed water flashes; calm water keeps a dim milky glow.
+  float stirred=0.7+0.8*smoothstep(4.0,17.0,wind);
+  float soft=mean*(1.0+0.3*tide)*stirred*1.5+lake;
+  // Breakers: the surf line flares in sets as waves break along the shore.
+  if(surf>0.0) {
+    float sets=terrainNoise(n*140.0+vec3(cos(t*48.0),sin(t*48.0),0.0)*1.4);
+    sets=mix(0.45,smoothstep(0.42,0.75,sets),1.0-smoothstep(0.25,0.6,footprint*140.0));
+    soft+=surf*sets*(0.03+mean*0.6)*smoothstep(1.5,9.0,wind)*2.4;
+  }
+  // Dense water saturates softly instead of flattening into a cut-out. Only
+  // this smooth level is compressed; the structure multiplies after it, so the
+  // light a pixel averages over is the same at every distance.
+  float light=2.2*(1.0-exp(-soft/2.2))*structure;
+  // Magnified, the glow gathers into beads: lognormal levels that average one
+  // (the noise is near normal with deviation 0.2) and fade in once resolved.
+  float scale=60.0;
   for(int k=0;k<2;k++) {
-    float resolved=1.0-smoothstep(0.08,0.2,pixel*scale);
-    if(resolved<=0.0) break;
-    vec3 at=turn*q*scale+float(k)*13.7+loop;
-    float noise=(terrainNoise(at)*0.65+terrainNoise(at*2.3+5.1)*0.35-0.5)/0.11;
-    float strength=(k==0?0.35:0.25)*resolved;
-    detail*=exp(strength*noise-strength*strength*0.5);
-    scale*=3.2;turn=FORGE_TURN*turn;
+    float beads=1.0-smoothstep(0.12,0.4,footprint*scale);
+    if(beads<=0.0) break;
+    float g=(1.1-float(k)*0.3)*beads;
+    light*=exp(g*(terrainNoise(n*scale+4.1+float(k)*9.3)-0.5)-g*g*0.02);
+    scale*=3.2;
   }
 #if PLANET_DETAIL_LAYERS >= 2
-  // Sparks where waves and wakes disturb the water, closest in; they average one.
-  float sparks=1.0-smoothstep(0.25,0.6,pixel*6.0);
+  // Closest in, the filaments' light breaks into sparks that twinkle.
+  float sparks=(1.0-smoothstep(0.15,0.4,footprint*800.0))*0.3*filament/structure;
   if(sparks>0.0) {
-    float spot=terrainNoise(q*6.0+3.3)*0.6+terrainNoise(q*15.0-1.7)*0.4;
-    spot=spot*spot*spot*spot;
-    detail*=mix(1.0,spot*14.0,sparks*0.7);
+    vec3 p=n*800.0,spin=vec3(cos(t*36.0),0.0,sin(t*36.0))*0.7;
+    float spot=terrainNoise(p+spin)*0.6+terrainNoise(p*2.3-spin*1.6+3.3)*0.4;
+    // About one texel in twenty sparks; dividing by that share keeps the mean.
+    light*=mix(1.0,smoothstep(0.65,0.85,spot)/0.05,sparks*0.6);
   }
 #endif
   // Rivers glow faintly: threads that run on into the plumes.
-  float total=detail+river*0.22*(1.0+0.25*tide);
-  vec3 deep=uShallowGlow.rgb*uShallowGlow.rgb/max(max(uShallowGlow.r,max(uShallowGlow.g,uShallowGlow.b)),1e-3);
-  vec3 pale=mix(uShallowGlow.rgb,vec3(1.0),0.55);
-  vec3 colour=mix(deep,uShallowGlow.rgb,smoothstep(0.05,0.45,total));
-  colour=mix(colour,pale,smoothstep(0.8,2.6,total));
-  // Bright cores saturate softly instead of flattening into a cut-out.
-  return colour*2.5*(1.0-exp(-total/2.5));
+  float total=light+river*0.12*(1.0+0.25*tide);
+  // Fringes lean deeper, bright cores pale.
+  vec3 tint=uShallowGlow.rgb;
+  float top=max(tint.r,max(tint.g,tint.b));
+  vec3 colour=mix(mix(tint,tint*tint/max(top,0.05),0.5),tint,smoothstep(0.05,0.4,total));
+  return mix(colour,mix(tint,vec3(top),0.55),smoothstep(0.8,2.4,total))*total;
 }
 `
 
@@ -309,17 +349,25 @@ export const solidNightEmission = /* glsl */ `
       glow+=PLANET_LAVA*lava*uLava*0.75*(1.0-cloud);
     }
     if(uShallowGlow.a>0.0) {
-      // Seas fed by the land (seaGlow.ts); cloud is lit softly from beneath
-      // instead of cutting a hole in the glow.
+      // Seas fed by the land, blooming on the currents; cloud is lit softly
+      // from beneath instead of cutting a hole in the glow.
       float river=0.0,lake=0.0;
 #ifdef PLANET_RIVERS
-      // Inland water glows faintly: the big rivers, and lakes in their shallow margins.
-      river=landWet.z*coast;
+      // Inland water glows faintly: the big rivers, less on dry land, and lakes in their shallow margins.
+      river=landWet.z*coast*mix(0.15,1.0,smoothstep(0.15,0.55,field.g));
       lake=landWet.y*coast*(0.02+0.1*smoothstep(0.3,0.02,landWater.r));
 #endif
-      vec3 sea=seaGlow(n,uv,(1.0-coast)*(1.0-seaIceAmount),river,lake,surfaceFootprint);
-      float under=cloud>0.02?seaGlowHaze(uv)*(1.0-seaIceAmount):0.0;
-      glow+=(sea*pow(1.0-cloud,1.5)+uShallowGlow.rgb*under*cloud*0.35)*uShallowGlow.a*2.0;
+#ifdef PLANET_OCEAN
+      float glowWind=sea.speed;
+#else
+      float glowWind=6.0;
+#endif
+      float glowWater=(1.0-coast)*(1.0-seaIceAmount);
+      float glowSurf=smoothstep(uSea-0.005,uSea-0.0005,h)*smoothstep(0.008,0.002,heightWidth)*glowWater;
+      vec3 bloom=seaGlow(n,uv,glowWater,river,lake,glowSurf,glowWind,surfaceFootprint);
+      // Underlight: a whiter, fainter version of the glow.
+      vec3 under=mix(uShallowGlow.rgb,vec3(dot(uShallowGlow.rgb,vec3(0.3333))),0.5)*(cloud>0.02?seaGlowHaze(uv)*cloud*0.12:0.0);
+      glow+=(bloom*pow(1.0-cloud,1.5)+under*(1.0-seaIceAmount))*uShallowGlow.a*2.0;
     }
     glow+=vec3(0.72,0.82,1.0)*lightningFlash(n,cloud)*1.4;
     if(uCities>0.0) glow+=cityLights(n,uv,coast,surfaceFootprint)*(1.0-cloud*0.75)*uCities;
