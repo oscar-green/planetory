@@ -1,4 +1,4 @@
-import { sampleGrid, type Blueprint, type BlueprintGrid, type Polylines, type SolidBlueprint } from 'planetory'
+import { resolveWorld, sampleGrid, type Blueprint, type BlueprintGrid, type Polylines, type SolidBlueprint } from 'planetory'
 import type { Art, SolidArt } from './art.js'
 import { print, type TracedLines } from './morph.js'
 import { cloudLevel as levelOf, CLOUD_N, CLOUD_POINTS, COAST_H, COAST_W, type Fields } from './fields.js'
@@ -757,13 +757,32 @@ function drawClimate(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look
   const fade = look.focus ? 1 : look.age <= 1 ? 0.45 : 0.22
   for (const [name, l] of Object.entries(p.hatches)) {
     const s = BIOME_LOOK[name]
+    if (!s) continue
     stroke(ctx, m, l, { a: look.a * s.a * fade, w: s.w, c: look.c, prog: look.prog, dash: s.dash })
   }
   stroke(ctx, m, p.lines.isotherms, { a: look.a * (look.focus ? 0.6 : 0.3), w: 0.8, c: look.c, prog: look.prog, dash: [7, 4, 1, 4] })
 }
 
+const glacials = new WeakMap<Blueprint, number>()
+/** A world's glacier ice, 0..1: its own setting or its kind's. */
+function glacialOf(b: Blueprint) {
+  let g = glacials.get(b)
+  if (g === undefined) glacials.set(b, (g = b.world.ice ?? resolveWorld(b.world).style.look.glacial))
+  return g
+}
 function drawWater(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look) {
   const L = p.lines
+  // Glacier ice over snow and frozen sea: crevasse dashes from some ice, crossed by cracks toward glacial.
+  const r = p.reach ?? 1,
+    glacial = p.outgoing ? glacialOf(p.outgoing.blueprint) * (1 - r) + glacialOf(p.blueprint) * r : glacialOf(p.blueprint)
+  const ice = p.hatches.ice
+  if (ice && glacial > 0) {
+    const fade = look.focus ? 1 : look.age <= 1 ? 0.5 : 0.25
+    const dashes = Math.min(1, glacial / 0.45),
+      cracks = clamp01((glacial - 0.45) / 0.55)
+    stroke(ctx, m, ice, { a: look.a * 0.75 * dashes * fade, w: 0.7, c: look.c, prog: look.prog, tag: t => t === 0 })
+    if (cracks > 0) stroke(ctx, m, ice, { a: look.a * 0.6 * cracks * fade, w: 0.6, c: look.c, prog: look.prog, tag: t => t === 1 })
+  }
   if (look.focus && !look.sheet) {
     const waterline = [0.5, 0.32, 0.2, 0.12]
     for (let k = 1; k <= 4; k++)
