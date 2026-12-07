@@ -23,7 +23,7 @@ export type PlanetStyle = Readonly<{
 }>
 
 export type StyleColours = Readonly<{
-  /** Glowing fissures. */
+  /** Tint of the lava's temperature ramp. */
   lava?: Rgb
   /** Tar at the shore; the deep tar is a darker shade of it. */
   tar?: Rgb

@@ -143,7 +143,12 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     lava,
   }
   // Horizons overlap the settlements and lava on helpers; this is the wait after them.
-  const timing = { drainage: drained - started, settlements: settled - drained, lava: erupted - settled, horizons: performance.now() - erupted }
+  const timing = {
+    drainage: drained - started,
+    settlements: settled - drained,
+    lava: erupted - settled,
+    horizons: performance.now() - erupted,
+  }
   return { maps, timing }
 }
 

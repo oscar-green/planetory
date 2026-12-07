@@ -67,13 +67,7 @@ export function createLandDetail() {
     uLavaMap: { value: empty.lava as THREE.Texture },
   }
   const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights, empty.lava]
-  function map(
-    pixels: Uint8Array<ArrayBuffer>,
-    width: number,
-    height: number,
-    filter: THREE.MagnificationTextureFilter,
-    mipmaps = false,
-  ) {
+  function map(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, filter: THREE.MagnificationTextureFilter, mipmaps = false) {
     const texture = new THREE.DataTexture(pixels, width, height)
     texture.wrapS = THREE.RepeatWrapping
     texture.wrapT = THREE.ClampToEdgeWrapping

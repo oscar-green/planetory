@@ -39,7 +39,7 @@ export const giant = {
 | `steppe` | solid | `khaki` | Ice caps over dry, cold plains. |
 | `islands` | solid | `sunny`, `stormy` | Mostly sea, with fragmented coasts. |
 | `alien` | solid | `teal`, `violet` | Vegetation in unearthly colours. |
-| `desert` | solid | `tar` | Dust storms, tar basins and lava fissures. |
+| `desert` | solid | `tar` | Dust storms, tar basins and volcanoes with lava rivers. |
 | `ice` | solid | `glacier` | Glaciers, crevasses and frozen seas. |
 | `dark` | solid | `sulphur` | Dim, dry and cold, under sulphur haze. |
 | `giant` | gas | `teal`, `violet`, `emerald` | Gas giant with storms and folded bands. |
@@ -73,7 +73,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `airDensity` | solid | 0 to 2.5 |  | Thickness of the atmosphere; 1 is Earth-like. |
 | `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
 | `cityClustering` | solid | 0 to 1 | yes | Low spreads city light across towns and countryside; high packs it into dense cities. |
-| `lava` | solid | 0 to 1 | yes | Glowing fissures on dry lowland. |
+| `lava` | solid | 0 to 1 | yes | Volcanoes, fissure rifts and lava flowing downhill: glowing by night, black basalt by day. |
 | `lightning` | solid | 0 to 3 | yes | Flash rate inside thick storm cells. |
 | `shallowGlow` | solid | 0 to 1 | yes | Bioluminescent blooms over the shelves. |
 | `bands` | gas | 4 to 32, whole |  | Number of cloud bands. |
