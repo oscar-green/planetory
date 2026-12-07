@@ -4,6 +4,7 @@ import { cloudLookEvaluation, cloudLookShading, weatherCloudSampling } from './c
 import { latticeFbm, latticeNoiseCorners, surfaceNoiseLookup } from './detailNoise.js'
 import { surfaceAir } from './atmosphere.js'
 import { cityLightSampling, nightSampling, solidNightEmission } from './nightSide.js'
+import { lavaEmission, lavaField, lavaGround, lavaSampling } from './lava.js'
 import { worldLookSampling } from './worldLooks.js'
 import { FORGE_NOISE_CORNERS, forgeNoise } from './procedural/noise.js'
 import { biomeDetailSampling } from './biomeDetail.js'
@@ -79,7 +80,7 @@ ${surfaceAir}
 ${solidAirLight}
 ${planetGradeSampling}
 ${oceanSampling()}
-${night ? nightSampling + cityLightSampling : ''}
+${night ? nightSampling + cityLightSampling + lavaSampling : ''}
 /** Night fill: skyglow tinted by the air rather than neutral grey, plus the lit sky's light. */
 vec3 nightFill(float level) {
   return gradeFill(level*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))
@@ -115,6 +116,7 @@ void main() {
   ${solidRidgeShading}
   float surfaceFootprint=max(length(dFdx(n)),length(dFdy(n)));
   float altitude=h-uSea;
+${night ? lavaField : ''}
 #ifdef PLANET_RIVERS
   // Lakes, river-fed moisture and carved valleys (landDetail.ts); open ocean needs none.
   vec4 landWater=h>uSea-0.07?sampleLandWater(uv):vec4(0.0);
@@ -196,6 +198,7 @@ void main() {
     landRelief*=1.0-max(landWet.x,landWet.y);
 #endif
     land=gradeLand(landIce.rgb,shift*0.35+(macro-0.5)*0.1,clamp(detail*0.7+hills.x*0.3,0.0,1.0));
+${night ? lavaGround : ''}
   }
   vec3 water=vec3(0.0);
   vec4 seaIce=vec4(0.0);
@@ -246,6 +249,7 @@ void main() {
   // Valleys carved by the drainage and flat lakes; only the lighting sees them.
   reliefHeight=landReliefHeight(h,landWater,landWet.y);
 #endif
+${night ? '  // Melt lies flat over carved valleys.\n  reliefHeight=mix(reliefHeight,h,lava.melt);' : ''}
 #ifdef PLANET_LIMB_FIX
   // Toward the limb one pixel spans several field texels and the bump normal
   // turns to noise, a dotted dark rim: fade it out above about a texel.
@@ -253,7 +257,7 @@ void main() {
 #else
   vec3 normal=bumpNormal(n,reliefHeight,0.034*coast);
 #endif
-  vec3 reliefGrad=landRelief*coast*(1.0-biome.a*0.7);
+  vec3 reliefGrad=landRelief*coast*(1.0-biome.a*0.7)${night ? '*(1.0-lava.melt)' : ''};
   normal=normalize(normal-(reliefGrad-n*dot(reliefGrad,n))*3.0);
   // Air wraps light a little past the terminator and reddens it there.
   float wrap=groundWrap();
@@ -328,7 +332,7 @@ void main() {
   // Clouds blend over the ground in display space, so translucent weather
   // does not turn into opaque white patches.
   if(cloud>0.001) gl_FragColor.rgb=mix(gl_FragColor.rgb,planetDisplay(cloudColour),cloudOpacity*edge);
-  ${night ? solidNightEmission : ''}
+  ${night ? lavaEmission + solidNightEmission : ''}
   ${solidAirComposite}
   ${planetSurfaceOutput}
 }`
