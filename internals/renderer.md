@@ -147,20 +147,36 @@ held below white so their fabric shows. `low` draws no point lights. The
 light in the shader (packed into cities, or spread into towns, countryside and
 roadsides) without moving a settlement or rebuilding the map.
 
-Bioluminescent seas draw from a sea-glow map baked beside the land maps
-([seaGlow.ts](../src/surface/seaGlow.ts)): runoff from the drainage feeds
-every coast, and parcels traced from each river mouth fan out as a jet, turn
-along the coast (coast on the right in the north) and bend with seeded eddies,
-so great rivers send long plumes and dry or steep coasts stay dark; sheltered
-bays and wide shelves hold the glow. The map stores the mean glow, how far the
-water has travelled and its heading. The shader stirs that mean with slow eddy
-displacement into tongues and fronts, draws it out along the heading, and adds
-patches and sparks that average one and fade before they are under a few
-pixels, so the mean holds across zoom. Tidal pulses run down the plumes on
-shared time. Big rivers and the shallow margins of lakes glow faintly, sharp
-when resolved and their mean when not; cloud over glowing water is lit softly
-from below through the map's mips. `shallowGlow` stays live; at 0 nothing is
-added and rivers and lakes look as they do by day.
+Bioluminescent seas ([nightSide.ts](../src/surface/nightSide.ts)) take where
+they glow and how brightly from a sea-glow map baked with the land maps
+([seaGlow.ts](../src/surface/seaGlow.ts)), and their structure from the
+ocean's current eddies. In the bake, runoff from the drainage feeds every
+coast, parcels traced from each river mouth fan out as a jet, turn along the
+coast (coast on the right in the north) and bend with seeded eddies, so great
+rivers send long plumes and dry or steep coasts stay dark; sheltered bays and
+wide shelves hold the glow and small enclosed seas are capped. The map is the
+fourth tile of the land light map (no sampler of its own): the mean glow over
+each texel's water, a wide haze of it and how far the water has travelled.
+The shader reads the mean as a cubic B-spline, drawn a little along the large
+eddies' flow so plume edges curl, plus a faint haze that shows from orbit
+which coasts are fed. Inside it, the plankton that colours the water by day
+blooms on the same eddies (re-evaluated with float interpolation, since
+filtered 8-bit noise steps when magnified, and a gentler warp, since the day's
+folds stretch them into stacked streaks): a milky wash, swirls on the largest
+eddies and one family of filaments along the stream function's contours,
+whose level wanders between regions and which keep out of slack water and the
+remaining folds, so contours never stack into parallel bands; then
+beads and, on `high` and `medium`, sparks on the filaments. Each term averages
+one at every footprint: an unresolved filament widens to a pixel at the same
+light and is divided by its expected value for the eddies' spread, and only
+the smooth level is compressed before the structure multiplies it, so the
+light a pixel averages holds from orbit to the closest zoom. Wind, storms and
+surf make it flash; tidal pulses run down the plumes and filaments drift, all
+on wrapped shared time. Big rivers (less on dry land) and the shallow margins
+of lakes glow faintly; cloud over glowing water is lit softly from below by
+the haze. `shallowGlow` and the colour stay live; a chosen `shallows` colour
+tints the glow too. At 0 nothing is added and rivers and lakes look as they do
+by day. `low` reads the map bilinearly, draws two eddy octaves and no sparks.
 
 Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
 desert, vegetation and storm treatments dress existing features without moving

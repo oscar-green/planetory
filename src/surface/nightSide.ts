@@ -217,15 +217,18 @@ vec4 sampleSeaGlow(vec2 uv) {
 /**
  * The ocean's current eddies (seaState in ocean.ts), from the same lattice
  * with float interpolation and an exact gradient: filtered 8-bit lookups step
- * when magnified, and thin filaments drawn on them would jag. Returns the eddy
- * and its gradient per radian; variance is the eddy's spread over the octaves
- * still drawn at this footprint, and broad the largest eddies' gradient.
+ * when magnified, and thin filaments drawn on them would jag. The warp is
+ * gentler than by day, where it folds the eddies into thin parallel streaks
+ * that read as stacked contours. Returns the eddy and its gradient per radian;
+ * variance is the eddy's spread over the octaves still drawn at this
+ * footprint, and broad the largest eddies (value, gradient).
  */
-vec4 glowEddies(vec3 n, float footprint, out float variance, out vec3 broad) {
+vec4 glowEddies(vec3 n, float footprint, out float variance, out vec4 broad, out float fold) {
   vec3 q=n*5.0+uCloudSeed*0.11;
   vec4 wx=noised(q*0.7+1.7),wy=noised(q*0.7-4.4),wz=noised(q*0.7+8.2);
-  // terrainNoise is noised*0.5+0.5, so the warp is half of noised.
-  q+=vec3(wx.x,wy.x,wz.x)*0.5*2.6;
+  q+=vec3(wx.x,wy.x,wz.x)*1.05;
+  // How hard the warp stretches the water here: past about one it folds.
+  fold=0.735*sqrt((dot(wx.yzw,wx.yzw)+dot(wy.yzw,wy.yzw)+dot(wz.yzw,wz.yzw))/3.0);
   vec3 g=vec3(0.0);
   float sum=0.0,amplitude=1.0,norm=0.0,frequency=2.0;
   variance=0.0;
@@ -237,16 +240,16 @@ vec4 glowEddies(vec3 n, float footprint, out float variance, out vec3 broad) {
     g+=amplitude*fade*frequency*(transpose(turn)*v.yzw);
     variance+=amplitude*fade*amplitude*fade;
     norm+=amplitude;
-    if(i==0) broad=g;
+    if(i==0) broad=vec4(v.x,g);
     amplitude*=0.55;frequency*=2.03;turn=FORGE_TURN*turn;
     if(fade<=0.0) break;
   }
-  broad=5.0*(broad-n*dot(broad,n));
+  broad.yzw=5.0*(broad.yzw-n*dot(broad.yzw,n));
   // One octave of noised has variance 0.16.
   variance*=0.16/(norm*norm);
   g/=norm;
-  // Back through the warp to the sphere: q changes by 5 (I + 0.91 J) per radian.
-  g=5.0*(g+0.91*(g.x*wx.yzw+g.y*wy.yzw+g.z*wz.yzw));
+  // Back through the warp to the sphere: q changes by 5 (I + 0.735 J) per radian.
+  g=5.0*(g+0.735*(g.x*wx.yzw+g.y*wy.yzw+g.z*wz.yzw));
   return vec4(sum/norm,g-n*dot(g,n));
 }
 /** Wide, soft glow around uv: the underside of cloud, and where seaGlow has nothing to draw. */
@@ -264,14 +267,15 @@ vec3 seaGlow(vec3 n, vec2 uv, float water, float river, float lake, float surf, 
   if(seaGlowHaze(uv)*water+river+lake<0.0005) return vec3(0.0);
   float t=uNightTime*SEA_GLOW_TURN;
   float variance;
-  vec3 broad;
-  vec4 eddies=glowEddies(n,footprint,variance,broad);
+  vec4 broad;
+  float fold;
+  vec4 eddies=glowEddies(n,footprint,variance,broad,fold);
   // The footprint, drawn a little along the large eddies' flow so plume edges
   // curl into tongues around them; moving light without making more keeps the
   // mean. A wide, faint halo shows from orbit which coasts the rivers feed.
-  vec2 at=sphereUv(normalize(n+cross(n,broad)*0.0012));
+  vec2 at=sphereUv(normalize(n+cross(n,broad.yzw)*0.0012));
   vec4 baked=sampleSeaGlow(at);
-  float mean=(baked.r*baked.r+0.5*seaGlowHaze(at))*water;
+  float mean=(baked.r*baked.r+0.8*seaGlowHaze(at))*water;
   // Tidal pulses run down the plumes and drift along calm coasts.
   float drift=terrainNoise(n*14.0+uCloudSeed*0.3)*9.0;
   float travel=baked.b*${GLOW_AGE_RANGE.toFixed(1)};
@@ -283,17 +287,20 @@ vec3 seaGlow(vec3 n, vec2 uv, float water, float river, float lake, float surf, 
   // slowly, so filaments drift. Unresolved, a filament widens to a pixel at the
   // same light; dividing by its expected value for the eddies' spread keeps
   // the mean at one at every distance.
-  float swirl=max(0.0,1.0+1.6*eddies.x);
+  float swirl=1.0+broad.x;
   float level=mix(0.06,-0.16,smoothstep(0.3,0.7,terrainNoise(n*3.1+5.3)))
     +(terrainNoise(n*9.0+2.7)-0.5)*0.06+0.015*sin(t*40.0+drift);
   // Filaments thicken and thin along their length; the light per length holds.
-  float width=0.03*(0.55+drift/9.0);
+  float width=0.04*(0.55+drift/9.0);
   float wide=max(width,length(eddies.yzw)*footprint*1.6);
   float d=(eddies.x-level)/wide,spread=wide*wide+2.0*variance;
   // 0.935: the eddies are a little flatter than normal near their middle.
   float front=exp(level*level/spread-d*d)*sqrt(spread)/(wide*0.935);
-  float filament=mix(1.0,front,smoothstep(0.3,0.65,terrainNoise(n*7.0+7.3)));
-  float structure=0.5+0.2*swirl+0.3*filament;
+  // Filaments come and go along their length, and keep out of slack water
+  // and folds, where contours would spread or stack into parallel bands.
+  float strain=smoothstep(2.5,7.0,length(eddies.yzw))*(1.0-smoothstep(0.7,1.1,fold));
+  float filament=mix(1.0,front,smoothstep(0.3,0.65,terrainNoise(n*7.0+7.3))*strain);
+  float structure=0.55+0.2*swirl+0.25*filament;
   // Disturbed water flashes; calm water keeps a dim milky glow.
   float stirred=0.7+0.8*smoothstep(4.0,17.0,wind);
   float soft=mean*(1.0+0.3*tide)*stirred*1.5+lake;
@@ -333,7 +340,7 @@ vec3 seaGlow(vec3 n, vec2 uv, float water, float river, float lake, float surf, 
   vec3 tint=uShallowGlow.rgb;
   float top=max(tint.r,max(tint.g,tint.b));
   vec3 colour=mix(mix(tint,tint*tint/max(top,0.05),0.5),tint,smoothstep(0.05,0.4,total));
-  return mix(colour,mix(tint,vec3(top),0.55),smoothstep(0.8,2.4,total))*total;
+  return mix(colour,mix(tint,vec3(top),0.4),smoothstep(1.0,3.0,total))*total;
 }
 `
 

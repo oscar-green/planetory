@@ -277,7 +277,7 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
         }
       }
   }
-  const haze = blur(tileGlow, tileWidth, tileHeight, 4)
+  const haze = blur(tileGlow, tileWidth, tileHeight, 6)
   const map = new Uint8Array(tiles * 4)
   for (let t = 0; t < tiles; t++) {
     const o = t * 4
