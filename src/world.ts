@@ -208,7 +208,7 @@ export const NUMBER_FIELDS = [
   {
     key: 'lava',
     label: 'Lava',
-    help: 'Volcanoes, fissure rifts and lava flowing downhill: glowing by night, black basalt by day.',
+    help: 'Volcanoes and fissure rifts feeding lava rivers that run downhill into crusted molten seas and lakes: glowing by night, black basalt by day. Lower values calm it.',
     group: 'night',
     applies: 'solid',
     min: 0,

@@ -147,20 +147,31 @@ held below white so their fabric shows. `low` draws no point lights. The
 light in the shader (packed into cities, or spread into towns, countryside and
 roadsides) without moving a settlement or rebuilding the map.
 
-Lava draws from a lava map baked beside it ([lava.ts](../src/surface/lava.ts)):
-a seeded handful of vents on high ground and mountain belts and a few fissure
-rifts traced as bent arcs along the belts. Flows are Monte Carlo steepest
-descent on the depression-filled height, each path on its own small
-perturbation, so they follow valleys, braid on flats and stop at their length,
-at the shore or in a hollow they fill as a lava lake; older eruptions leave
-cooled basalt fields. Channels are stored per cell like the rivers (a point and
-a step downstream, heat and width), so they are thin and sharp when magnified
-and fade to the baked mean light when not. Heat falls along each flow and drives
-a temperature ramp the `lava` colour tints, slow pulses that run downstream,
-crusted lakes with bright cracks and glowing summits. By day flows are black
-basalt with dull red cores; the glow takes over through twilight, warms the
-ground around it and lights cloud and dust from below. `low` draws no channel
-lines or crust detail. The `lava` strength stays live; 0 shows nothing.
+Lava is one volcanic system drawn from a lava map baked beside it
+([lava.ts](../src/surface/lava.ts)). A seeded handful of vents on high ground
+and mountain belts and a few fissure rifts traced as bent arcs along the belts
+heat the provinces around them. Molten seas flood the low basins of the hottest
+provinces, capped at a few percent of the dry land, and grow where flows feed
+them. Flows are Monte Carlo steepest descent on the depression-filled height,
+each path on its own small perturbation, so they follow valleys, braid on flats
+and end at their length, at the shore, in a sea they feed or in a hollow they
+fill as a lake; older eruptions leave cooled basalt fields. Seas, lakes and
+summit craters are one kind of pool under one crust: Voronoi plates whose seams
+glow, wider and hotter where the pool is hot and away from its shore. The map
+is one RGBA8 texture half the field's width and 1.5 times its height (1.5 MB at
+1024×512, one sampler): a filtered, mipmapped area tile at half resolution
+(signed distance to a pool's shore, basalt cover, the channels' mean light and
+heat) above a line tile that stores each channel cell like the rivers (a point
+and a step downstream, heat and width). Up close channels are rivers with a hot
+core, crusted banks and slow crust rafts drifting downstream; when a channel is
+narrower than a pixel it fades to the baked mean light, so aggregate brightness
+holds across zoom. Heat drives a temperature ramp the `lava` colour tints. By
+day flows are black basalt and pools dark crust with dull red seams; the glow
+takes over through twilight, spills softly onto the ground around it and lights
+cloud and dust from below through a blurred tap. Motion (rafts, seam pulses,
+crust drift) is periodic in shared time. `low` draws no river lines and no
+second level of seams or cracks. The `lava` strength stays live: lower values
+calm the system (cooler, more crust, dimmer), 0 shows nothing.
 
 Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
 desert, vegetation and storm treatments dress existing features without moving

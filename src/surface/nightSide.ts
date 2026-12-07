@@ -7,7 +7,7 @@ type Rgb = readonly [number, number, number]
 export type PlanetNight = Readonly<{
   /** Flash rate inside thick storm cells; 0 has none. */
   lightning: number
-  /** Volcanic vents, rifts and lava flows from the baked lava map; 0 has none. */
+  /** Volcanic vents, rifts, lava rivers and molten seas from the baked lava map; 0 has none. */
   lava: number
   /** Bioluminescent shallow shelves and their strength; 0 has none. */
   shallows: Rgb
