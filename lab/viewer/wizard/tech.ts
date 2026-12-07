@@ -6,34 +6,58 @@ import type { StepId } from './steps.js'
  * reader can look them up. Short on purpose: an introduction, not a paper.
  */
 
-/** A technique's name and what it does here. */
+/**
+ * A technique's name and what it does here. The text and a step's intro may
+ * link a term or a source as `[label](https://…)`; `techParts` splits them.
+ */
 export type Technique = [name: string, text: string]
 export type Tech = { intro: string; techniques: Technique[] }
 
+/** Text with its `[label](url)` links taken out: plain runs and [label, url] pairs, in order. */
+export function techParts(text: string): (string | [label: string, url: string])[] {
+  const parts: (string | [string, string])[] = []
+  let end = 0
+  // A URL may hold one level of brackets, as Wikipedia's titles do.
+  for (const match of text.matchAll(/\[([^\]]+)\]\((https:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g)) {
+    if (match.index > end) parts.push(text.slice(end, match.index))
+    parts.push([match[1], match[2]])
+    end = match.index + match[0].length
+  }
+  if (end < text.length) parts.push(text.slice(end))
+  return parts
+}
+
+/** Wikipedia's article on a subject. */
+const W = (title: string) => `https://en.wikipedia.org/wiki/${title}`
+const DOI = (id: string) => `https://doi.org/${id}`
+const SEMI_LAGRANGIAN = W('Semi-Lagrangian_scheme')
+const CURL_NOISE = 'https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf'
+const FLOW_MAP = 'https://catlikecoding.com/unity/tutorials/flow/texture-distortion/'
+
 const AXIS: Technique = [
   'Rotation matrices',
-  'The pose is three rotations multiplied together: spin about the axis, the tilt, then the direction the tilt leans. The spin angle is a start phase plus time × rate, so every viewer computes the same pose from the shared clock.',
+  `The pose is three [rotation matrices](${W('Rotation_matrix')}) multiplied together: spin about the axis, the [tilt](${W('Axial_tilt')}), then the direction the tilt leans. The spin angle is a start phase plus time × rate, so every viewer computes the same pose from the shared clock.`,
 ]
 
 const SEED: Tech = {
   intro:
-    'Nothing is stored but the kind and the seed. A kind is a set of ranges; the seed picks each setting inside them. Every layer is recomputed from those, the same on every device.',
+    'A world is stored as its kind, its seed and the choices you change. A kind is a set of ranges; the seed picks each setting inside them. Every layer is recomputed from those, the same on every device.',
   techniques: [
     [
       'Integer hash',
-      'Grid coordinates and the seed are scrambled by a few multiply, shift and xor steps into a number that looks random but always repeats. No generator state is kept, so any point can be computed alone, in any order.',
+      `Grid coordinates and the seed are scrambled by a few multiply, shift and xor steps into a number that looks random but always repeats (an integer [hash function](${W('Hash_function')})). No generator state is kept, so any point can be computed alone, in any order.`,
     ],
     [
       'Named random streams',
-      'Each feature (terrain, climate, clouds, moons) hashes the seed with its own label to get a private seed. Changing one feature never reshuffles another.',
+      `Each feature (terrain, climate, clouds, storms) hashes the seed with its own label to get a private seed: an [FNV-1a](${W('Fowler%E2%80%93Noll%E2%80%93Vo_hash_function')}) pass over the label, then the [lowbias32](https://github.com/skeeto/hash-prospector) mixer. Changing one feature never reshuffles another.`,
     ],
     [
       'Value noise',
-      'Hashed values sit on the corners of a 3D lattice and are blended with a quintic fade curve. Sampling in 3D at points of the sphere leaves no seam and no pinching at the poles.',
+      `Hashed values sit on the corners of a 3D lattice ([value noise](${W('Value_noise')})) and are blended with a quintic fade curve ([smootherstep](${W('Smoothstep')})). Sampling in 3D at points of the sphere leaves no seam and no pinching at the poles.`,
     ],
     [
       'Fractal Brownian motion (fBm)',
-      'Several octaves of that noise are summed, each about twice as fine and half as strong, which gives detail at every scale. Most layers start from it.',
+      `Several octaves of that noise are summed, each about twice as fine and half as strong, which gives detail at every scale ([fractional Brownian motion](${W('Fractional_Brownian_motion')}); Inigo Quilez has a [practical introduction](https://iquilezles.org/articles/fbm/)). Most layers start from it.`,
     ],
   ],
 }
@@ -41,21 +65,23 @@ const SEED: Tech = {
 const SOLID: Partial<Record<StepId, Tech>> = {
   seed: SEED,
   plates: {
-    intro:
-      'A static take on "Procedural Tectonic Planets" (Cortial et al., 2019): plate motion is read off once and never simulated through time.',
+    intro: `A static take on ["Procedural Tectonic Planets"](${DOI('10.1111/cgf.13614')}) (Cortial et al., 2019) and Red Blob Games’ ["Procedural map generation on a sphere"](https://www.redblobgames.com/x/1843-planet-generation/): plate motion is read off once and never simulated through time.`,
     techniques: [
       [
         'Spherical Voronoi cells',
-        'Plate centres are scattered over the sphere, rejecting any that land too close to another. Every point belongs to its nearest centre. Centres come in a fixed seeded order, so a smaller count keeps the first plates of a larger one.',
+        `Plate centres are scattered over the sphere, rejecting any that land too close to another. Every point belongs to its nearest centre: a [Voronoi diagram](${W('Voronoi_diagram')}) on the sphere. Centres come in a fixed seeded order, so a smaller count keeps the first plates of a larger one.`,
       ],
-      ['Domain warping', 'Each point is first pushed sideways by smooth noise, so plate edges wander instead of running as straight arcs.'],
+      [
+        'Domain warping',
+        'Each point is first pushed sideways by smooth noise, so plate edges wander instead of running as straight arcs ([domain warping](https://iquilezles.org/articles/warp/)).',
+      ],
       [
         'Euler poles',
-        'A rigid plate on a sphere can only rotate about an axis through the centre. Each plate gets a seeded axis and speed; the difference of two plates’ velocities at their shared edge says whether they collide, part or slide past.',
+        `A rigid plate on a sphere can only rotate about an axis through the centre ([Euler’s rotation theorem](${W('Euler%27s_rotation_theorem')})); where the axis meets the surface is its [Euler pole](${W('Plate_reconstruction#Euler_poles')}). Each plate gets a seeded axis and speed; the difference of two plates’ velocities at their shared edge says whether they collide, part or slide past.`,
       ],
       [
         'Boundary landforms',
-        'Colliding continents raise a mountain belt with foothills. Ocean crust sinking under another plate digs a trench and lifts a coastal range or an island arc. Parting plates leave mid-ocean ridges and rift valleys.',
+        `Colliding continents raise a mountain belt with foothills. Ocean crust sinking under another plate ([subduction](${W('Subduction')})) digs a trench and lifts a coastal range or an [island arc](${W('Island_arc')}). Parting plates leave [mid-ocean ridges](${W('Mid-ocean_ridge')}) and [rift valleys](${W('Rift')}).`,
       ],
     ],
   },
@@ -68,19 +94,19 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Ridged multifractal (Musgrave)',
-        'Noise folded as 1 − |n| and squared gives sharp crests and broad valleys. Each octave is scaled by the one before, so fine detail gathers on the ridges. It runs only along mountain belts and island arcs.',
+        `Noise folded as 1 − |n| and squared gives sharp crests and broad valleys. Each octave is scaled by the one before, so fine detail gathers on the ridges ([Ken Musgrave](${W('Ken_Musgrave')})’s ridged multifractal). It runs along mountain belts and island arcs, and on old worn-down ranges inside the plates.`,
       ],
       [
         'Coastal detail',
-        'Extra noise at several scales is added near the shore only. It cuts bays, peninsulas and small islands, and fjords on cold or mountainous coasts.',
+        `Extra noise at several scales is added near the shore only. It cuts bays, peninsulas and small islands, and [fjords](${W('Fjord')}) on high-latitude or mountainous coasts.`,
       ],
       [
         'Sea level as a quantile',
-        'The sea level setting gives a target share of land. The coast is then put at the height that exactly that share of the surface, weighted by area, lies above.',
+        `The sea level setting gives a target share of land. The coast is then put at the height that this share of the surface, weighted by area, lies above: a [quantile](${W('Quantile')}) of the heights measured on the coarse grid.`,
       ],
       [
         'Hypsometric curve',
-        'Raw relief is remapped so heights are spread as on a real planet: mostly lowland with a few high crests, and a sea floor with a shallow shelf, a steep shelf break and a deep abyss.',
+        `Raw relief is remapped so heights are spread as on a real planet ([hypsometry](${W('Hypsometry')})): mostly lowland with a few high crests, and a sea floor with a shallow [shelf](${W('Continental_shelf')}), a steep shelf break and a deep abyss.`,
       ],
     ],
   },
@@ -89,19 +115,19 @@ const SOLID: Partial<Record<StepId, Tech>> = {
     techniques: [
       [
         'Temperature',
-        'It falls from the equator to the poles and with altitude (a lapse rate), plus a little noise so the bands are not ruler-straight.',
+        `It falls from the equator to the poles and with altitude (a [lapse rate](${W('Lapse_rate')})), plus a little noise so the bands are not ruler-straight.`,
       ],
       [
         'Prevailing winds',
-        'Three belts per hemisphere, as on Earth: trade winds up to 30°, westerlies up to 60°, polar easterlies beyond.',
+        `Three belts per hemisphere, as in Earth’s [atmospheric circulation](${W('Atmospheric_circulation')}): [trade winds](${W('Trade_winds')}) up to 30°, [westerlies](${W('Westerlies')}) up to 60°, [polar easterlies](${W('Polar_easterlies')}) beyond.`,
       ],
       [
         'Rain shadows',
-        'For every cell a parcel of air is followed along the wind from nine steps upwind. It picks up moisture over sea and rains it out where the ground rises (orographic rain), so the lee side of a range is dry. A wet equatorial belt and dry subtropics are added on top.',
+        `For every cell a parcel of air is followed along the wind from nine steps upwind. It picks up moisture over sea and rains it out where the ground rises ([orographic lift](${W('Orographic_lift')})), so the lee side of a range is dry: a [rain shadow](${W('Rain_shadow')}). A wet equatorial belt and dry subtropics are added on top.`,
       ],
       [
         'Biome weights',
-        'Smoothstep thresholds on temperature, moisture, altitude and ruggedness give a blend of seven biomes: desert, grass, forest, jungle, tundra, rock and snow, much like a Whittaker diagram. Blending weights, not picking one class, keeps borders soft.',
+        `[Smoothstep](${W('Smoothstep')}) thresholds on temperature, moisture, altitude and ruggedness give a blend of seven biomes: desert, grass, forest, jungle, tundra, rock and snow, much like a [Whittaker diagram](${W('Biome#Whittaker_(1962,_1970,_1975)_biome-types')}). Blending weights, not picking one class, keeps borders soft.`,
       ],
     ],
   },
@@ -110,19 +136,19 @@ const SOLID: Partial<Record<StepId, Tech>> = {
     techniques: [
       [
         'Priority-flood (Barnes et al., 2014)',
-        'Cells are visited lowest first, starting from the coast, with a priority queue. A cell lower than the one it was reached from is raised to that level. Afterwards every cell has a downhill path to the sea, and the filled-in depth marks the lakes.',
+        `Cells are visited lowest first, starting from the coast, with a [priority queue](${W('Priority_queue')}). A cell lower than the one it was reached from is raised to that level. Afterwards every cell has a downhill path to the sea, and the filled-in depth marks the lakes ([paper](https://arxiv.org/abs/1511.04463)).`,
       ],
       [
         'D8 flow routing',
-        'Each cell drains to the steepest of its eight neighbours. Rain is passed downstream and summed (flow accumulation). Cells that carry enough become rivers, which is why they join into trees.',
+        `Each cell drains to the steepest of its eight neighbours. Rain is passed downstream and summed (flow accumulation). Cells that carry enough become rivers, which is why they join into trees, one per [drainage basin](${W('Drainage_basin')}).`,
       ],
       [
         'Stream power erosion (Braun and Willett, 2013)',
-        'Erosion grows with the water a channel carries and with its slope. A few implicit steps of that law carve valleys along the rivers.',
+        `Erosion grows with the water a channel carries and with its slope (the [stream power law](${W('Stream_power_law')})). A few implicit steps of that law carve valleys along the rivers ([paper](${DOI('10.1016/j.geomorph.2012.10.008')})).`,
       ],
       [
         'Sun glint (Cox and Munk, 1954)',
-        'Open water mirrors the sun in a patch whose size follows measured wave-slope statistics for the local wind: calm water gives a small bright glint, rough water a wide dim one.',
+        `Open water mirrors the sun in a patch ([sunglint](${W('Sunglint')})) whose size follows measured wave-slope statistics for the local wind: calm water gives a small bright glint, rough water a wide dim one ([paper](${DOI('10.1364/JOSA.44.000838')})).`,
       ],
     ],
   },
@@ -132,52 +158,51 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       AXIS,
       [
         'Bump mapping',
-        'The planet is a smooth sphere. Slopes of the height map tilt the normal used for lighting, and that alone makes the relief visible.',
+        `The planet is a smooth sphere. Slopes of the height map tilt the normal used for lighting ([bump mapping](${W('Bump_mapping')})), and that alone makes the relief visible.`,
       ],
       [
         'Horizon mapping (Max, 1988)',
-        'For each texel the height of the horizon is baked in eight compass directions. A point is in shadow when the sun is below its horizon, so mountains cast long shadows at dawn and dusk without tracing rays.',
+        `For each texel the height of the horizon is baked in eight compass directions ([horizon mapping](${W('Horizon_mapping')})). A point is in shadow when the sun is below its horizon, so mountains cast long shadows at dawn and dusk without tracing rays ([paper](${DOI('10.1007/BF01905562')})).`,
       ],
     ],
   },
   air: {
     intro:
-      'The sky follows the physically based models of Bruneton and Neyret (2008) and Hillaire (2020), with heights exaggerated so the limb reads from orbit.',
+      'The sky follows the physically based models of [Bruneton and Neyret (2008)](https://ebruneton.github.io/precomputed_atmospheric_scattering/) and [Hillaire (2020)](https://github.com/sebh/UnrealEngineSkyAtmosphere), with heights exaggerated so the limb reads from orbit.',
     techniques: [
       [
         'Rayleigh and Mie scattering',
-        'Air molecules scatter short wavelengths most (Rayleigh): a blue sky and red sunsets. Larger haze particles scatter every colour, mostly forward (Mie, with a Henyey-Greenstein phase function). An ozone-like layer absorbs.',
+        `Air molecules scatter short wavelengths most ([Rayleigh scattering](${W('Rayleigh_scattering')})): a blue sky and red sunsets. Larger haze particles scatter every colour, mostly forward ([Mie scattering](${W('Mie_scattering')}), with a Henyey-Greenstein phase function). An [ozone](${W('Ozone_layer')})-like layer absorbs.`,
       ],
       [
         'Optical depth',
-        'Density falls off exponentially with height. Light is dimmed by exp(−density summed along its path), the Beer-Lambert law, found by marching along the ray with the planet’s own shadow included.',
+        `Density falls off exponentially with height (a [scale height](${W('Scale_height')})). Light is dimmed by exp(−density summed along its path), the [Beer-Lambert law](${W('Beer%E2%80%93Lambert_law')}) over the [optical depth](${W('Optical_depth')}), found by marching along the ray with the planet’s own shadow included.`,
       ],
       [
         'Lookup tables',
-        'Those integrals are too slow per pixel, so a worker precomputes them. The camera is orthographic, so three numbers identify any view ray; they index a small 3D table and each pixel pays one fetch.',
+        `Those integrals are too slow per pixel, so a worker precomputes them into [lookup tables](${W('Lookup_table')}). The camera is [orthographic](${W('Orthographic_projection')}), so three numbers identify any view ray; they index a small 3D table and each pixel pays a fetch or two.`,
       ],
       ['Multiple scattering', 'Light scattered more than once is approximated by one uniform (isotropic) term and is not traced.'],
     ],
   },
   weather: {
-    intro:
-      'Clouds are a seeded pattern carried by a wind field on the GPU, into a cube map of 384 × 384 texels per face, which has no pinching at the poles.',
+    intro: `Clouds are a seeded pattern carried by a wind field on the GPU, into a [cube map](${W('Cube_mapping')}) of 384 × 384 texels per face, which has no pinching at the poles.`,
     techniques: [
       [
         'Divergence-free wind',
-        'Wind is built from parts that each have zero divergence: rotation about the axis in latitude belts (jets), the curl of a noise field (eddies, known as curl noise) and rotation about each storm centre. Air never piles up or thins out.',
+        `Wind is built from parts that each have zero divergence (a [solenoidal field](${W('Solenoidal_vector_field')})): rotation about the axis in latitude belts (jets), the curl of a noise field (eddies, known as [curl noise](${CURL_NOISE})) and rotation about each storm centre. Air never piles up or thins out.`,
       ],
       [
         'Backward tracing',
-        'No simulation is stepped. Each texel is traced backwards along the wind to where its air came from and the pattern is sampled there (semi-Lagrangian advection). Weather is then a pure function of time: anyone joining late sees the same sky.',
+        `No simulation is stepped. Each texel is traced backwards along the wind to where its air came from and the pattern is sampled there ([semi-Lagrangian](${SEMI_LAGRANGIAN}) advection). Weather is then a pure function of time: anyone joining late sees the same sky.`,
       ],
       [
         'Flow-map cross-fade',
-        'Carried for too long, a pattern smears into streaks. Two copies restart half a cycle apart and fade into each other, so the cloud always looks freshly formed.',
+        `Carried for too long, a pattern smears into streaks. Two copies restart half a cycle apart and fade into each other, so the cloud always looks freshly formed (the [flow map](${FLOW_MAP}) trick).`,
       ],
       [
         'Sources and coverage',
-        'Fronts, the comma-shaped tails of lows and convective clusters are added to the pattern; clear subtropics are subtracted. Cloud shows where the result passes a threshold set by the cover.',
+        `[Fronts](${W('Weather_front')}), the comma-shaped tails of [lows](${W('Extratropical_cyclone')}) and convective clusters are added to the pattern; clear subtropics (the [horse latitudes](${W('Horse_latitudes')})) are subtracted. Cloud shows where the result passes a threshold set by the cover.`,
       ],
     ],
   },
@@ -186,16 +211,19 @@ const SOLID: Partial<Record<StepId, Tech>> = {
     techniques: [
       [
         'Seeded layout',
-        'A linear congruential generator, seeded per feature, draws each moon’s orbit, size, speed and phase in a fixed order, so the first moon is the same whether or not there is a second. Moons keep clear of the rings and of each other.',
+        `A [linear congruential generator](${W('Linear_congruential_generator')}), seeded per feature, draws each moon’s orbit, size, speed and phase in a fixed order, so the first moon is the same whether or not there is a second. Moons keep clear of the rings and of each other.`,
       ],
-      ['Circular orbits', 'Each moon circles in the plane of the equator: its angle is a start phase plus time × speed.'],
+      [
+        'Circular orbits',
+        `Each moon follows a [circular orbit](${W('Circular_orbit')}) in the plane of the equator: its angle is a start phase plus time × speed.`,
+      ],
       [
         'Ring texture',
-        'A ring is a flat annulus coloured by a texture that varies only along the radius, with seeded gaps and fine ringlets. Mipmaps keep the ringlets from shimmering far away.',
+        `A ring is a flat [annulus](${W('Annulus_(mathematics)')}) coloured by a texture that varies only along the radius, with seeded gaps and fine ringlets. [Mipmaps](${W('Mipmap')}) keep the ringlets from shimmering far away.`,
       ],
       [
         'Analytic shadows',
-        'No shadow map is used. For each pixel a ray toward the sun is tested exactly against the spheres of the planet and moons and the plane of the rings. Shadows stay sharp at any zoom, and the rings’ shadow shows their real gaps.',
+        `No [shadow map](${W('Shadow_mapping')}) is used. For each pixel a ray toward the sun is tested exactly against the spheres of the planet and moons ([line-sphere intersection](${W('Line%E2%80%93sphere_intersection')})) and the plane of the rings. Shadows stay crisp at any zoom, and the rings’ shadow shows their real gaps.`,
       ],
     ],
   },
@@ -204,15 +232,15 @@ const SOLID: Partial<Record<StepId, Tech>> = {
     techniques: [
       [
         'Worker and field',
-        'Generation runs off the main thread in a web worker. Its result is one 1024 × 512 texture in equirectangular projection (longitude across, latitude up) that holds height, moisture, ridges and biome colour.',
+        `Generation runs off the main thread in a [web worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). Its result is a pair of 1024 × 512 textures in [equirectangular projection](${W('Equirectangular_projection')}) (longitude across, latitude up) that hold height, moisture, ridges, biome colour and ice, with derived maps for rivers, terrain shadows and air beside them.`,
       ],
       [
         'One fragment shader',
-        'The planet is a sphere drawn by a shader that reads that texture for every pixel and layers ocean, land detail, cloud, shadows and air over it.',
+        `The planet is a sphere drawn with [three.js](https://threejs.org/) by one [fragment shader](${W('Shader#Pixel_shaders')}) that reads those textures for every pixel and layers ocean, land detail, cloud, shadows and air over them.`,
       ],
       [
         'Per-pixel detail',
-        'Up close the texture runs out of resolution, so the shader adds further noise octaves itself. Each octave fades out before it gets smaller than a pixel, which prevents shimmer (band-limiting).',
+        'Up close the textures run out of resolution, so the shader adds further noise octaves itself, with gullies after Rune Skovbo Johansen’s [erosion filter](https://blog.runevision.com/2026/03/fast-and-gorgeous-erosion-filter.html). Each octave fades out before it gets smaller than a pixel, which prevents shimmer ([band-limiting](https://iquilezles.org/articles/bandlimiting/)).',
       ],
       [
         'Canonical and cosmetic',
@@ -229,36 +257,37 @@ const GAS: Partial<Record<StepId, Tech>> = {
     techniques: [
       [
         'Zonal jets',
-        'East-west wind speed is a sum of two cosine waves in latitude, and the band count sets their frequency. The colour belts use the same waves, so each band sits on a jet.',
+        `East-west wind speed ([zonal flow](${W('Zonal_and_meridional_flow')})) is a sum of two cosine waves in latitude, and the band count sets their frequency. The colour belts use the same waves, so each band sits on a jet, as [on Jupiter](${W('Atmosphere_of_Jupiter#Zones,_belts_and_jets')}).`,
       ],
       [
         'Colour ramps in Oklab',
-        'Band colours are a Catmull-Rom spline through four palette colours in the Oklab colour space, where equal steps look equal. Blends stay clean instead of muddy, with no flat plateau at a palette stop.',
+        `Band colours are a [Catmull-Rom spline](${W('Catmull%E2%80%93Rom_spline')}) through four palette colours in the [Oklab](https://bottosson.github.io/posts/oklab/) colour space, where equal steps look equal. Blends stay clean instead of muddy, with no flat plateau at a palette stop.`,
       ],
       [
         'Baked texture',
-        'The finished clouds are stored as one mipmapped texture, so drawing the planet costs one texture lookup per pixel.',
+        `The finished clouds are stored as one [mipmapped](${W('Mipmap')}) texture, so the folded bands cost one texture lookup per pixel.`,
       ],
     ],
   },
   flow: {
-    intro: 'The bands are folded by really moving the gas along a wind field, an idea from S. Cameron’s "gaseous-giganticus".',
+    intro:
+      'The bands are folded by really moving the gas along a wind field, an idea from S. Cameron’s [gaseous-giganticus](https://github.com/smcameron/gaseous-giganticus).',
     techniques: [
       [
         'Stream function',
-        'One scalar field holds the jets, noise eddies and storms. The wind is its curl on the sphere, which has no divergence by construction (curl noise).',
+        `One scalar field (a [stream function](${W('Stream_function')})) holds the jets, noise eddies and storms. The wind is its curl on the sphere, which has no divergence by construction ([curl noise](${CURL_NOISE})).`,
       ],
       [
         'Origin map',
-        'For every texel a short backward step along the wind finds where its gas was a moment ago (semi-Lagrangian advection, midpoint rule). Composing many such steps maps each texel to its origin, and the colours are looked up there once.',
+        `For every texel a short backward step along the wind finds where its gas was a moment ago ([semi-Lagrangian](${SEMI_LAGRANGIAN}) advection, [midpoint rule](${W('Midpoint_method')})). Composing many such steps maps each texel to its origin, and the colours are looked up there once.`,
       ],
       [
         'Chaotic mixing',
-        'A steady wind only shears gas along fixed streamlines. Switching between a few wind fields during the run stretches and folds it, which makes the curls and filaments.',
+        `A steady wind only shears gas along fixed streamlines. Switching between a few wind fields during the run stretches and folds it ([chaotic mixing](${W('Chaotic_mixing')})), which makes the curls and filaments.`,
       ],
       [
         'Flow-map streaks',
-        'Fine streaks slide along the jets while the planet is shown. Two copies half a cycle apart are cross-faded, so the texture never stretches without end.',
+        `Fine streaks slide along the jets while the planet is shown. Two copies half a cycle apart are cross-faded, so the texture never stretches without end (a [flow map](${FLOW_MAP})).`,
       ],
     ],
   },
@@ -267,7 +296,7 @@ const GAS: Partial<Record<StepId, Tech>> = {
     techniques: [
       [
         'Seeded by index',
-        'A storm depends only on the seed and its own index, so another count keeps the storms both counts share. The first is the major vortex; the others sit in separate latitude belts.',
+        `A storm depends only on the seed and its own index, so another count keeps the storms both counts share. The first is the major vortex, like the [Great Red Spot](${W('Great_Red_Spot')}); the others are smaller, each at its own seeded latitude.`,
       ],
       [
         'Shielded vortices',
@@ -275,9 +304,12 @@ const GAS: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Spiral arms',
-        'Two arms of dye start across the core. The centre turns faster than the rim (differential rotation), which winds them into a spiral.',
+        `Two arms of dye start across the core. The centre turns faster than the rim ([differential rotation](${W('Differential_rotation')})), which winds them into a spiral.`,
       ],
-      ['Polar caps', 'Each pole gets a seeded cluster of cyclones, as Juno saw on Jupiter, or a hexagonal jet as on Saturn.'],
+      [
+        'Polar caps',
+        `Each pole gets a seeded cluster of cyclones, as [Juno saw on Jupiter](${W('Atmosphere_of_Jupiter#Circumpolar_cyclones')}), or a hexagonal jet like [Saturn’s hexagon](${W('Saturn%27s_hexagon')}).`,
+      ],
     ],
   },
   light: {
@@ -285,7 +317,10 @@ const GAS: Partial<Record<StepId, Tech>> = {
     techniques: [
       AXIS,
       ['Equatorial plane', 'The equator lies perpendicular to the spin axis. The cloud bands stay at their latitudes as the planet tilts.'],
-      ['Day and night', 'The angle between the surface normal and the direction to the sun determines which side receives direct light.'],
+      [
+        'Day and night',
+        `The angle between the surface normal and the direction to the sun determines which side receives direct light ([Lambert’s cosine law](${W('Lambert%27s_cosine_law')})).`,
+      ],
     ],
   },
   orbit: SOLID.orbit,
@@ -298,7 +333,7 @@ const GAS: Partial<Record<StepId, Tech>> = {
       ],
       [
         'One fragment shader',
-        'The planet is a sphere drawn by a shader that reads that texture and adds fine streaks, storm interiors, polar caps, ring and moon shadows and air.',
+        'The planet is a sphere drawn with [three.js](https://threejs.org/) by one fragment shader that reads that texture and adds fine streaks, storm interiors, polar caps, ring and moon shadows and air.',
       ],
       [
         'Canonical and cosmetic',

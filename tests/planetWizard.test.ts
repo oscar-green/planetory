@@ -27,7 +27,7 @@ import {
   withCount,
   wizardQuery,
 } from '../lab/viewer/wizard/steps.js'
-import { techFor } from '../lab/viewer/wizard/tech.js'
+import { techFor, techParts } from '../lab/viewer/wizard/tech.js'
 
 const solid = newWorld('continents', 7)
 const withSeed = (world: WorldDescription, seed: number): WorldDescription => ({ ...world, seed })
@@ -197,8 +197,25 @@ test('every step before the reveal explains how it works, with named techniques'
       assert.ok(tech.intro.length > 20 && tech.techniques.length >= 3, `${kind} ${step.id}`)
       for (const [name, text] of tech.techniques) assert.ok(name && text.length > 40 && text.endsWith('.'), `${kind} ${step.id}: ${name}`)
       assert.equal(new Set(tech.techniques.map(([name]) => name)).size, tech.techniques.length)
+      // Links are written `[label](https://…)`: each parses, and no bracket is left in the text shown.
+      for (const text of [tech.intro, ...tech.techniques.map(([, note]) => note)])
+        for (const part of techParts(text)) {
+          if (typeof part === 'string') assert.doesNotMatch(part, /\]\(|\[[^\]]*\]$/, `${kind} ${step.id}: ${part}`)
+          else assert.ok(part[0] && new URL(part[1]).protocol === 'https:', `${kind} ${step.id}: ${part[1]}`)
+        }
     }
   }
+})
+
+test('how it works splits its text into plain runs and links', () => {
+  assert.deepEqual(techParts('No links here.'), ['No links here.'])
+  assert.deepEqual(techParts('See [value noise](https://example.org/a_(b)#c,_d), then fBm ([paper](https://example.org/e)).'), [
+    'See ',
+    ['value noise', 'https://example.org/a_(b)#c,_d'],
+    ', then fBm (',
+    ['paper', 'https://example.org/e'],
+    ').',
+  ])
 })
 
 test('every option of every choice changes what the renderer builds and survives the address', () => {

@@ -22,7 +22,11 @@ Every step but the reveal has technical notes, **How it works**
 (`lab/viewer/wizard/tech.ts`): a sentence of context and the named techniques
 the package uses for that layer of the real planet (not for the wizard's
 illustrations), short enough to read in the step and specific enough to look
-up.
+up. A note links its terms and sources where they appear in the sentence,
+written `[label](https://…)` in the text: Wikipedia for a concept, the paper or
+its open implementation for a method, the project for a library. Links open in
+a new tab. A note must describe what the code does; when a generator or shader
+changes, its note changes with it.
 
 On a desktop the left column holds the step card at the top and How it works
 at the bottom. The card is the same size on every step, the tallest any step of

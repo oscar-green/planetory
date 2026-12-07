@@ -285,6 +285,18 @@
   color: var(--muted);
   line-height: 1.45;
 }
+/* Links to sources and further reading: part of the sentence until hovered. */
+.wz-tech-body a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 2px;
+}
+.wz-tech-body a:hover,
+.wz-tech-body a:focus-visible {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
 /* Phones: the card's two tabs, the step or how it works. */
 .wz-tabs {
   display: flex;

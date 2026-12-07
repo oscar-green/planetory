@@ -63,7 +63,7 @@ import {
   type StepId,
   type WizardAddress,
 } from './steps.js'
-import { techFor, type Tech } from './tech.js'
+import { techFor, techParts, type Tech } from './tech.js'
 
 /*
  * The wizard: one front door that explains how a planet is made, one layer at
@@ -284,10 +284,15 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     }
   }
   setTechOpen(techOpen)
+  /** A note's text, its links opening in a new tab. */
+  const techText = (text: string) =>
+    techParts(text).map(part =>
+      typeof part === 'string' ? part : el('a', { href: part[1], target: '_blank', rel: 'noopener noreferrer', text: part[0] }),
+    )
   function techBody(tech: Tech) {
     const list = el('dl', { class: 'wz-tech-list' })
-    for (const [name, text] of tech.techniques) list.append(el('dt', { text: name }), el('dd', { text }))
-    return el('div', { class: 'wz-tech-body' }, el('p', { class: 'wz-text', text: tech.intro }), list)
+    for (const [name, text] of tech.techniques) list.append(el('dt', { text: name }), el('dd', {}, ...techText(text)))
+    return el('div', { class: 'wz-tech-body' }, el('p', { class: 'wz-text' }, ...techText(tech.intro)), list)
   }
   /** Buttons over the drawing: each sheet of All layers, and each legend row of a plate, opens its step. */
   const hits = el('nav', { class: 'wz-hits', 'aria-label': 'Layers in the drawing' })
