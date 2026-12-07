@@ -1664,22 +1664,16 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     drawn = 1,
   ) {
     c.lineCap = 'round'
-    c.strokeStyle = rgba(BG, 0.85 * a)
-    c.lineWidth = 3
+    c.strokeStyle = rgba(colour, a * 0.85)
+    c.lineWidth = 0.8
     c.beginPath()
     c.moveTo(l.ax, l.ay)
     c.lineTo(l.ex, l.ey)
-    c.stroke()
-    c.strokeStyle = rgba(colour, a * 0.85)
-    c.lineWidth = 0.8
     c.stroke()
     c.beginPath()
     c.arc(l.ax, l.ay, 2.6 * Math.min(1, drawn * 5), 0, Math.PI * 2)
     c.fillStyle = rgba(colour, a)
     c.fill()
-    c.strokeStyle = rgba(BG, a)
-    c.lineWidth = 1
-    c.stroke()
   }
 
   /* ------------------------------------------------------------- sheets --- */
