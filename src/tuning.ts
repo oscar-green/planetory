@@ -62,6 +62,7 @@ export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody) {
       ['uLandWater', land.water],
       ['uLandLight', land.light],
       ['uSettlements', land.lights],
+      ['uSeaGlow', land.glow],
     ] as const) {
       const texture = uniforms[name]?.value
       if (!(texture instanceof THREE.DataTexture)) continue

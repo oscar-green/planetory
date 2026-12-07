@@ -55,6 +55,7 @@ export function createLandDetail() {
     water: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     light: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     lights: blank(THREE.NearestFilter, [0, 0, 0, 0]),
+    glow: blank(THREE.LinearFilter, [0, 0, 128, 128]),
   }
   const uniforms = {
     uRivers: { value: empty.rivers as THREE.Texture },
@@ -62,8 +63,10 @@ export function createLandDetail() {
     uLandLight: { value: empty.light as THREE.Texture },
     /** The settlement map night lights draw from (settlements.ts). */
     uSettlements: { value: empty.lights as THREE.Texture },
+    /** The sea-glow map bioluminescent seas draw from (seaGlow.ts). */
+    uSeaGlow: { value: empty.glow as THREE.Texture },
   }
-  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights]
+  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights, empty.glow]
   function map(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, filter: THREE.MagnificationTextureFilter) {
     const texture = new THREE.DataTexture(pixels, width, height)
     texture.wrapS = THREE.RepeatWrapping
@@ -80,12 +83,23 @@ export function createLandDetail() {
     /** Uploads to stage with the surface. */
     install(data: PlanetPixels): THREE.Texture[] {
       const land: LandMaps | undefined = data.land
-      if (!land) return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value, uniforms.uSettlements.value]
+      const all = () => [
+        uniforms.uRivers.value,
+        uniforms.uLandWater.value,
+        uniforms.uLandLight.value,
+        uniforms.uSettlements.value,
+        uniforms.uSeaGlow.value,
+      ]
+      if (!land) return all()
       uniforms.uRivers.value = map(land.rivers, data.width, data.height, THREE.NearestFilter)
       uniforms.uLandWater.value = map(land.water, data.width, data.height, THREE.LinearFilter)
       uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * 3, THREE.LinearFilter)
       uniforms.uSettlements.value = map(land.lights, data.width, data.height, THREE.NearestFilter)
-      return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value, uniforms.uSettlements.value]
+      uniforms.uSeaGlow.value = map(land.glow, data.width, data.height, THREE.LinearFilter)
+      // Cosmetic only: its mips light the underside of cloud with a wide, soft glow.
+      uniforms.uSeaGlow.value.minFilter = THREE.LinearMipmapLinearFilter
+      uniforms.uSeaGlow.value.generateMipmaps = true
+      return all()
     },
     dispose() {
       textures.forEach(texture => texture.dispose())
@@ -306,10 +320,11 @@ vec3 riverLines(vec2 uv, vec3 n, float pxPerCell) {
 }
 /**
  * Lakes, rivers, wetlands and dry beds over finished land albedo. frozen: ice
- * or snow cover 0..1; dry: desert look 0..1. gloss returns wet area for glint.
+ * or snow cover 0..1; dry: desert look 0..1. wet returns open water for glint (x), the flat lake
+ * surface (y) and the river cover glowing night water reads (z).
  */
 vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, float frozen, float dry, float footprint,
-    out vec2 wet) {
+    out vec3 wet) {
   float pxPerCell=${f((Math.PI * 2) / 1024)}/max(footprint,1e-7);
   float lake=0.0;
   if(waterMap.r>0.01) {
@@ -370,8 +385,11 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   // Snow-covered lakes all but vanish under the snow instead of reading as flat pale blobs.
   lake*=(1.0-dry)*(1.0-lakeIce*0.85);
   land=mix(land,lakeColour,${lookLiteral('lakes', 'lake')});
-  // x: open water for glint, y: flat water surface.
-  wet=vec2(max(lake,river*(1.0-dry))*(1.0-frozen),lake);
+  // Night glow follows the big rivers more than their creeks; unresolved, the mean cover.
+  float glowing=mix(min(waterMap.a,0.6)*0.6,lines.x*mix(0.25,1.0,smoothstep(0.1,0.7,lines.y)),lineWeight)
+    *(1.0-smoothstep(0.55,0.95,frozen)*(1.0-lines.y*0.6))*(1.0-0.7*dry);
+  // x: open water for glint, y: flat water surface, z: glowing river cover.
+  wet=vec3(max(lake,river*(1.0-dry))*(1.0-frozen),lake,glowing);
   return land;
 }
 #endif

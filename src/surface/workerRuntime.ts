@@ -19,6 +19,7 @@ import {
   type LandMaps,
   type LandTiming,
 } from './landMaps.js'
+import { buildSeaGlow } from './seaGlow.js'
 import { buildSettlements, settlementPalette } from './settlements.js'
 
 /** A band of field rows for a helper worker; solid bands carry the world's plan. */
@@ -98,7 +99,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   const field = data.field as Uint8Array,
     biomes = data.biomes!,
     sea = body.terrain.sea
-  const { rivers, water, shading, smooth } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
+  const { rivers, water, shading, smooth, outflow } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
   const drained = performance.now()
   const relief = shadingRelief(shading, sea)
   const pool = helpersFailed ? [] : helpers.slice(0, helperCount())
@@ -120,6 +121,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   const palette = settlementPalette(body.palette)
   const { width, height } = data
   const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed: body.terrain.seed, palette }).map
+  const glow = buildSeaGlow({ smooth, outflow, width, height, sea, seed: body.terrain.seed })
   const settled = performance.now()
   let bands: { first: number; end: number; rows: Uint8Array }[]
   if (!helped) bands = local()
@@ -137,6 +139,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     water,
     light: assembleLight(bands, reliefTile(shading, data.width, data.height, sea)),
     lights,
+    glow,
   }
   // Horizons overlap the settlements on helpers; this is the wait after them.
   return { maps, timing: { drainage: drained - started, settlements: settled - drained, horizons: performance.now() - settled } }
@@ -204,6 +207,7 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
                   water: data.land.water.slice(),
                   light: data.land.light.slice(),
                   lights: data.land.lights.slice(),
+                  glow: data.land.glow.slice(),
                 },
               }
             : {}),
@@ -219,7 +223,7 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       data.air = air?.tables
       data.airKey = air?.key
       const landBuffers = data.land
-        ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer]
+        ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer, data.land.glow.buffer]
         : []
       self.postMessage(
         { data, timing },
