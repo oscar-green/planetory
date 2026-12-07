@@ -38,8 +38,8 @@ export const LAVA_MEAN_SCALE = 0.5
 const LAVA_OFFSET = 0.42
 /** Crust rafts on the rivers: their frequency (per radian), how far they drift per cycle (in their own size) and cycles per wrap of shared time. */
 const RAFT_FREQUENCY = 360,
-  RAFT_STEP = 0.6,
-  RAFT_CYCLES = 300
+  RAFT_STEP = 0.5,
+  RAFT_CYCLES = 75
 /** Share of dry land the seas cover: at least, and at most. */
 export const LAVA_SEA_SHARE = [0.015, 0.045] as const
 
@@ -1031,7 +1031,7 @@ vec3 lavaSurface(vec3 land, vec3 n, vec2 uv, float footprint, out vec3 light, ou
   float heat=mix(nearHeat,rivers.y,lineWeight)*mix(0.8,1.0,activity);
   float t=uNightTime*LAVA_CYCLE;
   // Slow pulses travel down the channels: phase follows heat, which falls downstream.
-  float pulse=1.0+0.15*sin(heat*30.0-t*240.0)*lineWeight;
+  float pulse=1.0+0.08*sin(heat*30.0-t*120.0)*lineWeight;
   // Close up, crust rafts ride the molten surface downstream, torn by bright seams;
   // the banks are crusted. Unresolved, both are their mean, as the bake assumes.
   float raftPixel=footprint*${f(RAFT_FREQUENCY)};
@@ -1044,10 +1044,10 @@ vec3 lavaSurface(vec3 land, vec3 n, vec2 uv, float footprint, out vec3 light, ou
     float drift=uNightTime*${f(RAFT_CYCLES / NIGHT_PERIOD_SECONDS)};
     float p1=fract(drift),p2=fract(drift+0.5);
     vec3 q=n*${f(RAFT_FREQUENCY)}+uCloudSeed*3.0;
-    float r1=terrainNoise(q-downstream*p1*${f(RAFT_FREQUENCY * RAFT_STEP)});
-    float r2=terrainNoise(q-downstream*p2*${f(RAFT_FREQUENCY * RAFT_STEP)}+5.3);
+    float r1=terrainNoise(q-downstream*p1*${f(RAFT_STEP)});
+    float r2=terrainNoise(q-downstream*p2*${f(RAFT_STEP)}+5.3);
     float raft=mix(r1,r2,abs(p1*2.0-1.0));
-    rafts=mix(rafts,smoothstep(0.38,0.68,raft),raftResolved);
+    rafts=mix(rafts,smoothstep(0.32,0.72,raft),raftResolved);
   }
   // Hotter lava stays open; cooler lava crusts over. The bank is crusted too.
   float crusted=rafts*(1.0-0.6*smoothstep(0.7,1.0,heat))*(1.0-0.4*rivers.w);
