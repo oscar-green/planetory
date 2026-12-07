@@ -280,7 +280,15 @@ const GAS: Partial<Record<StepId, Tech>> = {
       ['Polar caps', 'Each pole gets a seeded cluster of cyclones, as Juno saw on Jupiter, or a hexagonal jet as on Saturn.'],
     ],
   },
-  orbit: { intro: SOLID.orbit!.intro, techniques: [...SOLID.orbit!.techniques, AXIS] },
+  light: {
+    intro: 'The cloud bands follow the equator. Changing the tilt turns the bands and poles together.',
+    techniques: [
+      AXIS,
+      ['Equatorial plane', 'The equator lies perpendicular to the spin axis. The cloud bands stay at their latitudes as the planet tilts.'],
+      ['Day and night', 'The angle between the surface normal and the direction to the sun determines which side receives direct light.'],
+    ],
+  },
+  orbit: SOLID.orbit,
   layers: {
     intro: 'How the layers become one picture.',
     techniques: [

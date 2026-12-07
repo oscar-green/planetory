@@ -9,7 +9,7 @@ export const manifest = {
 }
 
 const SOLID_STEPS = ['seed', 'plates', 'terrain', 'climate', 'water', 'light', 'air', 'weather', 'orbit', 'layers']
-const GAS_STEPS = ['seed', 'bands', 'flow', 'storms', 'orbit', 'layers']
+const GAS_STEPS = ['seed', 'bands', 'flow', 'storms', 'light', 'orbit', 'layers']
 /** Address keys that are view state, not the world. */
 const VIEW_KEYS = new Set(['mute', 'wizard', 'view', 'time', 'speed', 'zoom', 'q', 'quality', 'play', 'sky', 'off'])
 const worldOf = url =>

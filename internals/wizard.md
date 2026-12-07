@@ -7,8 +7,8 @@ A world in the address opens the editor. `wizard=<step>` opens a shared step; in
 start at the first step. The editor's **New planet** button keeps the kind and
 chooses a new seed. **All layers** and **Skip to editor** remain available.
 
-Solid steps cover seed, plates, terrain, climate, water, light, air, weather,
-companions and all layers. Gas steps cover seed, bands, flow, storms, companions
+Solid steps cover seed, plates, terrain, climate, water, axis, air, weather,
+companions and all layers. Gas steps cover seed, bands, flow, storms, axis, companions
 and all layers. No step asks for the seed: an address with no world gets the
 first kind and a random seed, written to the address at once so a refresh shows
 the same planet; the seed can be set in the editor. Choices edit the world
@@ -115,12 +115,10 @@ exactly, and lines on screen never lose opacity.
   the same clock: lines only the new world has draw in while lines only the old
   one had draw back, and lines both share stay where they are.
 - Layers whose data a change leaves alone do not move at all.
-- On the moons step the plate turns to a ringed-planet view: the ring plane
-  seen 20° from its edge, the bands drawn as bands (a light fill and fine lines,
-  gaps open) passing behind the globe and in front of it, the rings' shadow
-  hatched on the lit globe. The sun turns with the view, so the same side stays
-  lit. Leaving the step turns back to the planet's own pose, so the reveal
-  lands on it.
+- Every globe step shows the spin axis at the selected angle from vertical.
+  Only the Axis step changes that angle. The view looks about 20° above the
+  equator so the ring plane stays visible. On the moons step the globe
+  resizes to fit its companions. The reveal rolls up into the editor's pose.
 
 Reduced motion cuts straight to the new drawing, still without text.
 

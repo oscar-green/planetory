@@ -93,8 +93,6 @@ const FADE_MS = 520
 const DRAW_IN_MS = 1100
 /** Globe to sheets (or back) from end to end. */
 const FOLD_MS = 1400
-/** Duration of the turn into the view that shows axial tilt. */
-const AXIS_VIEW_MS = 700
 
 const LONG_TITLES: Record<LayerId, string> = {
   seed: 'Planet type',
@@ -297,6 +295,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const stage = el('div', { class: 'wz-stage' }, canvas, hits, controls)
   root.classList.add('wizard')
   root.replaceChildren(head, stage, styleDialog)
+  const controlRadius = parseFloat(getComputedStyle(skipButton).borderTopLeftRadius)
   const ctx = canvas.getContext('2d')!
   warmHatching()
   const context = document.createElement('canvas')
@@ -319,8 +318,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   let reveal: { start: number; ready?: number; left?: boolean } | undefined
   /** Smoothed globe radius on the plate (it shrinks to fit orbits). */
   let radius = 0
-  /** Interpolate the camera on entry to and exit from the Axis and Moons steps. */
-  let axisTurn = { from: 0, to: 0, at: 0 }
   /** The layer button under the pointer or keyboard focus, highlighted on the canvas. */
   let hot: LayerId | undefined
   let clicked: LayerId | undefined
@@ -1384,24 +1381,16 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (animating) invalidate()
   }
 
-  function axisViewAmount(now: number) {
-    const want = address?.step === 'orbit' || address?.step === 'light' ? 1 : 0
-    const at = () => axisTurn.from + (axisTurn.to - axisTurn.from) * ease(clamp01((now - axisTurn.at) / AXIS_VIEW_MS))
-    if (want !== axisTurn.to) axisTurn = { from: at(), to: want, at: now }
-    return still() ? want : at()
-  }
-  /** The plate's globe this frame for a layer step: its geometry, axis view, pose and map (the radius eases here). */
-  function plateView(now: number, g: ReturnType<typeof geometry>, step: StepId) {
+  /** All layer steps show the same projected pole angle. Only the radius changes to fit orbits. */
+  function plateView(g: ReturnType<typeof geometry>, step: StepId) {
     const base = plateGeometry(g)
     const target = plateRadius(base, g, step)
     // A morph resizes on its own eased clock; a step change eases the radius here.
     if (!radius || still() || current) radius = target
     radius += (target - radius) * 0.18
     if (Math.abs(target - radius) < 0.3) radius = target
-    const axisView = axisViewAmount(now)
-    const real = heldView ?? pose()
-    const P = axisView > 0 ? blendPose(real, axisViewPose(real), axisView) : real
-    return { base, target, axisView, P, map: new GlobeMap(base.cx, base.cy, radius).turn(P) }
+    const P = axisViewPose(heldView ?? pose())
+    return { base, target, P, map: new GlobeMap(base.cx, base.cy, radius).turn(P) }
   }
   /**
    * A layer step's plate. `keep` below 1 draws the plate's own marks back (the
@@ -1414,10 +1403,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     dpr: number,
     step: StepId = address!.step,
     keep = 1,
-    view = plateView(now, g, step),
+    view = plateView(g, step),
     started = stepStarted,
   ) {
-    const { base, target, axisView, map } = view
+    const { base, target, map } = view
     const active = Math.max(0, layers.indexOf(step as LayerId))
     const activeId = layers[active]
     const drawIn = still() ? 1 : ease(clamp01((now - started) / DRAW_IN_MS))
@@ -1443,10 +1432,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     }
     // Context (every layer but the active one, the axis and the legend) is drawn on its own canvas and
     // composited, settled or not, so a morph's frames and the settled drawing are made the same way.
-    const turning = (axisView > 0 && axisView < 1) || keep < 1
-    const key = [shownKey, step, g.W, g.H, radius.toFixed(2), dpr, axisView, hot].join()
-    if (current || turning || key !== contextKey) {
-      contextKey = current || turning ? '' : key
+    const changing = current || keep < 1
+    const key = [shownKey, step, g.W, g.H, radius.toFixed(2), dpr, hot].join()
+    if (changing || key !== contextKey) {
+      contextKey = changing ? '' : key
       cctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       cctx.clearRect(0, 0, g.W, g.H)
       drawGlobe(cctx, drawn, map, { ...options, part: 'context' })
@@ -1457,7 +1446,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     ctx.drawImage(context, 0, 0)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     drawGlobe(ctx, drawn, map, { ...options, part: 'focus' })
-    if (current || turning) return true
+    if (changing) return true
     const moving = activeId === 'weather' || activeId === 'flow'
     return drawIn < 1 || refresh < 1 || radius !== target || (moving && !still() && frozen === undefined)
   }
@@ -1523,7 +1512,9 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       if (row.id === hot && keep >= 1) {
         c.strokeStyle = rgba(ACC, alpha * 0.45)
         c.lineWidth = 1
-        c.strokeRect(base.legendX - 3.5, row.y - 12.5, base.legendW + 7, rowH - 4)
+        c.beginPath()
+        c.roundRect(base.legendX - 3.5, row.y - 12.5, base.legendW + 7, rowH - 4, controlRadius)
+        c.stroke()
       }
       badge(c, base.legendX + 9, row.y, k + 1, colour, a, keep)
       label(c, LONG_TITLES[row.id], base.legendX + 26, row.y, colour, a, 'left', `${on ? 600 : 500} 13px system-ui, sans-serif`)
@@ -1686,7 +1677,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       F.from = u
       F.at = now
     }
-    const view = plateView(now, g, F.step)
+    const view = plateView(g, F.step)
     const keep = 1 - ease(clamp01(u / 0.2))
     if (keep > 0) drawPlate(now, g, dpr, F.step, keep, view, F.started)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)

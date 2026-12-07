@@ -154,7 +154,7 @@ test('the wizard globe is turned exactly as the renderer turns the planet', () =
   }
 })
 
-test('the Axis and orbit previews show the selected tilt as the angle of the pole from vertical', () => {
+test('the globe previews show the selected tilt as the angle of the pole from vertical', () => {
   for (const world of [solid, gas]) {
     for (const option of ['lower', 'default', 'higher']) {
       const r = resolveWorld(choose(world, 'tilt', option))
@@ -172,10 +172,14 @@ test('solid and gas worlds get their own steps, ending with all layers and the r
   )
   assert.deepEqual(
     stepsFor(gas).map(s => s.id),
-    ['seed', 'bands', 'flow', 'storms', 'orbit', 'layers', 'reveal'],
+    ['seed', 'bands', 'flow', 'storms', 'light', 'orbit', 'layers', 'reveal'],
   )
   for (const kind of WORLD_KINDS) {
     const steps = stepsFor(newWorld(kind.id, 1))
+    assert.deepEqual(
+      steps.filter(step => step.choices.some(choice => choice.id === 'tilt')).map(step => step.id),
+      ['light'],
+    )
     for (const step of steps) assert.ok(step.choices.length <= 3, `${kind.id} ${step.id} has at most three choices`)
   }
 })

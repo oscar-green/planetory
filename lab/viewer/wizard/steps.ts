@@ -48,6 +48,22 @@ const RINGS: Choice = {
 }
 const TILT: Choice = { id: 'tilt', label: 'Tilt', options: relative('Upright', 'Steep') }
 
+const AXIS: Step = {
+  id: 'light',
+  title: 'Axis',
+  short: 'Axis',
+  text: 'The planet spins around the line through its poles. Choose how far that axis tilts.',
+  choices: [TILT],
+}
+
+const ORBIT: Step = {
+  id: 'orbit',
+  title: 'Moons and rings',
+  short: 'Moons',
+  text: 'Moons and rings circle in the plane of the equator and cast shadows on the planet.',
+  choices: [MOONS, RINGS],
+}
+
 const SOLID: Step[] = [
   {
     id: 'seed',
@@ -108,13 +124,7 @@ const SOLID: Step[] = [
       },
     ],
   },
-  {
-    id: 'light',
-    title: 'Axis',
-    short: 'Axis',
-    text: 'The planet spins around the line through its poles. Choose how far that axis tilts.',
-    choices: [TILT],
-  },
+  AXIS,
   {
     id: 'air',
     title: 'Atmosphere',
@@ -132,13 +142,7 @@ const SOLID: Step[] = [
       { id: 'storms', label: 'Storms', options: relative('Calm', 'Stormy') },
     ],
   },
-  {
-    id: 'orbit',
-    title: 'Moons and rings',
-    short: 'Moons',
-    text: 'Moons and rings circle in the plane of the equator and cast shadows on the planet.',
-    choices: [MOONS, RINGS],
-  },
+  ORBIT,
 ]
 
 const GAS: Step[] = [
@@ -167,7 +171,8 @@ const GAS: Step[] = [
     text: 'Long-lived storms sit between the jets and turn the bands around them.',
     choices: [{ id: 'stormCount', label: 'Storms', count: 'stormCount', noun: 'storms' }],
   },
-  { ...SOLID[8], choices: [MOONS, RINGS, TILT] },
+  AXIS,
+  ORBIT,
 ]
 
 const FINAL: Step[] = [

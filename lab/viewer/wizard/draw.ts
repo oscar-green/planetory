@@ -1299,6 +1299,7 @@ export function drawLayer(ctx: CanvasRenderingContext2D, id: LayerId, p: Prepare
     return
   }
   if (!p) return
+  if (id === 'light') return drawLight(ctx, p, m, look)
   if (p.blueprint.body === 'solid')
     switch (id) {
       case 'plates':
@@ -1309,8 +1310,6 @@ export function drawLayer(ctx: CanvasRenderingContext2D, id: LayerId, p: Prepare
         return drawClimate(ctx, p, m, look)
       case 'water':
         return drawWater(ctx, p, m, look)
-      case 'light':
-        return drawLight(ctx, p, m, look)
       case 'air':
         return drawAir(ctx, p, m, look)
       case 'weather':
@@ -1358,7 +1357,7 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
   const activeId = o.layers[o.active]
   const order: LayerId[] =
     p?.blueprint.body === 'gas'
-      ? ['seed', 'bands', 'flow', 'storms', 'air', 'orbit']
+      ? ['seed', 'bands', 'flow', 'storms', 'light', 'air', 'orbit']
       : ['seed', 'climate', 'terrain', 'plates', 'water', 'light', 'weather', 'air', 'orbit']
   const reached = (id: LayerId) => {
     const k = o.layers.indexOf(id)
@@ -1381,7 +1380,7 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
       age: o.neutral ? 3 : age,
     }
   }
-  const lightOn = reached('light') && p?.blueprint.body === 'solid'
+  const lightOn = reached('light')
   if (wanted('orbit') && p) drawOrbits(ctx, p, m, lookOf('orbit'), 'back')
   const keep = o.keep ?? 1
   if (d && part !== 'focus') {
