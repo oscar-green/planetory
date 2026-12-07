@@ -32,7 +32,7 @@ export function night(options: Partial<PlanetNight>): PlanetNight {
 }
 
 /** Shared time wraps here; night motion only uses periodic functions of it. */
-const NIGHT_PERIOD_SECONDS = 7200
+export const NIGHT_PERIOD_SECONDS = 7200
 
 export function nightUniforms(features: PlanetNight) {
   return {

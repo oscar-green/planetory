@@ -55,7 +55,7 @@ export function createLandDetail() {
     water: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     light: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     lights: blank(THREE.NearestFilter, [0, 0, 0, 0]),
-    lava: blank(THREE.LinearFilter, [0, 0, 0, 0, 0, 0, 0, 0], 2),
+    lava: blank(THREE.LinearFilter, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 3),
   }
   const uniforms = {
     uRivers: { value: empty.rivers as THREE.Texture },
@@ -63,7 +63,7 @@ export function createLandDetail() {
     uLandLight: { value: empty.light as THREE.Texture },
     /** The settlement map night lights draw from (settlements.ts). */
     uSettlements: { value: empty.lights as THREE.Texture },
-    /** The lava map (lava.ts): channel lines above, read by texel; the area tile below, filtered and mipmapped. */
+    /** The lava map (lava.ts): the area tile on top, filtered and mipmapped; channel lines below, read by texel. */
     uLavaMap: { value: empty.lava as THREE.Texture },
   }
   const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights, empty.lava]
@@ -96,7 +96,7 @@ export function createLandDetail() {
       uniforms.uLandWater.value = map(land.water, data.width, data.height, THREE.LinearFilter)
       uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * 3, THREE.LinearFilter)
       uniforms.uSettlements.value = map(land.lights, data.width, data.height, THREE.NearestFilter)
-      uniforms.uLavaMap.value = map(land.lava, data.width, data.height * 2, THREE.LinearFilter, true)
+      uniforms.uLavaMap.value = map(land.lava, data.width / 2, (data.height * 3) / 2, THREE.LinearFilter, true)
       return all()
     },
     dispose() {

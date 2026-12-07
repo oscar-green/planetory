@@ -49,7 +49,7 @@ export const LIGHT_TILE_HEIGHT = 256
  *   north-east, north, ... south-east); tile 2 holds the shading height's east/north slope (R, G) and
  *   ruggedness (B, local relief range).
  * - lights (texel fetch only, field size): the settlement map for night lights (settlements.ts).
- * - lava (field width, twice its height): the lava map's line and area tiles (lava.ts).
+ * - lava (half the field's width, 1.5 times its height): the lava map's area and line tiles (lava.ts).
  */
 export type LandMaps = {
   version: number
@@ -75,7 +75,7 @@ export function validLandMaps(value: unknown, width: number, height: number): va
     v.lights instanceof Uint8Array &&
     v.lights.length === width * height * 4 &&
     v.lava instanceof Uint8Array &&
-    v.lava.length === width * height * 8
+    v.lava.length === width * height * 3
   )
 }
 

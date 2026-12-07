@@ -134,6 +134,7 @@ void main() {
   float terrainLift=0.0;
   vec4 landIce=vec4(0.0);
   vec3 lavaLight=vec3(0.0);
+  float lavaPool=0.0;
   // Land detail is skipped where the pixel is entirely water.
   if(coast>0.0) {
     // Crisp, climate-driven biome edges and variation inside each biome, over
@@ -197,7 +198,7 @@ void main() {
       uDesert*max(smoothstep(0.32,0.12,field.g),1.0-uVegetation),surfaceFootprint,landWet);
     landRelief*=1.0-max(landWet.x,landWet.y);
 #endif
-${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts).\n    if(uLava>0.0) landIce.rgb=lavaSurface(landIce.rgb,n,uv,surfaceFootprint,lavaLight);' : ''}
+${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts).\n    if(uLava>0.0) landIce.rgb=lavaSurface(landIce.rgb,n,uv,surfaceFootprint,lavaLight,lavaPool);' : ''}
     land=gradeLand(landIce.rgb,shift*0.35+(macro-0.5)*0.1,clamp(detail*0.7+hills.x*0.3,0.0,1.0));
   }
   vec3 water=vec3(0.0);
@@ -249,6 +250,7 @@ ${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts
   // Valleys carved by the drainage and flat lakes; only the lighting sees them.
   reliefHeight=landReliefHeight(h,landWater,landWet.y);
 #endif
+${night ? '  // Melt lies flat over carved valleys.\n  reliefHeight=mix(reliefHeight,h,lavaPool);' : ''}
 #ifdef PLANET_LIMB_FIX
   // Toward the limb one pixel spans several field texels and the bump normal
   // turns to noise, a dotted dark rim: fade it out above about a texel.
@@ -256,7 +258,7 @@ ${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts
 #else
   vec3 normal=bumpNormal(n,reliefHeight,0.034*coast);
 #endif
-  vec3 reliefGrad=landRelief*coast*(1.0-biome.a*0.7);
+  vec3 reliefGrad=landRelief*coast*(1.0-biome.a*0.7)${night ? '*(1.0-lavaPool)' : ''};
   normal=normalize(normal-(reliefGrad-n*dot(reliefGrad,n))*3.0);
   // Air wraps light a little past the terminator and reddens it there.
   float wrap=groundWrap();
