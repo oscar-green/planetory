@@ -80,7 +80,7 @@ system.update(camera, seconds)
 
 ## An independent companion plane
 
-`companionPlane` is the normal to the shared ring and moon-orbit plane, in system space. Supply a finite, nonzero vector; it is normalized on every update. The ring's shadow and the planet's shadow on the ring use this plane too. Without it, companions use the world's tilted equator, even when you supply `orientation`.
+`companionPlane` is the normal to the shared ring and moon-orbit plane, in system space. Supply a finite, nonzero vector; it is normalized on every update. The ring's shadow and the planet's shadow on the ring use this plane too. The system tilts the world's equatorial frame onto the requested normal by the shortest rotation, preserving its orbital phase reference; supplying the default normal leaves moon positions unchanged. Without it, companions use the world's tilted equator, even when you supply `orientation`.
 
 ```js
 const companionPlane = new THREE.Vector3(0, 1, 0)

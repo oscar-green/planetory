@@ -37,7 +37,7 @@ export type PlanetSystemOptions = {
   body?: PlanetBody
   /** Planet-local to system-frame orientation, read each update instead of the world's axis and spin. Keep and mutate this quaternion. */
   orientation?: THREE.Quaternion
-  /** Ring and moon orbital plane normal in system space, read each update. Must be finite and nonzero. Defaults to the world's equator. */
+  /** Ring and moon orbital plane normal in system space, read each update. Must be finite and nonzero. Tilts the world's equator onto this plane, preserving its orbital phase reference. */
   companionPlane?: THREE.Vector3
   /** Analytic companion shadows and material patches. Defaults to true; false gives moons and rings stock materials lit by the host. */
   shadows?: boolean
@@ -274,6 +274,7 @@ export function createPlanetSystem(
   })
 
   const viewSize = new THREE.Vector2()
+  const planeRotation = new THREE.Quaternion()
   let lastTime = 0
   const sun = new THREE.Vector3(),
     toward = new THREE.Vector3(),
@@ -307,11 +308,15 @@ export function createPlanetSystem(
       lastTime = time
       if (options.orientation) planet.quaternion.copy(options.orientation).normalize()
       else planet.rotation.set(resolved.axisTilt, resolved.spinPhase + time * resolved.spinRate, resolved.axisLongitude)
+      equator.rotation.set(resolved.axisTilt, 0, resolved.axisLongitude)
       if (options.companionPlane) {
         const normal = offset.copy(options.companionPlane)
         if (!Number.isFinite(normal.lengthSq()) || normal.lengthSq() === 0) throw new Error('companionPlane must be finite and nonzero')
-        equator.quaternion.setFromUnitVectors(toward.set(0, 1, 0), normal.normalize())
-      } else equator.rotation.set(resolved.axisTilt, 0, resolved.axisLongitude)
+        // Tilt the authored orbital frame onto the requested plane. Rebuilding
+        // from +y alone loses its in-plane rotation and jumps the moon phases.
+        toward.set(0, 1, 0).applyQuaternion(equator.quaternion)
+        equator.quaternion.premultiply(planeRotation.setFromUnitVectors(toward, normal.normalize()))
+      }
       for (const moon of moons) {
         const angle = moon.phase + time * moon.speed
         moon.mesh.position.set(Math.cos(angle) * moon.orbitRadius, 0, Math.sin(angle) * moon.orbitRadius)

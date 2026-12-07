@@ -308,3 +308,23 @@ test('failed CPU preloads reject all owners and a later call retries', async () 
   await cancelled
   occupy.cancel()
 })
+
+test('supplying the default companion normal preserves moon phases and shadow positions', async () => {
+  const options = { sky: false, quality: 'low' as const, companionPlane: undefined as THREE.Vector3 | undefined }
+  const system = createPlanetSystem(renderer(), { kind: 'giant', seed: 7, moons: 4 }, options)
+  void system.ready.catch(() => {})
+  try {
+    system.update(camera, 0)
+    const positions = system.moons.map(moon => moon.getWorldPosition(new THREE.Vector3()))
+    const shadows = system.planet.material.uniforms.uMoons.value.map((moon: THREE.Vector4) => moon.clone())
+    const { axisTilt, axisLongitude } = system.resolved
+    options.companionPlane = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(axisTilt, 0, axisLongitude, 'ZXY'))
+    system.update(camera, 0)
+    for (const [index, moon] of system.moons.entries()) {
+      expect(moon.getWorldPosition(new THREE.Vector3()).distanceTo(positions[index])).toBeLessThan(1e-10)
+      expect(system.planet.material.uniforms.uMoons.value[index].clone().sub(shadows[index]).length()).toBeLessThan(1e-10)
+    }
+  } finally {
+    await system.dispose()
+  }
+})
