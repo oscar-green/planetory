@@ -844,6 +844,11 @@ vec4 lavaArea(vec2 uv, float lod) {
   return mix(mix(textureLod(uLavaMap,a,lod),textureLod(uLavaMap,vec2(b.x,a.y),lod),g1.x),
     mix(textureLod(uLavaMap,vec2(a.x,b.y),lod),textureLod(uLavaMap,b,lod),g1.x),g1.y);
 }
+/** The area tile filtered at a mip level, one tap, for light spread far from its source. */
+vec4 lavaAreaBlur(vec2 uv, float lod) {
+  float rows=float(textureSize(uLavaMap,0).y)/3.0/exp2(ceil(lod));
+  return textureLod(uLavaMap,vec2(uv.x,clamp(uv.y,0.5/rows,1.0-0.5/rows)/3.0),lod);
+}
 /** One cell of the line tile: heat (0 none), half width, centreline point; the step downstream in dir. */
 vec4 lavaCell(ivec2 c, ivec2 cells, out int dir) {
   c.x=((c.x%cells.x)+cells.x)%cells.x;c.y=clamp(c.y,0,cells.y-1);
@@ -903,26 +908,24 @@ vec4 lavaRivers(vec2 uv, vec3 n, float pxPerCell, out vec2 flow) {
   }
   return vec4(body,heat,margin,core);
 }
-/** Surface distance to the nearest plate edge, in cell units (Quilez's exact edge distance). */
+/**
+ * Surface distance to the nearest plate edge, in cell units: the bisector
+ * between the two nearest plate centres. Centres keep to the middle of their
+ * cells, so the eight cells round the nearest corner hold the nearest two.
+ */
 float lavaPlates(vec3 p, vec3 up) {
-  vec3 i=floor(p),f=fract(p),nearest=vec3(0.0),home=vec3(0.0);
-  float d1=8.0;
-  for(int z=-1;z<=1;z++) for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
-    vec3 c=vec3(x,y,z),r=c+forgeHash3(i+c)-f;
+  vec3 base=floor(p-0.5),f=p-base,first=vec3(0.0),second=vec3(0.0);
+  float d1=8.0,d2=8.0;
+  for(int k=0;k<8;k++) {
+    vec3 c=vec3(float(k&1),float((k>>1)&1),float(k>>2)),r=c+0.2+0.6*forgeHash3(base+c)-f;
     float d=dot(r,r);
-    if(d<d1) { d1=d; nearest=r; home=c; }
+    if(d<d1) { d2=d1; second=first; d1=d; first=r; }
+    else if(d<d2) { d2=d; second=r; }
   }
-  float edge=8.0;
-  for(int z=-1;z<=1;z++) for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
-    vec3 c=home+vec3(x,y,z),r=c+forgeHash3(i+c)-f,d=r-nearest;
-    float l=dot(d,d);
-    if(l<1e-6) continue;
-    vec3 normal=d*inversesqrt(l);
-    // The sphere cuts each face at an angle: measure along the surface, so seams keep their width.
-    float across=max(length(normal-up*dot(normal,up)),0.3);
-    edge=min(edge,dot(0.5*(nearest+r),normal)/across);
-  }
-  return edge;
+  vec3 normal=normalize(second-first);
+  // The sphere cuts each face at an angle: measure along the surface, so seams keep their width.
+  float across=max(length(normal-up*dot(normal,up)),0.3);
+  return dot(0.5*(first+second),normal)/across;
 }
 /**
  * Cover of a seam of a width with crisp edges. Narrower than a pixel it
@@ -945,7 +948,7 @@ vec3 lavaCrust(vec3 n, float hot, float depth, float activity, float footprint, 
   float phase=terrainNoise(s*2.2+5.0)*10.0;
   vec3 m=n+vec3(sin(t*3.0+phase),sin(t*2.0+phase*1.3+1.0),cos(t*3.0+phase*0.7))*0.0012;
   // Upwellings thin the crust: seams there widen into open melt with plates adrift.
-  float well=latticeFbm(m+s*1.3+3.0,7.0,3,0.5,footprint)*0.5+0.5;
+  float well=latticeFbm(m+s*1.3+3.0,7.0,2,0.5,footprint)*0.5+0.5;
   float thin=smoothstep(0.72,0.95,well+hot*0.12*depth)*smoothstep(0.25,0.9,activity);
   // Gently bent edges, not straight polygons.
   vec3 bend=vec3(terrainNoise(m*95.0),terrainNoise(m*95.0+19.1),terrainNoise(m*95.0-7.3))-0.5;
@@ -962,18 +965,18 @@ vec3 lavaCrust(vec3 n, float hot, float depth, float activity, float footprint, 
   float rentResolved=1.0-smoothstep(0.25,0.55,rentPixel);
   float rent=1.0-abs(terrainNoise(at*PLATES*6.0+vec3(sin(t*20.0),cos(t*20.0),sin(t*13.0))*0.3)*2.0-1.0);
   rent=mix(0.2,smoothstep(0.82,0.96,rent),rentResolved);
-  float pulse=0.92+0.08*sin(t*60.0+terrainNoise(m*40.0+s)*12.0);
+  float pulse=0.92+0.08*sin(t*60.0+phase*1.7);
   float seamHeat=(mix(0.5,0.8,hot)-thin*0.12+thin*rent*0.22)*mix(0.85,1.0,activity)*pulse;
   // Crust between the seams keeps a dull red warmth, more beside the seams and on hot crust.
   float warmth=mix(0.55,exp(-edge/0.08),resolved)*(0.35+0.65*hot)*mix(0.6,1.0,activity);
   vec3 glow=lavaHeat(0.3+0.12*hot)*(0.3+warmth*1.2);
 #if PLANET_DETAIL_LAYERS >= 2
-  // Hot crust breaks into smaller plates between the large ones.
+  // Hot crust breaks up between the large plates along a finer net of seams.
   float split=smoothstep(0.25,0.75,hot);
   if(split>0.0) {
     float pixel2=pixel*2.7;
     float resolved2=1.0-smoothstep(0.15,0.45,pixel2);
-    float edge2=resolved2>0.0?lavaPlates(at*PLATES*2.7+31.0,n):1.0;
+    float edge2=resolved2>0.0?abs(terrainNoise(at*PLATES*2.7+31.0)*2.0-1.0)*0.5:1.0;
     float seam2=lavaSeam(edge2,0.018+thin*0.05,pixel2,resolved2)*split;
     glow=mix(glow,lavaHeat(seamHeat*0.88),seam2);
   }
@@ -1000,24 +1003,35 @@ vec3 lavaSurface(vec3 land, vec3 n, vec2 uv, float footprint, out vec3 light, ou
   pool=0.0;
   float pxPerCell=${f((Math.PI * 2) / 1024)}/max(footprint,1e-7);
   float lod=max(0.0,log2(0.5/pxPerCell));
+  // One tap a mip coarser covers the spline's footprint: most land has no lava near.
+  vec4 near=lavaAreaBlur(uv,lod+1.0);
+  if(near.r<0.25&&near.g<0.003&&near.b<0.0015) return land;
   vec4 area=lavaArea(uv,lod);
-  if(area.r<0.3&&area.g<0.004&&area.b<0.002) return land;
   // Lower strength calms the system: cooler, more crusted, dimmer, but still there; 0 shows nothing.
   float activity=uLava,shown=smoothstep(0.0,0.15,uLava),bright=mix(0.5,1.0,uLava)*shown;
   float meanLight=area.b*${f(LAVA_MEAN_SCALE)};
   // Pools: the shore is the signed distance, roughened at every resolved scale for bays and islands.
   float signed=(area.r-0.5)*${f(2 * LAVA_POOL_REACH)};
-  float pixelTexels=0.5/pxPerCell;
-  float rough=latticeFbm(n+uCloudSeed*0.37-37.0,14.0,PLANET_RELIEF_OCTAVES,0.6,footprint)*2.6;
-  float shore=signed+rough;
-  float shoreWidth=pixelTexels*1.4+0.04;
-  pool=smoothstep(-shoreWidth,shoreWidth,shore)*shown;
+  // The roughening is at most ROUGH texels, so only a band round the shore needs it.
+  const float ROUGH=2.6;
+  float shoreWidth=0.7/pxPerCell+0.04;
+  pool=signed>0.0?1.0:0.0;
+  if(abs(signed)<ROUGH+shoreWidth) {
+    float rough=latticeFbm(n+uCloudSeed*0.37-37.0,14.0,min(PLANET_RELIEF_OCTAVES,5),0.6,footprint)*ROUGH;
+    pool=smoothstep(-shoreWidth,shoreWidth,signed+rough);
+  }
+  pool*=shown;
   vec3 albedo=land;
   // Basalt fields: fresh flows glassy black, older lobes brown and dusty at their edges.
-  float aged=smoothstep(-0.35,0.35,latticeFbm(n+uCloudSeed*0.3-23.0,9.0,3,0.5,footprint));
-  float dusted=mix(0.55,1.0,smoothstep(0.1,0.6,area.g+latticeFbm(n+41.0,30.0,4,0.6,footprint)*0.3));
-  vec3 basalt=mix(vec3(0.075,0.07,0.068),vec3(0.16,0.13,0.11),aged)*mix(1.0,1.6,smoothstep(0.3,0.7,terrainNoise(n*90.0+5.0))*0.4);
-  float basaltCover=smoothstep(0.05,0.5,area.g)*dusted*mix(0.45,1.0,smoothstep(0.35,0.6,terrainNoise(n*70.0-3.0)+area.g*0.3))*shown;
+  vec3 basalt=vec3(0.0);
+  float basaltCover=0.0;
+  if((area.g>0.05||meanLight>0.0)&&pool<1.0) {
+    float age=latticeFbm(n+uCloudSeed*0.3-23.0,9.0,3,0.6,footprint);
+    float aged=smoothstep(-0.35,0.35,age);
+    float dusted=mix(0.55,1.0,smoothstep(0.1,0.6,area.g+terrainNoise(n*60.0+age)*0.3-0.15));
+    basalt=mix(vec3(0.075,0.07,0.068),vec3(0.16,0.13,0.11),aged)*mix(1.0,1.6,smoothstep(0.3,0.7,terrainNoise(n*90.0+5.0))*0.4);
+    basaltCover=smoothstep(0.05,0.5,area.g)*dusted*mix(0.45,1.0,smoothstep(0.35,0.6,terrainNoise(n*70.0-3.0)+area.g*0.3))*shown;
+  }
   // Rivers. Unresolved, they are the baked mean light in the nearest channel's colour.
   float lineWeight=0.0;
   vec4 rivers=vec4(0.0);
@@ -1025,7 +1039,8 @@ vec3 lavaSurface(vec3 land, vec3 n, vec2 uv, float footprint, out vec3 light, ou
   // Unresolved channels take a colour from how bright they are on average, smooth across cells.
   float nearHeat=0.5+0.3*smoothstep(0.0,0.25,meanLight);
 #if PLANET_DETAIL_LAYERS >= 2
-  lineWeight=meanLight>0.0?smoothstep(1.3,2.8,pxPerCell):0.0;
+  // Lines reach a cell or so from their channel; the mean's faint spline tail reaches further.
+  lineWeight=meanLight>0.0015&&pool<1.0?smoothstep(1.3,2.8,pxPerCell):0.0;
   if(lineWeight>0.0) rivers=lavaRivers(uv,n,pxPerCell,flow);
 #endif
   float heat=mix(nearHeat,rivers.y,lineWeight)*mix(0.8,1.0,activity);
@@ -1062,7 +1077,7 @@ vec3 lavaSurface(vec3 land, vec3 n, vec2 uv, float footprint, out vec3 light, ou
   albedo=mix(albedo,basalt*mix(1.0,0.6,rivers.z*lineWeight),basaltCover*(1.0-pool));
   // The pools' crust.
   if(pool>0.0) {
-    float depth=smoothstep(0.0,3.0,shore);
+    float depth=smoothstep(0.0,3.0,signed);
     float hot=clamp(area.a*mix(0.75,1.15,depth)*mix(0.7,1.0,activity),0.0,1.0);
     vec3 crust;
     vec3 melt=lavaCrust(n,hot,depth,activity,footprint,crust);
@@ -1081,18 +1096,17 @@ vec3 lavaSurface(vec3 land, vec3 n, vec2 uv, float footprint, out vec3 light, ou
 export const lavaEmission = /* glsl */ `
   if(uLava>0.0) {
     float lavaNight=nightSide(sunDot);
-    vec4 farArea=lavaArea(uv,5.0);
-    vec3 spill=vec3(0.0),under=vec3(0.0);
-    if(farArea.r>0.3||farArea.b>0.0005) {
-      vec4 nearArea=lavaArea(uv,2.5)*0.5+lavaArea(uv,4.0)*0.5;
-      // Light reaching the ground around the lava, and cloud overhead: channels and pools, spread.
-      float nearLight=nearArea.b*${f(LAVA_MEAN_SCALE)}+smoothstep(0.32,0.6,nearArea.r)*(0.1+0.5*nearArea.a);
-      float farLight=farArea.b*${f(LAVA_MEAN_SCALE)}+smoothstep(0.32,0.6,farArea.r)*(0.1+0.5*farArea.a);
-      vec3 warm=lavaRamp(0.35)*mix(0.5,1.0,uLava)*smoothstep(0.0,0.15,uLava);
-      spill=warm*nearLight*0.5*coast*(1.0-lavaPool);
-      under=warm*farLight*1.3;
-    }
     float veil=cloudOpacity*edge;
+    vec3 warm=lavaRamp(0.35)*mix(0.5,1.0,uLava)*smoothstep(0.0,0.15,uLava);
+    // Light reaching the ground around the lava, and cloud and dust overhead:
+    // channels and pools spread by coarse mips, read smoothly so they never trace an outline.
+    vec4 nearArea=lavaAreaBlur(uv,3.0);
+    vec3 spill=warm*(nearArea.b*${f(LAVA_MEAN_SCALE)}+smoothstep(0.32,0.6,nearArea.r)*(0.1+0.5*nearArea.a))*0.45*coast*(1.0-lavaPool);
+    vec3 under=vec3(0.0);
+    if(veil+dust>0.01) {
+      vec4 farArea=lavaAreaBlur(uv,5.0);
+      under=warm*(farArea.b*${f(LAVA_MEAN_SCALE)}+smoothstep(0.32,0.6,farArea.r)*(0.1+0.5*farArea.a))*1.3;
+    }
     // In daylight only the cores show, as a dull red against the sunlit basalt.
     vec3 dull=lavaRamp(0.4)*dot(lavaLight,vec3(0.3,0.5,0.2))*0.3;
     vec3 ground=(mix(dull,lavaLight,lavaNight)+spill*lavaNight)*coast;
