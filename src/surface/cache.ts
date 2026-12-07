@@ -83,7 +83,11 @@ export async function readSurfaceCache(body: PlanetBody) {
  */
 export async function writeSurfaceCache(data: PlanetPixels) {
   const land = data.land
-    ? data.land.rivers.byteLength + data.land.water.byteLength + data.land.light.byteLength + data.land.lights.byteLength
+    ? data.land.rivers.byteLength +
+      data.land.water.byteLength +
+      data.land.light.byteLength +
+      data.land.lights.byteLength +
+      data.land.lava.byteLength
     : 0
   if (data.field.byteLength + (data.biomes?.byteLength ?? 0) + land > 16 * 1024 * 1024) return
   await withStore('readwrite', store => {

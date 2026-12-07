@@ -4,6 +4,7 @@ import { cloudLookEvaluation, cloudLookShading, weatherCloudSampling } from './c
 import { latticeFbm, latticeNoiseCorners, surfaceNoiseLookup } from './detailNoise.js'
 import { surfaceAir } from './atmosphere.js'
 import { cityLightSampling, nightSampling, solidNightEmission } from './nightSide.js'
+import { lavaEmission, lavaSampling } from './lava.js'
 import { worldLookSampling } from './worldLooks.js'
 import { FORGE_NOISE_CORNERS, forgeNoise } from './procedural/noise.js'
 import { biomeDetailSampling } from './biomeDetail.js'
@@ -79,7 +80,7 @@ ${surfaceAir}
 ${solidAirLight}
 ${planetGradeSampling}
 ${oceanSampling()}
-${night ? nightSampling + cityLightSampling : ''}
+${night ? nightSampling + cityLightSampling + lavaSampling : ''}
 /** Night fill: skyglow tinted by the air rather than neutral grey, plus the lit sky's light. */
 vec3 nightFill(float level) {
   return gradeFill(level*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))
@@ -132,6 +133,7 @@ void main() {
   vec3 land=vec3(0.0),landRelief=vec3(0.0);
   float terrainLift=0.0;
   vec4 landIce=vec4(0.0);
+  vec3 lavaLight=vec3(0.0);
   // Land detail is skipped where the pixel is entirely water.
   if(coast>0.0) {
     // Crisp, climate-driven biome edges and variation inside each biome, over
@@ -195,6 +197,7 @@ void main() {
       uDesert*max(smoothstep(0.32,0.12,field.g),1.0-uVegetation),surfaceFootprint,landWet);
     landRelief*=1.0-max(landWet.x,landWet.y);
 #endif
+${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts).\n    if(uLava>0.0) landIce.rgb=lavaSurface(landIce.rgb,n,uv,surfaceFootprint,lavaLight);' : ''}
     land=gradeLand(landIce.rgb,shift*0.35+(macro-0.5)*0.1,clamp(detail*0.7+hills.x*0.3,0.0,1.0));
   }
   vec3 water=vec3(0.0);
@@ -328,7 +331,7 @@ void main() {
   // Clouds blend over the ground in display space, so translucent weather
   // does not turn into opaque white patches.
   if(cloud>0.001) gl_FragColor.rgb=mix(gl_FragColor.rgb,planetDisplay(cloudColour),cloudOpacity*edge);
-  ${night ? solidNightEmission : ''}
+  ${night ? lavaEmission + solidNightEmission : ''}
   ${solidAirComposite}
   ${planetSurfaceOutput}
 }`

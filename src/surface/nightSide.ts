@@ -7,7 +7,7 @@ type Rgb = readonly [number, number, number]
 export type PlanetNight = Readonly<{
   /** Flash rate inside thick storm cells; 0 has none. */
   lightning: number
-  /** Glowing fissures on dry land; 0 has none. */
+  /** Volcanic vents, rifts and lava flows from the baked lava map; 0 has none. */
   lava: number
   /** Bioluminescent shallow shelves and their strength; 0 has none. */
   shallows: Rgb
@@ -179,17 +179,11 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
 }
 `
 
-/** Ground emission for solids: lava fissures, glowing shallows and lightning. */
+/** Ground emission for solids: glowing shallows, lightning and city lights; lava has its own (lava.ts). */
 export const solidNightEmission = /* glsl */ `
   float night=nightSide(sunDot);
   if(night>0.0) {
     vec3 glow=vec3(0.0);
-    if(uLava>0.0) {
-      // Ridged noise lines on dry, low land read as cooling fissures.
-      float fissure=1.0-abs(terrainNoise(n*38.0+field.gbr*1.5)*2.0-1.0);
-      float lava=smoothstep(0.86,0.97,fissure)*coast*(1.0-biome.a)*smoothstep(uSea+0.18,uSea+0.02,h);
-      glow+=PLANET_LAVA*lava*uLava*0.75*(1.0-cloud);
-    }
     if(uShallowGlow.a>0.0) {
       // Broad blooms across the shelves rather than a coastline outline.
       float shelf=smoothstep(uSea-0.07,uSea-0.02,h)*(1.0-coast)*(1.0-biome.a);

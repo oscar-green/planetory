@@ -1,6 +1,7 @@
 import { fbm } from '../generator/noise.js'
 import { blur, MinHeap } from './grid.js'
 import { buildSettlements, type SettlementPalette } from './settlements.js'
+import { buildLava } from './lava.js'
 
 /*
  * Cosmetic land maps derived once from a solid world's canonical field, in the
@@ -26,7 +27,7 @@ import { buildSettlements, type SettlementPalette } from './settlements.js'
  * so gullies, valleys and shadows describe one terrain.
  */
 
-export const LAND_MAPS_VERSION = 2
+export const LAND_MAPS_VERSION = 3
 /** Height of the canonical field in planet radii, as the shader's bump uses it. */
 export const LAND_RELIEF = 0.034
 export const HORIZON_DIRECTIONS = 8
@@ -48,6 +49,7 @@ export const LIGHT_TILE_HEIGHT = 256
  *   north-east, north, ... south-east); tile 2 holds the shading height's east/north slope (R, G) and
  *   ruggedness (B, local relief range).
  * - lights (texel fetch only, field size): the settlement map for night lights (settlements.ts).
+ * - lava (field width, twice its height): the lava map's line and area tiles (lava.ts).
  */
 export type LandMaps = {
   version: number
@@ -55,8 +57,9 @@ export type LandMaps = {
   water: Uint8Array<ArrayBuffer>
   light: Uint8Array<ArrayBuffer>
   lights: Uint8Array<ArrayBuffer>
+  lava: Uint8Array<ArrayBuffer>
 }
-export type LandTiming = { drainage: number; horizons: number; settlements: number }
+export type LandTiming = { drainage: number; horizons: number; settlements: number; lava: number }
 
 export function validLandMaps(value: unknown, width: number, height: number): value is LandMaps {
   if (!value || typeof value !== 'object') return false
@@ -70,7 +73,9 @@ export function validLandMaps(value: unknown, width: number, height: number): va
     v.light instanceof Uint8Array &&
     v.light.length === LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4 &&
     v.lights instanceof Uint8Array &&
-    v.lights.length === width * height * 4
+    v.lights.length === width * height * 4 &&
+    v.lava instanceof Uint8Array &&
+    v.lava.length === width * height * 8
   )
 }
 
@@ -84,8 +89,15 @@ export const LAKE_DEPTH = 0.06
 /** Valley depth (field units) at full scale in the water map. */
 export const VALLEY_DEPTH = 0.05
 
-/** `smooth` is the height (field units) as the shader reconstructs it at texel centres. */
-type Drainage = { rivers: Uint8Array<ArrayBuffer>; water: Uint8Array<ArrayBuffer>; shading: Float32Array; smooth: Float32Array }
+/** `smooth` is the height (field units) as the shader reconstructs it at texel centres; `filled` has its depressions filled. */
+type Drainage = {
+  rivers: Uint8Array<ArrayBuffer>
+  water: Uint8Array<ArrayBuffer>
+  shading: Float32Array
+  smooth: Float32Array
+  /** The depression-filled height lava flows route on (lava.ts). */
+  filled: Float32Array
+}
 
 /** Rivers, lakes and valleys for a field; `shading` is the carved height (field units) at texel centres. */
 export function buildDrainage(
@@ -349,7 +361,7 @@ export function buildDrainage(
       water[o + 2] = Math.round(Math.min(1, softValley[i] / VALLEY_DEPTH) * 255)
       water[o + 3] = Math.round(coverage[i] * 255)
     }
-  return { rivers, water, shading, smooth }
+  return { rivers, water, shading, smooth, filled }
 }
 
 /** Shading heights in planet radii for the horizon bake: water is flat at sea level. */
@@ -518,9 +530,10 @@ export function buildLandMaps(
   valleyStrength = 1,
   palette?: SettlementPalette,
 ) {
-  const { rivers, water, shading, smooth } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
+  const { rivers, water, shading, smooth, filled } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
   const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed, palette }).map
+  const lava = buildLava({ field, biomes, smooth, filled, width, height, sea, seed }).map
   const rows = bakeHorizonRows(shadingRelief(shading, sea), width, height, 0, LIGHT_TILE_HEIGHT)
   const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea))
-  return { version: LAND_MAPS_VERSION, rivers, water, light, lights } satisfies LandMaps
+  return { version: LAND_MAPS_VERSION, rivers, water, light, lights, lava } satisfies LandMaps
 }

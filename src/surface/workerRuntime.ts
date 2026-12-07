@@ -20,6 +20,7 @@ import {
   type LandTiming,
 } from './landMaps.js'
 import { buildSettlements, settlementPalette } from './settlements.js'
+import { buildLava } from './lava.js'
 
 /** A band of field rows for a helper worker; solid bands carry the world's plan. */
 type BandRequest = { kind: 'band'; body: PlanetBody; first: number; end: number; plan?: TerrainPlan }
@@ -98,7 +99,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   const field = data.field as Uint8Array,
     biomes = data.biomes!,
     sea = body.terrain.sea
-  const { rivers, water, shading, smooth } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
+  const { rivers, water, shading, smooth, filled } = buildDrainage(field, biomes, data.width, data.height, sea, body.terrain.seed)
   const drained = performance.now()
   const relief = shadingRelief(shading, sea)
   const pool = helpersFailed ? [] : helpers.slice(0, helperCount())
@@ -121,6 +122,8 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   const { width, height } = data
   const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed: body.terrain.seed, palette }).map
   const settled = performance.now()
+  const lava = buildLava({ field, biomes, smooth, filled, width, height, sea, seed: body.terrain.seed }).map
+  const erupted = performance.now()
   let bands: { first: number; end: number; rows: Uint8Array }[]
   if (!helped) bands = local()
   else
@@ -137,9 +140,11 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
     water,
     light: assembleLight(bands, reliefTile(shading, data.width, data.height, sea)),
     lights,
+    lava,
   }
-  // Horizons overlap the settlements on helpers; this is the wait after them.
-  return { maps, timing: { drainage: drained - started, settlements: settled - drained, horizons: performance.now() - settled } }
+  // Horizons overlap the settlements and lava on helpers; this is the wait after them.
+  const timing = { drainage: drained - started, settlements: settled - drained, lava: erupted - settled, horizons: performance.now() - erupted }
+  return { maps, timing }
 }
 
 // A reused worker builds each kind of air once.
@@ -204,6 +209,7 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
                   water: data.land.water.slice(),
                   light: data.land.light.slice(),
                   lights: data.land.lights.slice(),
+                  lava: data.land.lava.slice(),
                 },
               }
             : {}),
@@ -219,7 +225,7 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       data.air = air?.tables
       data.airKey = air?.key
       const landBuffers = data.land
-        ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer]
+        ? [data.land.rivers.buffer, data.land.water.buffer, data.land.light.buffer, data.land.lights.buffer, data.land.lava.buffer]
         : []
       self.postMessage(
         { data, timing },

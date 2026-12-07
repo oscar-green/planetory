@@ -43,8 +43,8 @@ export function landDetailDefines(tier: string): Record<string, number> {
 
 /** Land map uniforms and their installation; empty maps keep a world without land data plain. */
 export function createLandDetail() {
-  const blank = (filter: THREE.MagnificationTextureFilter, value: number[]) => {
-    const texture = new THREE.DataTexture(new Uint8Array(value), 1, 1)
+  const blank = (filter: THREE.MagnificationTextureFilter, value: number[], height = 1) => {
+    const texture = new THREE.DataTexture(new Uint8Array(value), 1, height)
     texture.magFilter = texture.minFilter = filter
     texture.needsUpdate = true
     return texture
@@ -55,6 +55,7 @@ export function createLandDetail() {
     water: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     light: blank(THREE.LinearFilter, [0, 0, 0, 0]),
     lights: blank(THREE.NearestFilter, [0, 0, 0, 0]),
+    lava: blank(THREE.LinearFilter, [0, 0, 0, 0, 0, 0, 0, 0], 2),
   }
   const uniforms = {
     uRivers: { value: empty.rivers as THREE.Texture },
@@ -62,15 +63,24 @@ export function createLandDetail() {
     uLandLight: { value: empty.light as THREE.Texture },
     /** The settlement map night lights draw from (settlements.ts). */
     uSettlements: { value: empty.lights as THREE.Texture },
+    /** The lava map (lava.ts): channel lines above, read by texel; the area tile below, filtered and mipmapped. */
+    uLavaMap: { value: empty.lava as THREE.Texture },
   }
-  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights]
-  function map(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, filter: THREE.MagnificationTextureFilter) {
+  const textures: THREE.Texture[] = [empty.rivers, empty.water, empty.light, empty.lights, empty.lava]
+  function map(
+    pixels: Uint8Array<ArrayBuffer>,
+    width: number,
+    height: number,
+    filter: THREE.MagnificationTextureFilter,
+    mipmaps = false,
+  ) {
     const texture = new THREE.DataTexture(pixels, width, height)
     texture.wrapS = THREE.RepeatWrapping
     texture.wrapT = THREE.ClampToEdgeWrapping
     texture.colorSpace = THREE.NoColorSpace
     texture.magFilter = texture.minFilter = filter
-    texture.generateMipmaps = false
+    if (mipmaps) texture.minFilter = THREE.LinearMipmapLinearFilter
+    texture.generateMipmaps = mipmaps
     texture.needsUpdate = true
     textures.push(texture)
     return texture
@@ -80,12 +90,20 @@ export function createLandDetail() {
     /** Uploads to stage with the surface. */
     install(data: PlanetPixels): THREE.Texture[] {
       const land: LandMaps | undefined = data.land
-      if (!land) return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value, uniforms.uSettlements.value]
+      const all = () => [
+        uniforms.uRivers.value,
+        uniforms.uLandWater.value,
+        uniforms.uLandLight.value,
+        uniforms.uSettlements.value,
+        uniforms.uLavaMap.value,
+      ]
+      if (!land) return all()
       uniforms.uRivers.value = map(land.rivers, data.width, data.height, THREE.NearestFilter)
       uniforms.uLandWater.value = map(land.water, data.width, data.height, THREE.LinearFilter)
       uniforms.uLandLight.value = map(land.light, LIGHT_WIDTH, LIGHT_TILE_HEIGHT * 3, THREE.LinearFilter)
       uniforms.uSettlements.value = map(land.lights, data.width, data.height, THREE.NearestFilter)
-      return [uniforms.uRivers.value, uniforms.uLandWater.value, uniforms.uLandLight.value, uniforms.uSettlements.value]
+      uniforms.uLavaMap.value = map(land.lava, data.width, data.height * 2, THREE.LinearFilter, true)
+      return all()
     },
     dispose() {
       textures.forEach(texture => texture.dispose())
