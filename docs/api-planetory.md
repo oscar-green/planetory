@@ -363,6 +363,7 @@ Every option has a default.
 ```ts
 type PlanetSystemOptions = {
     quality?: SurfaceQuality;
+    initialTime?: number;
     body?: PlanetBody;
     orientation?: THREE.Quaternion;
     companionPlane?: THREE.Vector3;

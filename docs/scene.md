@@ -127,9 +127,32 @@ for (const moon of system.moons) moon.layers.enable(hostOccluderLayer)
 
 Keep these objects and your opaque host objects as black/depth occluders in that pass, so glow cannot shine through them. Use `options.sun` (or `system.resolved.sunDirection`) and `system.radius` when your compositor needs the sunlight direction and unscaled planet radius. No mesh names or shader uniforms are part of this contract. A camera restricted to the emitter layer alone cannot supply that occlusion. Restore any replaced materials and camera layer mask before the ordinary draw. Your bloom pass owns its render targets, composition and output conversion. `system.render` remains a standalone draw that clears its destination.
 
+## Prepare for the host's clock
+
+Set `initialTime` to the clock time, in seconds, when the planet will first be shown. It accepts finite numbers, including negative times, and defaults to zero. `ready` prepares solid weather for that time in the usual yielded steps, using your configured `requestFrame` scheduler. Choose the expected arrival time, not the time when construction starts.
+
+```js
+const system = createPlanetSystem(renderer, world, { initialTime: arrivalSeconds })
+await system.ready
+system.update(camera, arrivalSeconds)
+renderer.render(system.scene, camera)
+```
+
+You can prepare off-scene and warm your host output during loading. For those warm-up draws, call `update` with the arrival time too; drawing a different, distant time can replace the prepared weather. `initialTime` does not replace your clock or change spin, moon orbits, or subsequent `update` calls. `preloadPlanet` needs no time: its CPU field, air and land data are independent of the animation clock.
+
+### Simulation work per draw
+
+For solid worlds, `ready` prepares the two visible weather snapshots and the next snapshot. A first draw at `initialTime` or shortly after it (up to one second later) needs no weather catch-up. In continuous forward playback, each draw renders **at most one additional weather cube face**, sometimes none; finishing a cube also updates its mipmaps. Keep a regular cadence with at least six draws per ten seconds of clock advancement so the lookahead finishes before it is needed. This is a bound on simulation passes, not GPU milliseconds or total scene draw calls.
+
+A large clock jump, a long pause without drawing, sparse rendering, or a lost/replaced renderer context can exhaust or invalidate that lookahead. The next draw then completes missing visible snapshots synchronously, preserving the existing behaviour. An old `ready` promise does not certify readiness after those events. Prepare for the expected first-visible time and resume drawing near it; if the arrival time changes substantially, construct a replacement with the new `initialTime`.
+
+Gas giants have no clock-dependent snapshot bake. Their initial advection bake is independent of clock time; after `ready`, animation updates shader uniforms and adds **no simulation render passes**, even on clock jumps. Unsupported floating-point targets use the canonical shader fallback. Context restoration can require a new gas bake.
+
+A host can compare arrival and ordinary frames through three.js's public `renderer.info`: temporarily set `info.autoReset = false`, call `info.reset()` before each complete frame, and read `info.render.calls` afterwards. Include nested simulation draws, keep the same scene/camera/output, and compare against several ordinary frames so the sample includes a lookahead face. Restore `autoReset` afterwards. Texture uploads and output-program compilation are separate costs; warm those as described below.
+
 ## What ready prepares, and how to warm your output
 
-`system.ready` installs worker data in surface textures and prepares initial weather/gas simulation states. Those simulation programs are compiled for their internal offscreen targets (or use the supported fallback). It does **not** upload every visible texture, compile the planet/air/moon/ring materials for the canvas or your target, or warm standalone stars/bloom. The old claim that all surface uploads/programs were prepared was too broad.
+`system.ready` installs worker data in surface textures and prepares weather/gas simulation states for `initialTime`. Those simulation programs are compiled for their internal offscreen targets (or use the supported fallback). It does **not** upload every visible texture, compile the planet/air/moon/ring materials for the canvas or your target, or warm standalone stars/bloom. The old claim that all surface uploads/programs were prepared was too broad.
 
 After `ready`, attach the system to your final scene, set camera and renderer options, and call `update`. You can traverse that scene to call `renderer.initTexture(texture)` on material texture properties and shader uniform texture values. Skip render-target textures, which their rendering passes own. This moves texture upload cost into loading; yield between uploads using your frame scheduler when needed.
 

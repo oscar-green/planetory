@@ -227,6 +227,39 @@ try {
   report.sceneStars = cornerLights(close)
   report.stars = cornerLights(await picture(earth, () => earth.render(camera)))
   await earth.dispose()
+  scene.remove(earth.scene)
+
+  // Measure arrival through public renderer counters, including nested simulation draws.
+  // Start just before a snapshot boundary; the first shown frame is just after it.
+  report.arrival = {}
+  for (const kind of ['continents', 'giant']) {
+    const initialTime = 12349.99
+    const destination = createPlanetSystem(renderer, { kind, seed: 7, moons: 0 }, { initialTime, quality: 'low', sky: false })
+    await destination.ready
+    const hostScene = new THREE.Scene().add(destination.scene)
+    camera.position.set(0, 0, destination.radius * 4)
+    camera.lookAt(0, 0, 0)
+    const autoReset = renderer.info.autoReset
+    renderer.info.autoReset = false
+    const drawCalls = time => {
+      destination.update(camera, time)
+      renderer.info.reset()
+      renderer.render(hostScene, camera)
+      return renderer.info.render.calls
+    }
+    try {
+      const first = drawCalls(initialTime + 0.02)
+      const ordinary = []
+      for (let frameIndex = 0; frameIndex < 240; frameIndex++) {
+        await frame()
+        ordinary.push(drawCalls(initialTime + 0.04 + frameIndex / 10))
+      }
+      report.arrival[kind] = { first, min: Math.min(...ordinary), max: Math.max(...ordinary) }
+    } finally {
+      renderer.info.autoReset = autoReset
+      await destination.dispose()
+    }
+  }
 } catch (error) {
   report.error = String(error?.stack ?? error)
 }

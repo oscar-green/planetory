@@ -31,6 +31,13 @@ try {
   console.log(report)
   assert.equal(report.error, undefined)
   assert.deepEqual(errors, [])
+  for (const [kind, counts] of Object.entries(report.arrival)) {
+    assert.ok(counts.first <= counts.max, `${kind} arrival baked more than an ordinary frame: ${JSON.stringify(counts)}`)
+    assert.ok(
+      counts.max - counts.min <= (kind === 'continents' ? 1 : 0),
+      `${kind} simulation exceeded its per-draw budget: ${JSON.stringify(counts)}`,
+    )
+  }
   assert.ok(report.hostPose.max <= 2, `host quaternion/plane changed the default picture (${report.hostPose.max})`)
   assert.ok(report.turned.mean > 0.1, 'host orientation did not turn the visible surface')
   assert.ok(report.orbitalPlane.mean > 0.1, 'independent orbital plane did not change the picture')

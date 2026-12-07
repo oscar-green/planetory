@@ -33,6 +33,12 @@ const SKY_DENSITY: Record<SurfaceQuality, number> = { low: 0.6, medium: 0.75, hi
 export type PlanetSystemOptions = {
   /** Detail and cost: 'low', 'medium' or 'high'. Defaults to 'medium'. A different quality needs a new system. */
   quality?: SurfaceQuality
+  /**
+   * Clock time in seconds for the first visible update, finite and defaulting to 0.
+   * ready prepares solid weather at this time and ahead of it in yielded steps.
+   * Use the same clock in update; gas animation needs no clock-dependent rebake.
+   */
+  initialTime?: number
   /** Saved geography, validated and matched to the world's solid/gas type. World palette overrides still apply. */
   body?: PlanetBody
   /** Planet-local to system-frame orientation, read each update instead of the world's axis and spin. Keep and mutate this quaternion. */
@@ -130,7 +136,7 @@ export type PlanetSystem = {
   readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshStandardMaterial> | undefined
   /** The world as built or last applied, with every default filled in. */
   readonly resolved: ResolvedWorld
-  /** Resolves once CPU data is installed and internal weather/gas passes are prepared. Host-output materials and textures may still need warming; see docs/scene.md. Rejects if disposed first. */
+  /** Resolves once CPU data is installed and internal weather/gas passes are prepared for initialTime. Host-output materials and textures may still need warming; see docs/scene.md. Rejects if disposed first. */
   ready: Promise<void>
   /**
    * Whether apply(next) can show this world without a new system: true when
@@ -171,6 +177,8 @@ export function createPlanetSystem(
   options: PlanetSystemOptions = {},
 ): PlanetSystem {
   const quality = options.quality ?? 'medium'
+  const initialTime = options.initialTime ?? 0
+  if (!Number.isFinite(initialTime)) throw new RangeError('initialTime must be finite seconds')
   const savedBody =
     options.body ?? (world && typeof world === 'object' && ('schemaVersion' in world || 'schema' in world) ? world : undefined)
   const resolve = (input: WorldDescription | PlanetBody) => {
@@ -267,7 +275,7 @@ export function createPlanetSystem(
   const ready = request.data.then(async data => {
     if (disposal) throw new Error('Planet preparation cancelled')
     view.install(data)
-    if (view.prepare) await view.prepare(renderer, 0)
+    if (view.prepare) await view.prepare(renderer, initialTime * lookMultiplier('weatherSpeed'))
     await prepareLookMaps(planet, body)
     if (disposal) throw new Error('Planet preparation cancelled')
     planet.visible = true

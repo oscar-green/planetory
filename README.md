@@ -95,12 +95,13 @@ else {
 
 `planetory`
 
-- `createPlanetSystem(renderer, worldOrBody, { body?, quality?, sky?, sun?, orientation?, companionPlane?, shadows? })` returns a `PlanetSystem`:
+- `createPlanetSystem(renderer, worldOrBody, { body?, quality?, initialTime?, sky?, sun?, orientation?, companionPlane?, shadows? })` returns a `PlanetSystem`:
   - `ready`: promise, resolves after CPU installation and internal simulation preparation. See the [scene guide](docs/scene.md) to warm your own output.
   - `update(camera, seconds)`, `render(camera, target?)`, `dispose()`.
   - `canApply(world)`, `apply(world)`: change it without a rebuild.
   - `scene`, `planet`, `moons`, `ring`: the three.js objects.
   - `radius`: the planet's radius before your scale. `resolved`: the world with every default filled in.
+  - `initialTime` is the first visible clock time in seconds (default 0); `ready` prepares weather for it. Keep calling `update` with that clock.
   - `body` pins saved geography under the world’s look; pass a body as the second argument for its plain family/palette look.
   - `orientation` is a mutable quaternion in system space. `companionPlane` is a mutable ring/orbit normal in system space. `shadows: false` disables analytic patches; companion materials then use host lighting. Hidden rings and moons cast no analytic shadows.
   - Options: `quality` is `'low'`, `'medium'` (default) or `'high'`. `sky: false` leaves the stars out of `render`. `sun` is a world-space direction toward your own star.
