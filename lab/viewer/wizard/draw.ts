@@ -1654,18 +1654,49 @@ function crosses(a: Segment, b: Segment) {
   return d1 * d2 < 0 && d3 * d4 < 0
 }
 
-export type Leader = { index: number; ax: number; ay: number; ex: number; ey: number; rowY: number }
+/** `pick` is the candidate the leader took; `hold` falls from 1 to 0 as a kept anchor nears the limb. */
+export type Leader = { index: number; ax: number; ay: number; ex: number; ey: number; rowY: number; pick: number; hold: number }
+/** Where a new anchor may be at most (in radii from the centre), and how far a kept one may ride on. */
+const ANCHOR_REACH = 0.88,
+  ANCHOR_KEPT = 0.97
+/** How much better (in the placement score) another anchor must be before a row gives up the one it has. */
+const ANCHOR_STICK = 60
+type Anchor = ReturnType<typeof anchorsOf>[number]
+/** Puts a candidate anchor on screen (PX, PY) and says whether it faces the viewer. */
+function seen(c: Anchor, p: Prepared | undefined, m: GlobeMap) {
+  if (c.equator) m.equator(...c.v)
+  else m.at(c.v[0], c.v[1], c.v[2], c.limb ? (p?.blueprint.air.scaleHeight ?? 0.01) * 1.8 : 0)
+  return PF > 0
+}
+/**
+ * The leader from a row to one given candidate, wherever on the near side that is and whatever it
+ * crosses: for drawing back a leader its row has given up.
+ */
+export function leaderTo(
+  row: { index: number; id: LayerId; y: number; x?: number },
+  pick: number,
+  p: Prepared | undefined,
+  m: GlobeMap,
+  legendX: number,
+): Leader | undefined {
+  const c = anchorsOf(row.id, p, m)[pick]
+  if (!c || !seen(c, p, m)) return undefined
+  return { index: row.index, ax: PX, ay: PY, ex: row.x ?? legendX - 8, ey: row.y, rowY: row.y, pick, hold: 1 }
+}
 /**
  * Leaders from anchors on the globe to legend rows, placed in layer order so
  * that no two cross: each layer takes the visible candidate nearest its row's
  * height, away from the limb and from other anchors, whose leader crosses
  * none placed before it. A layer with no such candidate gets no leader.
+ * On a turning globe a row keeps the candidate it has (`kept`, by row index)
+ * until another is clearly better placed, and rides with it almost to the limb.
  */
 export function placeLeaders(
   rows: { index: number; id: LayerId; y: number; x?: number }[],
   p: Prepared | undefined,
   m: GlobeMap,
   legendX: number,
+  kept?: (index: number) => number | undefined,
 ): Leader[] {
   const placed: Leader[] = []
   const d = m.disc()
@@ -1673,24 +1704,30 @@ export function placeLeaders(
     const candidates = anchorsOf(row.id, p, m)
     let best: Leader | undefined,
       bestScore = Infinity
-    for (const c of candidates) {
-      if (c.equator) m.equator(...c.v)
-      else m.at(c.v[0], c.v[1], c.v[2], c.limb ? (p?.blueprint.air.scaleHeight ?? 0.01) * 1.8 : 0)
-      if (PF <= 0) continue
+    const mine = kept?.(row.index)
+    for (const [pick, c] of candidates.entries()) {
+      if (!seen(c, p, m)) continue
       const ax = PX,
         ay = PY
       const radial = Math.hypot(ax - d.x, ay - d.y) / d.r
-      if (!c.equator && !c.limb && radial > 0.88) continue
+      const rides = !c.equator && !c.limb
+      if (rides && radial > (pick === mine ? ANCHOR_KEPT : ANCHOR_REACH)) continue
       const ex = row.x ?? legendX - 8,
         ey = row.y
       const segment: Segment = [ax, ay, ex, ey]
       if (placed.some(l => crosses(segment, [l.ax, l.ay, l.ex, l.ey]))) continue
       if (placed.some(l => Math.hypot(l.ax - ax, l.ay - ay) < 26)) continue
       // Prefer level leaders on the legend's side of the globe, clear of the limb.
-      const score = Math.abs(ay - ey) * 1.2 + Math.abs(ex - ax) * 0.15 + Math.max(0, (ex > d.x ? 1 : -1) * (d.x - ax)) * 0.5 + radial * 40
+      const score =
+        Math.abs(ay - ey) * 1.2 +
+        Math.abs(ex - ax) * 0.15 +
+        Math.max(0, (ex > d.x ? 1 : -1) * (d.x - ax)) * 0.5 +
+        radial * 40 -
+        (pick === mine ? ANCHOR_STICK : 0)
       if (score < bestScore) {
         bestScore = score
-        best = { index: row.index, ax, ay, ex, ey, rowY: row.y }
+        const hold = rides ? clamp01((ANCHOR_KEPT - radial) / (ANCHOR_KEPT - ANCHOR_REACH)) : 1
+        best = { index: row.index, ax, ay, ex, ey, rowY: row.y, pick, hold }
       }
     }
     if (best) placed.push(best)
