@@ -93,6 +93,15 @@ const FADE_MS = 520
 const DRAW_IN_MS = 1100
 /** Globe to sheets (or back) from end to end. */
 const FOLD_MS = 1400
+/** The globe's turn on the layer steps: once around in two minutes (radians a second). */
+const SPIN_RATE = (Math.PI * 2) / 120
+/** The turn takes this long to stop or to start again; the leaders this long to draw in or back. */
+const SPIN_EASE_MS = 300
+const LEADER_MS = 260
+/** Frames a second while the turn is all that moves. */
+const SPIN_FPS = 30
+/** A fold toward the sheets has undone the globe's turn by here (the tube is still rolled). */
+const SPIN_UNWIND = 0.45
 
 const LONG_TITLES: Record<LayerId, string> = {
   seed: 'Planet type',
@@ -325,6 +334,19 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   let radius = 0
   /** The layer button under the pointer or keyboard focus, highlighted on the canvas. */
   let hot: LayerId | undefined
+  /**
+   * The globe's slow turn on the layer steps: `spin` is the angle it has turned (added to the
+   * spin phase, kept within half a turn either way), `spinSpeed` its share of SPIN_RATE and
+   * `leaderReach` how far the legend's leaders are drawn. See turnGlobe.
+   */
+  let spin = 0,
+    spinSpeed = 0,
+    leaderReach = 0,
+    spinAt = 0
+  /** This frame's time, and the last painted frame's; `urgent` when something other than the turn asked for a frame. */
+  let frameNow = 0,
+    painted = 0,
+    urgent = false
   let clicked: LayerId | undefined
   /**
    * The fold between a layer step's globe and the stack of sheets: `u` runs from
@@ -398,12 +420,16 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       cached: [...cache.keys()],
       building: Boolean(build),
       folding: Boolean(fold),
+      /** The globe's turn: its angle, whether it is moving, and how far the leaders are drawn. */
+      spin,
+      turning: spinSpeed > 0,
+      leaders: leaderReach,
     }),
     /** Measurement switch: forget every sketched world but the one on screen. */
     forget() {
       for (const key of [...cache.keys()]) if (key !== shownKey) cache.delete(key)
     },
-    /** Hold the animation clock (dashes and drift stand still), or let it run again. */
+    /** Hold the animation clock (dashes, drift and the globe's turn stand still), or let it run again. */
     freeze(on: boolean) {
       frozen = on ? performance.now() / 1000 : undefined
       invalidate()
@@ -1304,7 +1330,51 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
 
   /* ------------------------------------------------------------ drawing --- */
   function invalidate() {
+    urgent = true
+    request()
+  }
+  /** Ask for a frame the turn alone needs: these are drawn at SPIN_FPS, not at the screen's rate. */
+  function request() {
     if (!raf && isOpen) raf = requestAnimationFrame(frame)
+  }
+  /**
+   * Advance the globe's turn and say what it needs: 0 nothing, 1 steady frames, 2 every frame.
+   * The globe turns while nothing points at the legend. A row under the pointer or the keyboard
+   * focus stops it, and the leaders then draw in to where it stopped; they draw back before it
+   * turns again, so a leader never slides or jumps between anchors. A fold holds the turn (and
+   * undoes it on the way to the sheets, see turnedBy); reduced motion never turns.
+   */
+  function turnGlobe(now: number): 0 | 1 | 2 {
+    const dt = Math.min(50, now - (spinAt || now))
+    spinAt = now
+    if (still()) {
+      spinSpeed = 0
+      leaderReach = 1
+      return 0
+    }
+    if (frozen !== undefined || heldView) return 0
+    if (fold || mode() !== 'plate') {
+      spinSpeed = 0
+      // The sheets and the reveal draw the planet unturned.
+      if (!fold) spin = leaderReach = 0
+      return 0
+    }
+    const rest = hot !== undefined
+    if (rest) {
+      spinSpeed = Math.max(0, spinSpeed - dt / SPIN_EASE_MS)
+      if (spinSpeed === 0) leaderReach = Math.min(1, leaderReach + dt / LEADER_MS)
+    } else {
+      leaderReach = Math.max(0, leaderReach - dt / LEADER_MS)
+      if (leaderReach === 0) spinSpeed = Math.min(1, spinSpeed + dt / SPIN_EASE_MS)
+    }
+    spin += (SPIN_RATE * spinSpeed * dt) / 1000
+    if (spin > Math.PI) spin -= Math.PI * 2
+    if (rest) return leaderReach < 1 ? 2 : 0
+    return spinSpeed < 1 ? 2 : 1
+  }
+  /** How far the globe is turned this frame: a fold toward the sheets undoes the turn the short way round. */
+  function turnedBy() {
+    return fold ? spin * (1 - ease(clamp01(foldAt(frameNow) / SPIN_UNWIND))) : spin
   }
   function resize() {
     const dpr = Math.min(2, devicePixelRatio || 1)
@@ -1322,9 +1392,12 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   function frame(now: number) {
     raf = 0
     if (!isOpen || !address) return
+    if (!urgent && performance.now() - painted < 1000 / SPIN_FPS - 2) return request()
+    urgent = false
     work(performance.now() + SLICE_MS)
     const started = performance.now()
-    now = started
+    now = frameNow = painted = started
+    const turning = turnGlobe(now)
     current = morph ? morphFrame(now) : undefined
     if (morph && current) {
       const M = morph
@@ -1383,7 +1456,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     placeHits(g)
     if (metrics.firstGraticule === undefined) metrics.firstGraticule = performance.now() - metrics.opened
     if (morph) morph.metric.drawMs.push(performance.now() - started)
-    if (animating) invalidate()
+    if (animating || turning === 2) invalidate()
+    else if (turning) request()
   }
 
   /** All layer steps show the same projected pole angle. Only the radius changes to fit orbits. */
@@ -1394,7 +1468,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (!radius || still() || current) radius = target
     radius += (target - radius) * 0.18
     if (Math.abs(target - radius) < 0.3) radius = target
-    const P = axisViewPose(heldView ?? pose())
+    const facing = axisViewPose(heldView ?? pose())
+    // The planet turns under a sun that stays where it is on screen.
+    const by = turnedBy()
+    const P = by ? { axis: { ...facing.axis, spinPhase: facing.axis.spinPhase + by }, sun: facing.sun } : facing
     return { base, target, P, map: new GlobeMap(base.cx, base.cy, radius).turn(P) }
   }
   /**
@@ -1438,7 +1515,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     // Context (every layer but the active one, the axis and the legend) is drawn on its own canvas and
     // composited, settled or not, so a morph's frames and the settled drawing are made the same way.
     const changing = current || keep < 1
-    const key = [shownKey, step, g.W, g.H, radius.toFixed(2), dpr, hot].join()
+    const key = [shownKey, step, g.W, g.H, radius.toFixed(2), dpr, hot, turnedBy(), leaderReach].join()
     if (changing || key !== contextKey) {
       contextKey = changing ? '' : key
       cctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -1481,8 +1558,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       align?: CanvasTextAlign,
       font?: string,
     ) => labelAt(cc, typed(text), x, y, colour, a, align, font)
+    // Leaders are drawn only while the globe holds still (see turnGlobe), growing from their anchors.
+    const reach = keep * ease(leaderReach)
     const shrink = <T extends { ax: number; ay: number; ex: number; ey: number }>(l: T): T =>
-      keep >= 1 ? l : { ...l, ex: l.ax + (l.ex - l.ax) * keep, ey: l.ay + (l.ey - l.ay) * keep }
+      reach >= 1 ? l : { ...l, ex: l.ax + (l.ex - l.ax) * reach, ey: l.ay + (l.ey - l.ay) * reach }
     if (base.phone) {
       // One callout: the active layer, labelled across the top.
       const id = layers[active]
@@ -1491,7 +1570,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       badge(c, 22, y, active + 1, ACC, alpha, keep)
       label(c, LONG_TITLES[id].toUpperCase(), 36, y, ACC, alpha, 'left', '600 11px ui-monospace, "SF Mono", Menlo, monospace')
       label(c, numbers.join(' · '), 36, y + 17, INK, alpha * 0.72, 'left', '10px ui-monospace, "SF Mono", Menlo, monospace')
-      const [leader] = placeLeaders([{ index: active, id, y: y + 30, x: Math.min(g.free.w - 30, base.cx) }], drawn, map, 0)
+      const [leader] = reach > 0 ? placeLeaders([{ index: active, id, y: y + 30, x: Math.min(g.free.w - 30, base.cx) }], drawn, map, 0) : []
       if (leader) drawLeader(c, shrink(leader), ACC, alpha)
       return
     }
@@ -1505,7 +1584,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     c.moveTo(base.legendX, top - 10)
     c.lineTo(base.legendX + base.legendW * keep, top - 10)
     c.stroke()
-    const leaders = placeLeaders(rows.filter(r => r.index <= active).reverse(), drawn, map, base.legendX)
+    const leaders = reach > 0 ? placeLeaders(rows.filter(r => r.index <= active).reverse(), drawn, map, base.legendX) : []
     for (const leader of leaders)
       drawLeader(c, shrink(leader), leader.index === active ? ACC : INK, alpha * (leader.index === active ? 1 : 0.55))
     for (const row of rows) {
@@ -1700,7 +1779,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     // The tube (π radii tall) starts no taller than the globe it came from.
     const tall = Math.PI / 2 + (1 - Math.PI / 2) * pinch
     const start = Math.min(radius, (radius * 1.15) / tall)
-    const sun = sunOnPlanet()
+    // The sun on the planet as the turned globe has it (the sheets' own once the turn is undone).
+    const sun = view.map.sun
     const n = layers.length,
       stagger = n > 1 ? Math.min(0.02, 0.18 / (n - 1)) : 0
     const lit = F.to === 1 ? hot : F.hot

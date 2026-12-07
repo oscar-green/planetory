@@ -4,7 +4,7 @@ import { assertNoErrors, muted, watchPage } from './review.mjs'
 
 export const manifest = {
   description:
-    'Planetory wizard: the front door, every step for a solid and a gas world, a choice and a count answered on the next frame with no loading text, all layers and the fold into and out of them, the reveal into the editor, New planet, shared links, phones and reduced motion',
+    'Planetory wizard: the front door, every step for a solid and a gas world, a globe that turns until the legend is pointed at, a choice and a count answered on the next frame with no loading text, all layers and the fold into and out of them, the reveal into the editor, New planet, shared links, phones and reduced motion',
   needs: 'client',
 }
 
@@ -75,7 +75,8 @@ export async function run({ browser, origin, artifacts }) {
   /**
    * Clicks `locator` inside one page task and reports whether the wizard's
    * drawing differs two frames later. The same two-frame wait without a
-   * click first must leave it unchanged, so the change is the click's.
+   * click first must leave it unchanged, so the change is the click's. The
+   * globe's own turn is held meanwhile.
    */
   const answersNextFrame = async (page, locator) => {
     await locator.evaluate(e => e.setAttribute('data-probe', ''))
@@ -94,14 +95,38 @@ export async function run({ browser, origin, artifacts }) {
       const twoFrames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
       const target = document.querySelector('[data-probe]')
       target.removeAttribute('data-probe')
+      window.planetoryWizard.freeze(true)
+      await twoFrames()
       const idle = sample()
       await twoFrames()
       const still = sample() === idle
       const before = sample()
       target.click()
       await twoFrames()
-      return { still, changed: sample() !== before }
+      const changed = sample() !== before
+      window.planetoryWizard.freeze(false)
+      return { still, changed }
     })
+  }
+  /** Whether the wizard's drawing is different after `ms`. */
+  const moves = (page, ms = 800) =>
+    page.evaluate(async ms => {
+      const canvas = document.querySelector('.wz-canvas')
+      const small = new OffscreenCanvas(480, 300),
+        ctx = small.getContext('2d', { willReadFrequently: true })
+      const sample = () => {
+        ctx.clearRect(0, 0, 480, 300)
+        ctx.drawImage(canvas, 0, 0, 480, 300)
+        return ctx.getImageData(0, 0, 480, 300).data
+      }
+      const before = sample()
+      await new Promise(done => setTimeout(done, ms))
+      const after = sample()
+      return before.some((value, i) => value !== after[i])
+    }, ms)
+  const turn = async page => {
+    const { turning, leaders } = await wizardState(page)
+    return { turning, leaders }
   }
   /**
    * Clicks each of `clicks` (a selector, at a time after the first click) inside one page task and
@@ -369,6 +394,23 @@ export async function run({ browser, origin, artifacts }) {
     await expect.poll(() => step(page)).toBe('climate')
     await settled(page)
 
+    // The globe turns slowly on its axis, with no leaders. A legend row under the pointer or the keyboard focus
+    // stops it and draws the leaders to where it stopped; with nothing on the legend they draw back and it turns again.
+    await page.mouse.move(8, 500)
+    await expect.poll(() => turn(page)).toEqual({ turning: true, leaders: 0 })
+    expect(await moves(page), 'the settled globe turns').toBe(true)
+    await capture(page, 'solid-turning')
+    await page.locator('.wz-hit[data-layer=terrain]').hover()
+    await expect.poll(() => turn(page)).toEqual({ turning: false, leaders: 1 })
+    expect(await moves(page), 'the globe holds still under its leaders').toBe(false)
+    await capture(page, 'solid-legend-leaders')
+    await page.mouse.move(8, 500)
+    await expect.poll(() => turn(page)).toEqual({ turning: true, leaders: 0 })
+    await page.locator('.wz-hit[data-layer=plates]').focus()
+    await expect.poll(() => turn(page)).toEqual({ turning: false, leaders: 1 })
+    await page.locator('.wz-hit[data-layer=plates]').blur()
+    await expect.poll(() => turn(page)).toEqual({ turning: true, leaders: 0 })
+
     // A choice changes the drawing on the next frame, with no loading text or spinner while the data follows.
     await page.locator('.wz-hit[data-layer=terrain]').click()
     await expect.poll(() => step(page)).toBe('terrain')
@@ -592,13 +634,16 @@ export async function run({ browser, origin, artifacts }) {
     await phone.context.close()
   }
 
-  // Reduced motion: no draw-in, fold or curl; the reveal cuts to the editor once it is ready.
+  // Reduced motion: no draw-in, turn, fold or curl; the reveal cuts to the editor once it is ready.
   const still = await open({ reducedMotion: 'reduce' })
   try {
     const p = still.page
     // Opening and leaving All layers cut, with no fold.
     await p.goto(muted('/lab/planet-viewer.html?wizard=terrain&kind=continents&seed=7', origin))
     await settled(p)
+    // The globe does not turn, and keeps its leaders.
+    expect(await turn(p)).toEqual({ turning: false, leaders: 1 })
+    expect(await moves(p), 'reduced motion holds the globe still').toBe(false)
     await p.locator('#wizard').getByRole('button', { name: 'All layers' }).click()
     expect((await wizardState(p)).folding).toBe(false)
     await expect.poll(() => step(p)).toBe('layers')

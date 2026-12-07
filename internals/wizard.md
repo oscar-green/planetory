@@ -97,6 +97,28 @@ about 40 to 80 ms of work in all, spread over a handful of frames; a giant
 about 30. Changes of weather, air, sun, axis or companions are rebuilt at the
 click from the sketch on screen. The last 24 sketches are kept.
 
+### The turning globe
+
+On every layer step the globe turns slowly about its own axis, once in two
+minutes, under a sun that stays where it is on screen: the terminator holds
+still and the ground passes under it, and the limb section follows the ground.
+Moons and rings stay at clock zero.
+
+The legend's leaders are drawn only while the globe holds still. A legend row
+under the pointer or the keyboard focus stops the turn, and the leaders then
+draw in from their anchors to the rows; when nothing points at the legend they
+draw back and the turn starts again, so a leader never slides or jumps between
+anchors. A phone has no hover: its one leader is not drawn while the globe
+turns.
+
+A fold to **All layers** undoes the turn the short way round while the tube is
+still rolled, so the sheets and the reveal always show the planet at clock
+zero. Reduced motion never turns the globe and keeps its leaders.
+
+While the turn is all that moves the wizard draws 30 frames a second (a whole
+plate takes 1 to 4 ms to draw); a morph, a fold, a draw-in or flow dashes draw
+every frame.
+
 ### How a change moves
 
 The drawing answers a click on the next frame and never shows loading text or
@@ -180,20 +202,23 @@ transferring them relinquishes ownership in the sending realm.
 - Gas wind combines jets and simplified shielded vortices, omitting simulated
   curl-noise eddies.
 - Weather, moons and drawings represent clock zero. The editor handoff starts
-  there; only line-art draw-in and flow dashes animate before the reveal.
+  there; only line-art draw-in, flow dashes and the globe's turn animate before
+  the reveal, and the turn is undone before the sheets.
 - Plate outlines use the coarser ownership grid.
 
 ## Verification
 
-`npm run test:browser` checks the wizard's solid and gas walks, choices and
+`npm run test:browser` checks the wizard's solid and gas walks, a globe that
+turns until a legend row is pointed at (by pointer or keyboard) and then holds
+still under its leaders, choices and
 counts that change the drawing on the next frame with no loading text, counts
 that clamp and switch their buttons off at the ends, sheets and legend rows
 that open their steps by pointer, keyboard and tap, a card whose title and
 buttons stay in place on every step, how it works (under the card, folded and
 unfolded on a desktop; as the card's second tab on a phone, where only the body
 scrolls), a front door that picks its own seed, history,
-shared links, reveal world identity, phone width, reduced motion and continuously
-visible stage, then the editor and zoom/seam checks in real Chrome.
+shared links, reveal world identity, phone width, reduced motion (no turn) and
+continuously visible stage, then the editor and zoom/seam checks in real Chrome.
 `npm run test:browser -- --only zoom --repeat 3` repeats the unchanged seam limit
 three times. Measurements and failure records are written to `.artifacts/browser`.
 The unit tests compare blueprint data and seeded layouts with the renderer,
