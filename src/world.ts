@@ -230,7 +230,7 @@ export const NUMBER_FIELDS = [
   {
     key: 'shallowGlow',
     label: 'Glowing shallows',
-    help: 'Bioluminescent blooms over the shelves.',
+    help: 'Bioluminescent blooms on the ocean currents, densest over shelves and bays.',
     group: 'night',
     applies: 'solid',
     min: 0,

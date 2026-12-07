@@ -179,6 +179,150 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
 }
 `
 
+/*
+ * Bioluminescent seas. The plankton that colours the water by day blooms on the
+ * ocean's current eddies (ocean.ts); by night the same blooms glow. They are
+ * densest on shelves and in enclosed bays and seas, trail off the shelves along
+ * the currents and thin offshore. Light flashes where the water is disturbed:
+ * the surf, wind-roughened water and storms; calm water keeps a dim milky glow.
+ *
+ * The eddy field is read as a stream function, so filaments lie along its
+ * contours, as tracers stirred by a flow do. Seen from orbit the blooms are a
+ * soft milky sea; closer, filaments resolve and then sparkling points. Every
+ * level multiplies the light by a pattern that averages one and fades in only
+ * once resolved, so total light holds across zoom and nothing shimmers.
+ */
+export const seaGlowSampling = /* glsl */ `
+const float SEA_GLOW_TURN=6.28318530718/${NIGHT_PERIOD_SECONDS.toFixed(1)};
+/** Share of the ground around n that is land: high in bays and small seas. */
+float glowEnclosure(vec3 n, float radius) {
+  // Fixed offsets rather than a local frame, so nothing flips at the poles.
+  float land=0.0;
+  for(int k=0;k<6;k++) {
+    vec3 offset=vec3(k==0?1.0:k==1?-1.0:0.0,k==2?1.0:k==3?-1.0:0.0,k==4?1.0:k==5?-1.0:0.0);
+    vec3 d=normalize(n+offset*radius);
+    land+=smoothstep(uSea-0.06,uSea+0.06,textureLod(uField,sphereUv(d),0.0).r);
+  }
+  return land/6.0;
+}
+#if PLANET_DETAIL_LAYERS >= 2
+#define GLOW_EDDY_OCTAVES 4
+#else
+#define GLOW_EDDY_OCTAVES 2
+#endif
+/**
+ * The ocean's current eddies (seaState in ocean.ts), evaluated from the same
+ * lattice with float interpolation and an exact gradient: filtered 8-bit
+ * lookups step when magnified, and thin fronts drawn on them would jag.
+ * Returns the eddy and its gradient per radian.
+ */
+vec4 glowEddies(vec3 n, float footprint) {
+  vec3 q=n*5.0+uCloudSeed*0.11;
+  vec4 wx=noised(q*0.7+1.7),wy=noised(q*0.7-4.4),wz=noised(q*0.7+8.2);
+  // terrainNoise is noised*0.5+0.5, so the warp is half of noised.
+  q+=vec3(wx.x,wy.x,wz.x)*0.5*2.6;
+  vec3 g=vec3(0.0);
+  float sum=0.0,amplitude=1.0,norm=0.0,frequency=2.0;
+  mat3 turn=mat3(1.0);
+  for(int i=0;i<GLOW_EDDY_OCTAVES;i++) {
+    float fade=forgeOctaveFade(frequency,footprint*12.0);
+    vec4 v=noised(turn*q*frequency+float(i)*17.31);
+    sum+=amplitude*fade*v.x;
+    g+=amplitude*fade*frequency*(transpose(turn)*v.yzw);
+    norm+=amplitude;
+    amplitude*=0.55;frequency*=2.03;turn=FORGE_TURN*turn;
+    if(fade<=0.0) break;
+  }
+  g/=norm;
+  // Back through the warp to the sphere: q changes by 5 (I + 0.91 J) per radian.
+  g=5.0*(g+0.91*(g.x*wx.yzw+g.y*wy.yzw+g.z*wz.yzw));
+  return vec4(sum/norm,g-n*dot(g,n));
+}
+/**
+ * Glow over open water: below is depth under sea level, wind the sea's wind
+ * speed (m/s), surf the breaker line and landAround the glowEnclosure share.
+ * cloud dims it; footprint is a pixel in radians.
+ */
+vec3 seaGlow(vec3 n, float below, float landAround, float surf, float wind, float cloud, float footprint) {
+  // Open ocean far from any coast stays dark.
+  if(below>0.14&&landAround<0.08) return vec3(0.0);
+  float t=uNightTime*SEA_GLOW_TURN;
+  vec4 eddies=glowEddies(n,footprint);
+  float eddy=eddies.x,eddyWidth=length(eddies.yzw)*footprint;
+  // Where plankton lives: over shelves and in bays, trailing off the shelves
+  // along the eddies, with a thin wash that fades offshore.
+  float shelf=1.0-smoothstep(0.0,0.02+0.12*smoothstep(-0.1,0.35,eddy),below);
+  float enclosed=smoothstep(0.08,0.45,landAround);
+  float habitat=max(shelf,enclosed);
+  float plenty=mix(0.08*(1.0-smoothstep(0.07,0.14,below)),1.0,habitat);
+  // The blooms: a milky wash, brighter swirls where the eddies turn, and thin
+  // filaments along the fronts between them. Each filament is a contour of the
+  // stream function; unresolved, it widens to a pixel at the same total light.
+  float wobble=(terrainNoise(n*9.0+2.7)-0.5)*0.06;
+  float swirls=mix(smoothstep(0.0,0.4,eddy),0.3,smoothstep(0.05,0.2,eddyWidth));
+  float fronts=0.0;
+  vec3 levels=vec3(0.05,-0.14,0.21),weights=vec3(1.0,0.7,0.55);
+  for(int k=0;k<3;k++) {
+    const float WIDTH=0.025;
+    float wide=max(WIDTH,eddyWidth*1.6);
+    float d=(eddy+wobble-levels[k])/wide;
+    // Filaments come and go along their length.
+    float run=smoothstep(0.25,0.6,terrainNoise(n*(5.0+float(k)*2.0)+float(k)*7.3));
+    fronts+=exp(-d*d)*(WIDTH/wide)*weights[k]*run;
+  }
+  float density=(0.2+swirls*0.45+fronts*1.6)*plenty;
+  // Sparks gather on the filaments, not in the milky wash between them.
+  float sparkShare=fronts*1.6/(0.2+swirls*0.45+fronts*1.6);
+  // Disturbed water flashes; calm water holds a dim milky glow.
+  float stirred=0.45+0.9*smoothstep(4.0,17.0,wind);
+  // Slow waves of brightness travel through the blooms.
+  float wave=sin(terrainNoise(n*2.3+5.1)*7.0+terrainNoise(n*0.9-1.3)*5.0-t*96.0);
+  float light=density*stirred*(0.7+0.3*wave);
+  // Breakers: the surf line flares in sets as waves break along the shore.
+  if(surf>0.0) {
+    float sets=terrainNoise(n*140.0+vec3(cos(t*48.0),sin(t*48.0),0.0)*1.4);
+    sets=mix(0.45,smoothstep(0.42,0.75,sets),1.0-smoothstep(0.25,0.6,footprint*140.0));
+    light+=surf*sets*(0.03+habitat*0.6)*smoothstep(1.5,9.0,wind)*2.4;
+  }
+  if(light<0.002) return vec3(0.0);
+  // What a cloud overhead sees: the blooms without their fine structure.
+  // Magnified, the glow gathers into beads, then sparks that twinkle. Each
+  // level averages one and fades in once resolved, so total light holds.
+  float scale=60.0;
+  for(int k=0;k<2;k++) {
+    float beads=1.0-smoothstep(0.12,0.4,footprint*scale);
+    if(beads<=0.0) break;
+    // The noise is near normal with deviation 0.2; this keeps the mean at one.
+    float g=(1.1-float(k)*0.3)*beads;
+    light*=exp(g*(terrainNoise(n*scale+4.1+float(k)*9.3)-0.5)-g*g*0.0198);
+    scale*=3.2;
+  }
+#if PLANET_DETAIL_LAYERS >= 2
+  float sparks=(1.0-smoothstep(0.15,0.4,footprint*800.0))*sparkShare;
+  if(sparks>0.0) {
+    vec3 p=n*800.0,spin=vec3(cos(t*36.0),0.0,sin(t*36.0))*0.7;
+    float spot=terrainNoise(p+spin)*0.6+terrainNoise(p*2.3-spin*1.6+3.3)*0.4;
+    // About one texel in twenty sparks; dividing by that share keeps the mean.
+    light*=mix(1.0,smoothstep(0.65,0.85,spot)/0.05,sparks*0.6);
+  }
+#endif
+  // Bright cores lean pale and whiter; fringes keep the deep tint.
+  vec3 deep=uShallowGlow.rgb;
+  float top=max(deep.r,max(deep.g,deep.b));
+  float strength=uShallowGlow.a*2.5;
+  vec3 pale=mix(deep,vec3(top),0.6);
+  float core=light*strength;
+  vec3 ground=mix(deep*deep/max(top,0.05),pale,smoothstep(0.15,2.2,core))*core;
+  // Cloud dims the light from the water below it.
+  return ground*(1.0-cloud)*(1.0-cloud*0.5);
+}
+/** Cloud over glowing coastal water is softly lit from beneath, spilling past the shore. */
+vec3 glowUnderCloud(float landAround, float cloud) {
+  float near=(1.0-landAround)*smoothstep(0.0,0.35,landAround);
+  return uShallowGlow.rgb*uShallowGlow.a*cloud*near*0.2;
+}
+`
+
 /** Ground emission for solids: lava fissures, glowing shallows and lightning. */
 export const solidNightEmission = /* glsl */ `
   float night=nightSide(sunDot);
@@ -190,11 +334,17 @@ export const solidNightEmission = /* glsl */ `
       float lava=smoothstep(0.86,0.97,fissure)*coast*(1.0-biome.a)*smoothstep(uSea+0.18,uSea+0.02,h);
       glow+=PLANET_LAVA*lava*uLava*0.75*(1.0-cloud);
     }
-    if(uShallowGlow.a>0.0) {
-      // Broad blooms across the shelves rather than a coastline outline.
-      float shelf=smoothstep(uSea-0.07,uSea-0.02,h)*(1.0-coast)*(1.0-biome.a);
-      float blooms=smoothstep(0.4,0.75,terrainNoise(n*11.0+3.7));
-      glow+=uShallowGlow.rgb*shelf*blooms*uShallowGlow.a*0.6*(1.0-cloud*0.7);
+    // One look at the coast around serves the blooms and the cloud above them.
+    float landAround=uShallowGlow.a>0.0&&(coast<1.0||cloud>0.03)?glowEnclosure(n,0.08):1.0;
+    if(landAround<1.0) glow+=glowUnderCloud(landAround,cloud);
+    if(uShallowGlow.a>0.0&&coast<1.0&&seaIceAmount<1.0) {
+#ifdef PLANET_OCEAN
+      float glowWind=sea.speed;
+#else
+      float glowWind=6.0;
+#endif
+      float glowSurf=smoothstep(uSea-0.005,uSea-0.0005,h)*smoothstep(0.008,0.002,heightWidth);
+      glow+=seaGlow(n,uSea-h,landAround,glowSurf,glowWind,cloud,surfaceFootprint)*(1.0-coast)*(1.0-seaIceAmount);
     }
     glow+=vec3(0.72,0.82,1.0)*lightningFlash(n,cloud)*1.4;
     if(uCities>0.0) glow+=cityLights(n,uv,coast,surfaceFootprint)*(1.0-cloud*0.75)*uCities;

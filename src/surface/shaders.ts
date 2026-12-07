@@ -3,7 +3,7 @@ import { cloudSampling } from './clouds.js'
 import { cloudLookEvaluation, cloudLookShading, weatherCloudSampling } from './cloudLook.js'
 import { latticeFbm, latticeNoiseCorners, surfaceNoiseLookup } from './detailNoise.js'
 import { surfaceAir } from './atmosphere.js'
-import { cityLightSampling, nightSampling, solidNightEmission } from './nightSide.js'
+import { cityLightSampling, nightSampling, seaGlowSampling, solidNightEmission } from './nightSide.js'
 import { worldLookSampling } from './worldLooks.js'
 import { FORGE_NOISE_CORNERS, forgeNoise } from './procedural/noise.js'
 import { biomeDetailSampling } from './biomeDetail.js'
@@ -79,7 +79,7 @@ ${surfaceAir}
 ${solidAirLight}
 ${planetGradeSampling}
 ${oceanSampling()}
-${night ? nightSampling + cityLightSampling : ''}
+${night ? nightSampling + cityLightSampling + seaGlowSampling : ''}
 /** Night fill: skyglow tinted by the air rather than neutral grey, plus the lit sky's light. */
 vec3 nightFill(float level) {
   return gradeFill(level*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))

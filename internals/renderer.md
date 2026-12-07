@@ -147,6 +147,19 @@ held below white so their fabric shows. `low` draws no point lights. The
 light in the shader (packed into cities, or spread into towns, countryside and
 roadsides) without moving a settlement or rebuilding the map.
 
+Glowing seas ([nightSide.ts](../src/surface/nightSide.ts)) are the plankton
+that colours the water by day, lit at night: blooms follow the ocean's current
+eddies, read as a stream function, so filaments lie along its contours. They are
+densest over shelves and in bays and small seas, trail off the shelves and fade
+offshore. Surf, wind and storms make them flash; calm water keeps a dim milky
+glow. Each filament keeps its light when unresolved, widened to a pixel, and
+magnified light gathers into beads and then sparks through levels that average
+one, so orbit shows a milky sea at the same total light. The eddies are
+re-evaluated with float interpolation, since filtered 8-bit noise steps when
+magnified. Cloud over glowing coastal water is softly lit from beneath. The
+`shallowGlow` strength and `shallows` colour stay live; `low` draws no sparks
+and fewer eddy octaves.
+
 Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
 desert, vegetation and storm treatments dress existing features without moving
 canonical land, water or biomes.

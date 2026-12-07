@@ -21,6 +21,12 @@ import { CYCLONE_SLOTS } from './clouds.js'
  * Compiled into the solid program when PLANET_OCEAN is defined (see view.ts).
  */
 export const oceanSampling = () => /* glsl */ `
+/** Plankton on the current eddies: filaments along the fronts and the swirls
+ * beside them. The same bloom colours the water by day and glows by night. */
+float planktonBloom(float eddy) {
+  float filaments=smoothstep(0.45,0.9,1.0-abs(eddy-0.05)*3.2);
+  return filaments*0.75+smoothstep(0.0,0.4,eddy)*0.35;
+}
 #ifdef PLANET_OCEAN
 #if PLANET_DETAIL_LAYERS >= 2
 #define OCEAN_EDDY_OCTAVES 4
@@ -107,8 +113,7 @@ vec3 seaColour(vec3 n, float below, float moisture, float footprint, Sea sea) {
   float coastal=1.0-smoothstep(0.0,0.06,below);
   float nutrients=0.35+cold*0.6+coastal*0.5;
   // Blooms trace the eddies in filaments, lighter and greener than open water.
-  float filaments=smoothstep(0.45,0.9,1.0-abs(sea.eddy-0.05)*3.2);
-  float bloom=clamp((filaments*0.75+smoothstep(0.0,0.4,sea.eddy)*0.35)*nutrients,0.0,1.0);
+  float bloom=clamp(planktonBloom(sea.eddy)*nutrients,0.0,1.0);
   vec3 plankton=mix(uOcean,vec3(0.08,0.5,0.38)*bright,0.65)*1.25;
   water=mix(water,plankton,bloom*0.6);
   // Milky turquoise coccolith blooms in the swirls of cool seas.
