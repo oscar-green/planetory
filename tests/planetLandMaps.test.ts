@@ -14,6 +14,7 @@ import {
   shadingRelief,
   validLandMaps,
 } from '../src/surface/landMaps.js'
+import { buildSeaGlow } from '../src/surface/seaGlow.js'
 
 const WIDTH = 1024,
   HEIGHT = 512,
@@ -142,4 +143,38 @@ test('look-lab valley tuning rebuilds coherent shading without changing canonica
     }
   }
   assert.ok(carved > 100, 'The fixture has carved valleys whose shading responds to the control')
+})
+
+test('sea glow gathers off river mouths, stays at sea, dims off dry land and is deterministic', () => {
+  const total = (moisture: number) => {
+    const { field, biomes } = continent(moisture)
+    const { rivers, smooth, outflow } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
+    const glow = buildSeaGlow({ smooth, outflow, width: WIDTH, height: HEIGHT, sea: SEA, seed: 7 })
+    let sea = 0,
+      inland = 0,
+      mouths = 0,
+      shore = 0,
+      mouthCount = 0,
+      shoreCount = 0
+    for (let i = 0; i < WIDTH * HEIGHT; i++) {
+      const light = (glow[i * 4] / 255) ** 2
+      if (smooth[i] <= SEA) sea += light
+      else if (smooth[i] > SEA + 0.03) inland += light
+      if (smooth[i] > SEA) continue
+      if (rivers[i * 4] & 16) {
+        mouths += light
+        mouthCount++
+      } else if (outflow[i] > 0) {
+        shore += light
+        shoreCount++
+      }
+    }
+    return { glow, sea, inland, mouth: mouths / Math.max(1, mouthCount), shore: shore / Math.max(1, shoreCount) }
+  }
+  const wet = total(0.8),
+    dry = total(0.1)
+  assert.equal(wet.inland, 0, 'No sea glow deep inland')
+  assert.ok(wet.mouth > wet.shore * 1.5, `Mouths ${wet.mouth} glow more than other shores ${wet.shore}`)
+  assert.ok(dry.sea < wet.sea, 'Dry land feeds less glow')
+  assert.deepEqual(total(0.8).glow, wet.glow)
 })

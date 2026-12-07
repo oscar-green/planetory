@@ -147,6 +147,21 @@ held below white so their fabric shows. `low` draws no point lights. The
 light in the shader (packed into cities, or spread into towns, countryside and
 roadsides) without moving a settlement or rebuilding the map.
 
+Bioluminescent seas draw from a sea-glow map baked beside the land maps
+([seaGlow.ts](../src/surface/seaGlow.ts)): runoff from the drainage feeds
+every coast, and parcels traced from each river mouth fan out as a jet, turn
+along the coast (coast on the right in the north) and bend with seeded eddies,
+so great rivers send long plumes and dry or steep coasts stay dark; sheltered
+bays and wide shelves hold the glow. The map stores the mean glow, how far the
+water has travelled and its heading. The shader stirs that mean with slow eddy
+displacement into tongues and fronts, draws it out along the heading, and adds
+patches and sparks that average one and fade before they are under a few
+pixels, so the mean holds across zoom. Tidal pulses run down the plumes on
+shared time. Big rivers and the shallow margins of lakes glow faintly, sharp
+when resolved and their mean when not; cloud over glowing water is lit softly
+from below through the map's mips. `shallowGlow` stays live; at 0 nothing is
+added and rivers and lakes look as they do by day.
+
 Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
 desert, vegetation and storm treatments dress existing features without moving
 canonical land, water or biomes.

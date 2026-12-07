@@ -115,7 +115,7 @@ test('solid and gas detail join staged uploads with the shared lattice without c
       assert.ok(uploads[0] instanceof DataTexture)
       assert.strictEqual(uploads[0].image.data, field)
       if (id === 'wet') {
-        assert.equal(uploads.length, 10)
+        assert.equal(uploads.length, 11)
         assert.ok(uploads[1] instanceof DataTexture)
         assert.strictEqual(uploads[1].image.data, biomes)
         assert.strictEqual(uploads[2], view.mesh.material.uniforms.uSurfaceNoise.value)
@@ -128,6 +128,7 @@ test('solid and gas detail join staged uploads with the shared lattice without c
         assert.strictEqual(uploads[7], view.mesh.material.uniforms.uLandWater.value)
         assert.strictEqual(uploads[8], view.mesh.material.uniforms.uLandLight.value)
         assert.strictEqual(uploads[9], view.mesh.material.uniforms.uSettlements.value)
+        assert.strictEqual(uploads[10], view.mesh.material.uniforms.uSeaGlow.value)
       } else {
         // Gas presentation streaks read the same shared lattice as solid detail.
         assert.equal(uploads.length, 2)
@@ -157,6 +158,7 @@ test('the settlement map is staged with the land maps and keeps its pixels for c
     water: new Uint8Array(8),
     light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4),
     lights: new Uint8Array(8),
+    glow: new Uint8Array(8),
   }
   try {
     const uploads = view.install({ key: 'fixture', width: 2, height: 1, field: new Uint8Array(8), biomes: new Uint8Array(8), land })
@@ -168,6 +170,12 @@ test('the settlement map is staged with the land maps and keeps its pixels for c
     assert.equal(settlements.magFilter, NearestFilter)
     assert.equal(settlements.minFilter, NearestFilter)
     assert.equal(settlements.generateMipmaps, false)
+    // The sea-glow map is filtered, with mips for the soft glow under cloud.
+    const glow = view.mesh.material.uniforms.uSeaGlow.value
+    assert.ok(uploads.includes(glow))
+    assert.strictEqual(glow.image.data, land.glow)
+    assert.equal(glow.magFilter, LinearFilter)
+    assert.equal(glow.generateMipmaps, true)
   } finally {
     view.dispose()
   }

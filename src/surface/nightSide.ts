@@ -225,54 +225,55 @@ vec3 seaGlow(vec3 n, vec2 uv, float water, float river, float lake, float footpr
   vec3 east=vec3(-n.z,0.0,n.x);
   east=dot(east,east)>1e-10?normalize(east):vec3(0.0,0.0,1.0);
   vec3 north=cross(n,east);
-  // Eddies stir the baked plumes into tongues, filaments and fronts, as ocean
-  // colour shows them. Displacement moves light without making more of it, so
-  // the mean holds; the stirring slowly turns on a closed loop through noise.
-  float turnTime=6.2831853*uNightTime/900.0;
-  vec3 loop=vec3(cos(turnTime),sin(turnTime),0.0)*0.8;
-  vec4 s=sampleSeaGlow(uv);
-  vec2 flow=(s.ba*2.0-1.0)*${GLOW_FLOW_RANGE.toFixed(3)};
+  float cosLat=max(0.1,sqrt(max(0.0,1.0-n.y*n.y)));
+  // The plumes' heading here (or the current), in texels per step.
+  vec4 here=sampleSeaGlow(uv);
+  vec2 flow=(here.ba*2.0-1.0)*${GLOW_FLOW_RANGE.toFixed(3)};
   float speed=length(flow);
   vec2 along=speed>1e-4?flow/speed:vec2(0.0);
-  vec2 stir=glowStir(q*0.07+loop+uCloudSeed*0.2)*9.0;
-  float fine=1.0-smoothstep(0.6,1.6,pixel);
-  stir+=glowStir(q*0.24-loop*1.3)*3.0*fine;
-  // Drawn out along the current: streaks.
-  stir+=along*(terrainNoise(q*0.11-loop)-0.5)*14.0*smoothstep(0.05,0.6,speed);
-  float cosLat=max(0.1,sqrt(max(0.0,1.0-n.y*n.y)));
-  vec2 shifted=uv+vec2(stir.x/(6.2831853*cosLat),stir.y/3.14159265)/GLOW_TEXELS_PER_RADIAN;
-  vec4 stirred=sampleSeaGlow(shifted);
-  float mean=stirred.r*stirred.r*water;
+  float streaming=smoothstep(0.1,0.8,speed);
+  // Eddies stir the baked plumes into tongues and fronts, and the current
+  // draws them out into streaks, as ocean colour shows them. Displacement
+  // moves light without making more of it, so the mean holds; the stirring
+  // slowly turns on a closed loop through noise.
+  float turnTime=6.2831853*uNightTime/900.0;
+  vec3 loop=vec3(cos(turnTime),sin(turnTime),0.0)*0.8;
+  vec2 stir=glowStir(q*0.07+loop+uCloudSeed*0.2)*7.0;
+  stir+=glowStir(q*0.24-loop*1.3)*2.5*(1.0-smoothstep(0.6,1.6,pixel));
+  stir+=along*(terrainNoise(q*0.16-loop)-0.5)*12.0*streaming;
+  vec4 s=sampleSeaGlow(uv+vec2(stir.x/(6.2831853*cosLat),stir.y/3.14159265)/GLOW_TEXELS_PER_RADIAN);
+  float mean=s.r*s.r*water;
   // Fronts: stirred water brighter than its surroundings gathers into tongues
-  // with a crisp edge, the rest clears; about as much light either way. A thin
-  // bright line marks where the plume meets clear sea.
+  // with a crisp edge, the rest clears; about as much light either way.
   float local=textureLod(uSeaGlow,uv,3.0).r;
   local=local*local*water;
-  float resolvedFront=1.0-smoothstep(0.8,2.5,pixel);
   float contrast=(mean-local)/(local*0.35+0.01);
-  mean*=1.0+0.65*resolvedFront*(2.0*smoothstep(-1.0,1.0,contrast)-1.0);
-  mean+=local*exp(-contrast*contrast*4.0)*0.6*resolvedFront*smoothstep(0.02,0.1,local);
-  float age=stirred.g*${GLOW_AGE_RANGE.toFixed(1)};
-  // Tidal pulses run down the plumes (with the parcels' travel) and drift along calm coasts.
+  mean*=1.0+0.5*(1.0-smoothstep(0.25,1.0,pixel))*(2.0*smoothstep(-1.0,1.0,contrast)-1.0);
+  float travel=s.g*${GLOW_AGE_RANGE.toFixed(1)};
+  // Tidal pulses run down the plumes and drift along calm coasts.
   float drift=terrainNoise(q*0.045+uCloudSeed*0.3)*9.0;
-  float tide=sin(6.2831853*(age/18.0-uNightTime/50.0)+drift)*0.6+sin(6.2831853*uNightTime/137.0+drift*0.7)*0.4;
-  float light=mean*(1.0+0.35*tide)+lake;
-  float detail=light;
-  // Streaks along the current and patches inside the plumes, each level
-  // averaging one, faded before it is smaller than a pixel.
-  vec3 current=east*along.x+north*along.y;
-  float streak=smoothstep(0.05,0.6,speed);
-  float scale=0.5;
+  float tide=sin(6.2831853*(travel/18.0-uNightTime/50.0)+drift)*0.6+sin(6.2831853*uNightTime/137.0+drift*0.7)*0.4;
+  float detail=mean*(1.0+0.35*tide)+lake;
+  // Streaks along the plumes: noise averaged along the heading. It averages
+  // one and fades before its cells are under about five pixels.
+  float streaks=streaming*(1.0-smoothstep(0.1,0.25,pixel*0.4));
+  if(streaks>0.0) {
+    vec3 dir=(east*along.x+north*along.y)*1.6;
+    vec3 at=q*0.4+loop*0.5+7.7;
+    float z=(terrainNoise(at)+terrainNoise(at+dir)+terrainNoise(at-dir)+terrainNoise(at+dir*2.0)-2.0)*0.25/0.1;
+    float strength=streaks*0.5;
+    detail*=exp(strength*z-strength*strength*0.5);
+  }
+  // Patches, each level averaging one, faded before a lattice cell is under
+  // about five pixels.
+  float scale=1.2;
   mat3 turn=mat3(1.0);
-  for(int k=0;k<3;k++) {
-    // A lattice cell spans at least about five pixels before it shows.
+  for(int k=0;k<2;k++) {
     float resolved=1.0-smoothstep(0.08,0.2,pixel*scale);
     if(resolved<=0.0) break;
     vec3 at=turn*q*scale+float(k)*13.7+loop;
-    vec3 reach=turn*current*streak*1.4;
-    float noise=(terrainNoise(at)+terrainNoise(at+reach)+terrainNoise(at-reach))/3.0;
-    noise=(noise-0.5)/0.1;
-    float strength=(k==0?0.45:k==1?0.35:0.25)*resolved;
+    float noise=(terrainNoise(at)*0.65+terrainNoise(at*2.3+5.1)*0.35-0.5)/0.11;
+    float strength=(k==0?0.35:0.25)*resolved;
     detail*=exp(strength*noise-strength*strength*0.5);
     scale*=3.2;turn=FORGE_TURN*turn;
   }
@@ -285,13 +286,14 @@ vec3 seaGlow(vec3 n, vec2 uv, float water, float river, float lake, float footpr
     detail*=mix(1.0,spot*14.0,sparks*0.7);
   }
 #endif
-  // Inland: rivers and lakes glow faintly, threads that run on into the plumes.
-  float total=detail+river*0.3*(1.0+0.25*tide);
+  // Rivers glow faintly: threads that run on into the plumes.
+  float total=detail+river*0.22*(1.0+0.25*tide);
   vec3 deep=uShallowGlow.rgb*uShallowGlow.rgb/max(max(uShallowGlow.r,max(uShallowGlow.g,uShallowGlow.b)),1e-3);
   vec3 pale=mix(uShallowGlow.rgb,vec3(1.0),0.55);
   vec3 colour=mix(deep,uShallowGlow.rgb,smoothstep(0.05,0.45,total));
-  colour=mix(colour,pale,smoothstep(0.6,2.2,total));
-  return colour*min(total,3.0);
+  colour=mix(colour,pale,smoothstep(0.8,2.6,total));
+  // Bright cores saturate softly instead of flattening into a cut-out.
+  return colour*2.5*(1.0-exp(-total/2.5));
 }
 `
 
@@ -313,11 +315,11 @@ export const solidNightEmission = /* glsl */ `
 #ifdef PLANET_RIVERS
       // Inland water glows faintly: the big rivers, and lakes in their shallow margins.
       river=landWet.z*coast;
-      lake=landWet.y*coast*(0.03+0.22*smoothstep(0.3,0.02,landWater.r));
+      lake=landWet.y*coast*(0.02+0.1*smoothstep(0.3,0.02,landWater.r));
 #endif
       vec3 sea=seaGlow(n,uv,(1.0-coast)*(1.0-seaIceAmount),river,lake,surfaceFootprint);
       float under=cloud>0.02?seaGlowHaze(uv)*(1.0-seaIceAmount):0.0;
-      glow+=(sea*pow(1.0-cloud,1.5)+uShallowGlow.rgb*under*cloud*0.8)*uShallowGlow.a*3.0;
+      glow+=(sea*pow(1.0-cloud,1.5)+uShallowGlow.rgb*under*cloud*0.35)*uShallowGlow.a*2.0;
     }
     glow+=vec3(0.72,0.82,1.0)*lightningFlash(n,cloud)*1.4;
     if(uCities>0.0) glow+=cityLights(n,uv,coast,surfaceFootprint)*(1.0-cloud*0.75)*uCities;

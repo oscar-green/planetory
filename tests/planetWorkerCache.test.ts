@@ -18,6 +18,7 @@ const landMaps = (): LandMaps => ({
   water: new Uint8Array(8),
   light: new Uint8Array(LIGHT_WIDTH * LIGHT_TILE_HEIGHT * 3 * 4),
   lights: new Uint8Array(8),
+  glow: new Uint8Array(8),
 })
 const transfers = (data: Pixels) => [
   data.field.buffer,
@@ -27,6 +28,7 @@ const transfers = (data: Pixels) => [
   data.land?.water.buffer,
   data.land?.light.buffer,
   data.land?.lights.buffer,
+  data.land?.glow.buffer,
 ]
 beforeEach(() => {
   vi.resetModules()
