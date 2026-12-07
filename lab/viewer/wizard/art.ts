@@ -251,6 +251,8 @@ export const HATCH: Record<string, { pole: V3; spacing: number; dash?: number; c
   rock: { pole: [-0.6, 0.8, 0.2], spacing: 0.03 },
   snow: { pole: [0, 1, 0], spacing: 0.09, dash: 12 },
   seaice: { pole: [0, 1, 0], spacing: 0.06, dash: 10 },
+  /** Glacier ice over snow and frozen sea, for the water layer: crevasse dashes, crossed by cracks when glacial. */
+  ice: { pole: [0.75, 0.35, 0.56], spacing: 0.034, dash: 4, cross: [-0.56, 0.35, 0.75] },
 }
 
 function* solidArt(b: SolidBlueprint): Generator<void, SolidArt> {

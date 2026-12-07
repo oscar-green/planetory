@@ -11,7 +11,7 @@ import type { StepId } from './steps.js'
  * link a term or a source as `[label](https://…)`; `techParts` splits them.
  */
 export type Technique = [name: string, text: string]
-export type Tech = { intro: string; techniques: Technique[] }
+export type Tech = { intro?: string; techniques: Technique[] }
 
 /** Text with its `[label](url)` links taken out: plain runs and [label, url] pairs, in order. */
 export function techParts(text: string): (string | [label: string, url: string])[] {
@@ -40,8 +40,6 @@ const AXIS: Technique = [
 ]
 
 const SEED: Tech = {
-  intro:
-    'A world is stored as its kind, its seed and the choices you change. A kind is a set of ranges; the seed picks each setting inside them. Every layer is recomputed from those, the same on every device.',
   techniques: [
     [
       'Integer hash',

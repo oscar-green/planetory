@@ -17,6 +17,8 @@ import {
   label,
   label as labelAt,
   placeLeaders,
+  leaderTo,
+  type Leader,
   poseTurn,
   prep,
   prepare,
@@ -95,7 +97,7 @@ const DRAW_IN_MS = 1100
 const FOLD_MS = 1400
 /** The globe's turn on the layer steps: once around in two minutes (radians a second). */
 const SPIN_RATE = (Math.PI * 2) / 120
-/** The turn takes this long to stop or to start again; the leaders this long to draw in or back. */
+/** The turn takes this long to start (after a fold); a leader this long to draw in or back. */
 const SPIN_EASE_MS = 300
 const LEADER_MS = 260
 /** Frames a second while the turn is all that moves. */
@@ -301,7 +303,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   function techBody(tech: Tech) {
     const list = el('dl', { class: 'wz-tech-list' })
     for (const [name, text] of tech.techniques) list.append(el('dt', { text: name }), el('dd', {}, ...techText(text)))
-    return el('div', { class: 'wz-tech-body' }, el('p', { class: 'wz-text' }, ...techText(tech.intro)), list)
+    const intro = tech.intro ? el('p', { class: 'wz-text' }, ...techText(tech.intro)) : undefined
+    return el('div', { class: 'wz-tech-body' }, intro, list)
   }
   /** Buttons over the drawing: each sheet of All layers, and each legend row of a plate, opens its step. */
   const hits = el('nav', { class: 'wz-hits', 'aria-label': 'Layers in the drawing' })
@@ -337,12 +340,18 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   /**
    * The globe's slow turn on the layer steps: `spin` is the angle it has turned (added to the
    * spin phase, kept within half a turn either way), `spinSpeed` its share of SPIN_RATE and
-   * `leaderReach` how far the legend's leaders are drawn. See turnGlobe.
+   * `leaderReach` how far the legend's leaders are drawn. See turnGlobe. Each legend row keeps
+   * the anchor its leader took (`picks`: since when, and how far it is drawn), a leader its row
+   * gave up draws back (`retired`), and `leadersUntil` is when the last of them has finished.
    */
   let spin = 0,
     spinSpeed = 0,
     leaderReach = 0,
-    spinAt = 0
+    spinAt = 0,
+    leadersUntil = 0
+  type LegendRow = { index: number; id: LayerId; y: number }
+  let picks = new Map<number, { pick: number; at: number; own: number }>()
+  let retired: { row: LegendRow; pick: number; at: number; from: number }[] = []
   /** This frame's time, and the last painted frame's; `urgent` when something other than the turn asked for a frame. */
   let frameNow = 0,
     painted = 0,
@@ -420,7 +429,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       cached: [...cache.keys()],
       building: Boolean(build),
       folding: Boolean(fold),
-      /** The globe's turn: its angle, whether it is moving, and how far the leaders are drawn. */
+      /** The globe's turn: its angle, whether it is turning, and how far the leaders are drawn. */
       spin,
       turning: spinSpeed > 0,
       leaders: leaderReach,
@@ -1339,10 +1348,11 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   }
   /**
    * Advance the globe's turn and say what it needs: 0 nothing, 1 steady frames, 2 every frame.
-   * The globe turns while nothing points at the legend. A row under the pointer or the keyboard
-   * focus stops it, and the leaders then draw in to where it stopped; they draw back before it
-   * turns again, so a leader never slides or jumps between anchors. A fold holds the turn (and
-   * undoes it on the way to the sheets, see turnedBy); reduced motion never turns.
+   * The globe turns on every layer step, whatever the pointer does. A legend row under the
+   * pointer or the keyboard focus draws the leaders in, and they ride with the turning globe
+   * (see drawPlateText); with nothing on the legend they draw back. A fold holds the turn (and
+   * undoes it on the way to the sheets, see turnedBy); reduced motion never turns and keeps
+   * the leaders.
    */
   function turnGlobe(now: number): 0 | 1 | 2 {
     const dt = Math.min(50, now - (spinAt || now))
@@ -1359,18 +1369,13 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       if (!fold) spin = leaderReach = 0
       return 0
     }
-    const rest = hot !== undefined
-    if (rest) {
-      spinSpeed = Math.max(0, spinSpeed - dt / SPIN_EASE_MS)
-      if (spinSpeed === 0) leaderReach = Math.min(1, leaderReach + dt / LEADER_MS)
-    } else {
-      leaderReach = Math.max(0, leaderReach - dt / LEADER_MS)
-      if (leaderReach === 0) spinSpeed = Math.min(1, spinSpeed + dt / SPIN_EASE_MS)
-    }
+    const shown = hot !== undefined ? 1 : 0
+    const changing = spinSpeed < 1 || leaderReach !== shown
+    spinSpeed = Math.min(1, spinSpeed + dt / SPIN_EASE_MS)
+    leaderReach = clamp01(leaderReach + ((shown ? 1 : -1) * dt) / LEADER_MS)
     spin += (SPIN_RATE * spinSpeed * dt) / 1000
     if (spin > Math.PI) spin -= Math.PI * 2
-    if (rest) return leaderReach < 1 ? 2 : 0
-    return spinSpeed < 1 ? 2 : 1
+    return changing ? 2 : 1
   }
   /** How far the globe is turned this frame: a fold toward the sheets undoes the turn the short way round. */
   function turnedBy() {
@@ -1530,7 +1535,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     drawGlobe(ctx, drawn, map, { ...options, part: 'focus' })
     if (changing) return true
     const moving = activeId === 'weather' || activeId === 'flow'
-    return drawIn < 1 || refresh < 1 || radius !== target || (moving && !still() && frozen === undefined)
+    return drawIn < 1 || refresh < 1 || radius !== target || now < leadersUntil || (moving && !still() && frozen === undefined)
   }
 
   /** Legend and numbered callouts. */
@@ -1558,10 +1563,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       align?: CanvasTextAlign,
       font?: string,
     ) => labelAt(cc, typed(text), x, y, colour, a, align, font)
-    // Leaders are drawn only while the globe holds still (see turnGlobe), growing from their anchors.
+    // Leaders are drawn while the legend is pointed at (see turnGlobe), growing from their anchors.
     const reach = keep * ease(leaderReach)
-    const shrink = <T extends { ax: number; ay: number; ex: number; ey: number }>(l: T): T =>
-      reach >= 1 ? l : { ...l, ex: l.ax + (l.ex - l.ax) * reach, ey: l.ay + (l.ey - l.ay) * reach }
+    const shrink = <T extends { ax: number; ay: number; ex: number; ey: number }>(l: T, by = reach): T =>
+      by >= 1 ? l : { ...l, ex: l.ax + (l.ex - l.ax) * by, ey: l.ay + (l.ey - l.ay) * by }
     if (base.phone) {
       // One callout: the active layer, labelled across the top.
       const id = layers[active]
@@ -1584,9 +1589,38 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     c.moveTo(base.legendX, top - 10)
     c.lineTo(base.legendX + base.legendW * keep, top - 10)
     c.stroke()
-    const leaders = reach > 0 ? placeLeaders(rows.filter(r => r.index <= active).reverse(), drawn, map, base.legendX) : []
-    for (const leader of leaders)
-      drawLeader(c, shrink(leader), leader.index === active ? ACC : INK, alpha * (leader.index === active ? 1 : 0.55))
+    // On the turning globe a leader rides with its anchor and draws back into it as that nears the
+    // limb; the row's next anchor then draws its own leader in. Nothing slides from one anchor to another.
+    const reached: LegendRow[] = rows.filter(r => r.index <= active).reverse()
+    const leaders = reach > 0 ? placeLeaders(reached, drawn, map, base.legendX, k => picks.get(k)?.pick) : []
+    const draw = (leader: Leader, by: number) =>
+      by > 0 && drawLeader(c, shrink(leader, by), leader.index === active ? ACC : INK, alpha * (leader.index === active ? 1 : 0.55), by)
+    const taken: typeof picks = new Map()
+    for (const leader of leaders) {
+      const had = picks.get(leader.index)
+      // Leaders that come with the rest of them (or without motion) need no drawing in of their own.
+      const at = had?.pick === leader.pick ? had.at : still() || leaderReach < 1 ? -Infinity : frameNow
+      const own = ease(clamp01((frameNow - at) / LEADER_MS)) * ease(leader.hold)
+      taken.set(leader.index, { pick: leader.pick, at, own })
+      leadersUntil = Math.max(leadersUntil, at + LEADER_MS)
+      draw(leader, reach * own)
+    }
+    // A row gives its anchor up for a better placed one, or when its leader would cross another:
+    // the leader it had draws back into that anchor (not while the world itself is changing).
+    for (const [k, had] of picks) {
+      const row = reached.find(r => r.index === k)
+      if (row && had.own > 0 && taken.get(k)?.pick !== had.pick && !current && !still())
+        retired.push({ row, pick: had.pick, at: frameNow, from: had.own })
+    }
+    retired = retired.filter(r => {
+      const by = reach * r.from * (1 - ease(clamp01((frameNow - r.at) / LEADER_MS)))
+      const leader = by > 0 && !current ? leaderTo(r.row, r.pick, drawn, map, base.legendX) : undefined
+      if (!leader) return false
+      leadersUntil = Math.max(leadersUntil, r.at + LEADER_MS)
+      draw(leader, by)
+      return true
+    })
+    picks = taken
     for (const row of rows) {
       const k = row.index,
         reached = k <= active,
@@ -1622,24 +1656,25 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     c.stroke()
     if (keep > 0.5) label(c, String(n), x, y + 0.5, colour, a, 'center', '600 9.5px ui-monospace, "SF Mono", Menlo, monospace')
   }
-  function drawLeader(c: CanvasRenderingContext2D, l: { ax: number; ay: number; ex: number; ey: number }, colour: string, a: number) {
+  /** A leader and the dot on its anchor; the dot grows with the first fifth of the line (`drawn`). */
+  function drawLeader(
+    c: CanvasRenderingContext2D,
+    l: { ax: number; ay: number; ex: number; ey: number },
+    colour: string,
+    a: number,
+    drawn = 1,
+  ) {
     c.lineCap = 'round'
-    c.strokeStyle = rgba(BG, 0.85 * a)
-    c.lineWidth = 3
+    c.strokeStyle = rgba(colour, a * 0.85)
+    c.lineWidth = 0.8
     c.beginPath()
     c.moveTo(l.ax, l.ay)
     c.lineTo(l.ex, l.ey)
     c.stroke()
-    c.strokeStyle = rgba(colour, a * 0.85)
-    c.lineWidth = 0.8
-    c.stroke()
     c.beginPath()
-    c.arc(l.ax, l.ay, 2.6, 0, Math.PI * 2)
+    c.arc(l.ax, l.ay, 2.6 * Math.min(1, drawn * 5), 0, Math.PI * 2)
     c.fillStyle = rgba(colour, a)
     c.fill()
-    c.strokeStyle = rgba(BG, a)
-    c.lineWidth = 1
-    c.stroke()
   }
 
   /* ------------------------------------------------------------- sheets --- */

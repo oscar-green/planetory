@@ -104,12 +104,15 @@ minutes, under a sun that stays where it is on screen: the terminator holds
 still and the ground passes under it, and the limb section follows the ground.
 Moons and rings stay at clock zero.
 
-The legend's leaders are drawn only while the globe holds still. A legend row
-under the pointer or the keyboard focus stops the turn, and the leaders then
-draw in from their anchors to the rows; when nothing points at the legend they
-draw back and the turn starts again, so a leader never slides or jumps between
-anchors. A phone has no hover: its one leader is not drawn while the globe
-turns.
+The turn never stops for the pointer. The legend's leaders are drawn while a
+legend row is under the pointer or the keyboard focus, from their anchors to
+the rows, and draw back when nothing points at the legend. A leader keeps its
+anchor and rides with it as the globe turns. As the anchor nears the limb the
+leader draws back into it, and the row's next anchor draws a new one in. A row
+also gives its anchor up for a clearly better placed one, or when its leader
+would cross another: the old leader draws back while the new one draws in. So
+a leader never slides or jumps from one anchor to another. A phone has no
+hover: its one leader is not drawn while the globe turns.
 
 A fold to **All layers** undoes the turn the short way round while the tube is
 still rolled, so the sheets and the reveal always show the planet at clock
@@ -209,8 +212,8 @@ transferring them relinquishes ownership in the sending realm.
 ## Verification
 
 `npm run test:browser` checks the wizard's solid and gas walks, a globe that
-turns until a legend row is pointed at (by pointer or keyboard) and then holds
-still under its leaders, choices and
+keeps turning and draws its leaders while a legend row is pointed at (by
+pointer or keyboard), choices and
 counts that change the drawing on the next frame with no loading text, counts
 that clamp and switch their buttons off at the ends, sheets and legend rows
 that open their steps by pointer, keyboard and tap, a card whose title and

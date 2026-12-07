@@ -396,7 +396,7 @@ export function copyFields(f: Fields): Fields {
 /* ------------------------------------------------------------ hatching --- */
 
 type Pattern = { xyz: Float32Array; cell: Int32Array; fine: Int32Array; start: Uint8Array; n: number }
-const HATCH_NAMES = [...BIOMES, 'seaice'] as const
+const HATCH_NAMES = [...BIOMES, 'seaice', 'ice'] as const
 let patterns: Record<string, Pattern[]> | undefined
 /** Every biome's hatching over the whole sphere, sampled exactly as the line art samples it, with each sample's climate texel. */
 function hatchPatterns() {
@@ -530,12 +530,15 @@ export class Morpher {
       out.hatches = {}
       HATCH_NAMES.forEach((name, k) => {
         const b = new LineBuffer()
-        for (const p of all[name]) {
+        // Glacier ice covers both snow (class 0) and frozen sea (7); its lines are tagged by direction.
+        const ice = name === 'ice'
+        all[name].forEach((p, tag) => {
           let open = false
           for (let i = 0; i < p.n; i++) {
-            const inside = (coast[p.fine[i]] > 0 ? land[p.cell[i]] : sea[p.cell[i]]) === k
+            const c = coast[p.fine[i]] > 0 ? land[p.cell[i]] : sea[p.cell[i]]
+            const inside = ice ? c === 0 || c === 7 : c === k
             if (open && (p.start[i] || !inside)) {
-              b.end(0)
+              b.end(tag)
               open = false
             }
             if (inside) {
@@ -543,8 +546,8 @@ export class Morpher {
               open = true
             }
           }
-          if (open) b.end(0)
-        }
+          if (open) b.end(tag)
+        })
         out.hatches![name] = b.build()
       })
     }

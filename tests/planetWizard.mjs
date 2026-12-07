@@ -4,7 +4,7 @@ import { assertNoErrors, muted, watchPage } from './review.mjs'
 
 export const manifest = {
   description:
-    'Planetory wizard: the front door, every step for a solid and a gas world, a globe that turns until the legend is pointed at, a choice and a count answered on the next frame with no loading text, all layers and the fold into and out of them, the reveal into the editor, New planet, shared links, phones and reduced motion',
+    'Planetory wizard: the front door, every step for a solid and a gas world, a globe that always turns and shows its leaders while the legend is pointed at, a choice and a count answered on the next frame with no loading text, all layers and the fold into and out of them, the reveal into the editor, New planet, shared links, phones and reduced motion',
   needs: 'client',
 }
 
@@ -395,19 +395,19 @@ export async function run({ browser, origin, artifacts }) {
     await settled(page)
 
     // The globe turns slowly on its axis, with no leaders. A legend row under the pointer or the keyboard focus
-    // stops it and draws the leaders to where it stopped; with nothing on the legend they draw back and it turns again.
+    // draws the leaders in while the globe keeps turning; with nothing on the legend they draw back.
     await page.mouse.move(8, 500)
     await expect.poll(() => turn(page)).toEqual({ turning: true, leaders: 0 })
     expect(await moves(page), 'the settled globe turns').toBe(true)
     await capture(page, 'solid-turning')
     await page.locator('.wz-hit[data-layer=terrain]').hover()
-    await expect.poll(() => turn(page)).toEqual({ turning: false, leaders: 1 })
-    expect(await moves(page), 'the globe holds still under its leaders').toBe(false)
+    await expect.poll(() => turn(page)).toEqual({ turning: true, leaders: 1 })
+    expect(await moves(page), 'the globe keeps turning under its leaders').toBe(true)
     await capture(page, 'solid-legend-leaders')
     await page.mouse.move(8, 500)
     await expect.poll(() => turn(page)).toEqual({ turning: true, leaders: 0 })
     await page.locator('.wz-hit[data-layer=plates]').focus()
-    await expect.poll(() => turn(page)).toEqual({ turning: false, leaders: 1 })
+    await expect.poll(() => turn(page)).toEqual({ turning: true, leaders: 1 })
     await page.locator('.wz-hit[data-layer=plates]').blur()
     await expect.poll(() => turn(page)).toEqual({ turning: true, leaders: 0 })
 

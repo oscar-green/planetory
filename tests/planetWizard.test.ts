@@ -194,11 +194,13 @@ test('every step before the reveal explains how it works, with named techniques'
         continue
       }
       assert.ok(tech, `${kind} ${step.id}`)
-      assert.ok(tech.intro.length > 20 && tech.techniques.length >= 3, `${kind} ${step.id}`)
+      if (step.id === 'seed') assert.equal(tech.intro, undefined)
+      else assert.ok(tech.intro && tech.intro.length > 20, `${kind} ${step.id}`)
+      assert.ok(tech.techniques.length >= 3, `${kind} ${step.id}`)
       for (const [name, text] of tech.techniques) assert.ok(name && text.length > 40 && text.endsWith('.'), `${kind} ${step.id}: ${name}`)
       assert.equal(new Set(tech.techniques.map(([name]) => name)).size, tech.techniques.length)
       // Links are written `[label](https://…)`: each parses, and no bracket is left in the text shown.
-      for (const text of [tech.intro, ...tech.techniques.map(([, note]) => note)])
+      for (const text of [tech.intro ?? '', ...tech.techniques.map(([, note]) => note)])
         for (const part of techParts(text)) {
           if (typeof part === 'string') assert.doesNotMatch(part, /\]\(|\[[^\]]*\]$/, `${kind} ${step.id}: ${part}`)
           else assert.ok(part[0] && new URL(part[1]).protocol === 'https:', `${kind} ${step.id}: ${part[1]}`)
