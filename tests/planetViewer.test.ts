@@ -62,9 +62,10 @@ test('live edits keep the prepared frame; generator edits and compare need a new
     'rings=1.3:2:0.6:c8b89a',
     'c.clouds=ff0000',
     'c.air=ff0000&airDensity=1.5',
+    'c.forest=ff0000&c.snow=00ff00',
   ])
     assert.equal(preparationKey(readSettings(`?kind=continents&seed=5&${live}`)), key, live)
-  for (const rebuilt of ['seed=6', 'seaLevel=0.6', 'c.forest=ff0000', 'quality=low', 'off=weather', 'p.snow=0.5', 'sky=0'])
+  for (const rebuilt of ['seed=6', 'seaLevel=0.6', 'warmth=0.6', 'quality=low', 'off=weather', 'p.snow=0.5', 'sky=0'])
     assert.notEqual(preparationKey(readSettings(`?kind=continents&${rebuilt.startsWith('seed') ? '' : 'seed=5&'}${rebuilt}`)), key, rebuilt)
   assert.notEqual(preparationKey(base, true), key)
   const compare = new URLSearchParams(frameQuery({ ...base, parameters: { snow: 0.5 } }, true))

@@ -30,6 +30,7 @@ const pixels = () => ({
   height: 512,
   field: new Uint8Array(2097152),
   biomes: new Uint8Array(2097152),
+  biomeWeights: new Uint8Array(4194304),
   air: new Uint16Array(AIR_TABLE_LENGTH),
 })
 

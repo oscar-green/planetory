@@ -254,7 +254,7 @@ export function createPlanetSystem(
     // Again once installed: a no-op unless a context lost meanwhile cancelled or reset that work.
     await preparing.catch(() => {})
     await view.prepare(renderer)
-    await prepareLookMaps(planet, body)
+    await prepareLookMaps(planet, body, data)
     if (disposal) throw new Error('Planet preparation cancelled')
     planet.visible = true
   })

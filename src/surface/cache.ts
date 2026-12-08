@@ -89,7 +89,8 @@ export async function writeSurfaceCache(data: PlanetPixels) {
       data.land.lights.byteLength +
       data.land.lava.byteLength
     : 0
-  if (data.field.byteLength + (data.biomes?.byteLength ?? 0) + land > 16 * 1024 * 1024) return
+  // A solid world with its land maps is about 17.5 MiB; three entries are kept.
+  if (data.field.byteLength + (data.biomes?.byteLength ?? 0) + (data.biomeWeights?.byteLength ?? 0) + land > 24 * 1024 * 1024) return
   await withStore('readwrite', store => {
     store.put({ data, createdAt: Date.now() }, data.key)
     const count = store.count()

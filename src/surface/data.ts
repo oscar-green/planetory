@@ -12,13 +12,20 @@ export function validPlanetPixels(value: unknown, body: PlanetBody): value is Pl
   const v = value as PlanetPixels
   if (v.key !== planetBodyKey(body) || v.width !== 1024 || v.height !== 512 || v.field?.length !== 1024 * 512 * 4) return false
   if (isGasBody(body)) {
-    if (!(v.field instanceof Uint16Array) || v.biomes !== undefined) return false
+    if (!(v.field instanceof Uint16Array) || v.biomes !== undefined || v.biomeWeights !== undefined) return false
     // The reply is validated on the main thread too. Avoid two million callback
     // invocations while still checking every half float for finite [0,1] weather.
     for (let i = 0; i < v.field.length; i++) if (v.field[i] > 0x3c00) return false
     return true
   }
-  return v.field instanceof Uint8Array && v.biomes instanceof Uint8Array && v.biomes.length === v.field.length
+  return (
+    v.field instanceof Uint8Array &&
+    v.biomes instanceof Uint8Array &&
+    v.biomes.length === v.field.length &&
+    // Entries cached before the weights existed are misses.
+    v.biomeWeights instanceof Uint8Array &&
+    v.biomeWeights.length === v.field.length * 2
+  )
 }
 
 /** A worker reply; solid air is optional (install builds it if missing) but must be sound when present. */

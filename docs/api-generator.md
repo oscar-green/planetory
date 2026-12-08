@@ -70,6 +70,7 @@ type Field = {
     pixels: Uint8Array<ArrayBuffer>;
     sampling?: 'linear' | 'cubic';
     biomes?: Uint8Array<ArrayBuffer>;
+    biomeWeights?: Uint8Array<ArrayBuffer>;
     key?: string;
 };
 ```

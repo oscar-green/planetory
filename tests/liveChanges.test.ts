@@ -24,7 +24,24 @@ const liveNumbers = new Set([
   'moons',
   'moonSize',
 ])
-const liveColors = new Set(['ocean', 'shallows', 'tar', 'air', 'clouds', 'cities', 'lava', 'sun', 'moons'])
+const liveColors = new Set([
+  'desert',
+  'tundra',
+  'rock',
+  'snow',
+  'grass',
+  'forest',
+  'jungle',
+  'ocean',
+  'shallows',
+  'tar',
+  'air',
+  'clouds',
+  'cities',
+  'lava',
+  'sun',
+  'moons',
+])
 // Gas palette and contrast: the uniforms and the gas resolve pass.
 for (const key of ['band1', 'band2', 'band3', 'band4', 'storm']) liveColors.add(key)
 liveNumbers.add('contrast')
@@ -165,5 +182,27 @@ test('live band, storm colours and contrast match a rebuild and follow in the re
       await system.dispose()
       await fresh.dispose()
     }
+  }
+})
+
+test('live land colours set what a rebuild sets, and return to the built palette', async () => {
+  const world = { ...newWorld('desert', 7), moons: 0 },
+    next = { ...world, colors: { desert: '#ff0000', rock: '#00ff00', snow: '#0000ff', jungle: '#123456' } }
+  const system = build(world),
+    fresh = build(next)
+  const land = (s: typeof system) => {
+    const u = s.planet.material.uniforms
+    return [...(u.uBiomePalette.value as THREE.Color[]), u.uSnow.value, u.uRock.value, u.uSand.value].map((c: THREE.Color) => c.toArray())
+  }
+  try {
+    const built = land(system)
+    system.apply(next)
+    expect(land(system)).toEqual(land(fresh))
+    expect(land(system)).not.toEqual(built)
+    system.apply(world)
+    expect(land(system)).toEqual(built)
+  } finally {
+    await system.dispose()
+    await fresh.dispose()
   }
 })

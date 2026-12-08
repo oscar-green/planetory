@@ -103,3 +103,112 @@ vec3 detailedBiomeColour(vec3 canonical, vec3 n, float elevation, float moisture
   return max(canonical+crisp-exact,vec3(0.0));
 }
 `
+
+/** Writes a body's land palette into `uBiomePalette`'s colours. */
+export function setBiomePalette(colours: THREE.Color[], body: PlanetDefinition) {
+  BIOME_ORDER.forEach((name, k) => colours[k].set(body.palette[name]))
+}
+/** True when two bodies' land palettes differ. */
+export const landPaletteChanged = (a: PlanetDefinition, b: PlanetDefinition) =>
+  BIOME_ORDER.some(name => a.palette[name] !== b.palette[name])
+
+const recolourFragment = /* glsl */ `
+uniform sampler2D uWeights, uBaked;
+uniform vec3 uBiomePalette[7];
+void main() {
+  ivec2 texel=ivec2(gl_FragCoord.xy);
+  vec4 a=texelFetch(uWeights,ivec2(texel.x*2,texel.y),0),b=texelFetch(uWeights,ivec2(texel.x*2+1,texel.y),0);
+  vec3 colour=uBiomePalette[0]*a.r+uBiomePalette[1]*a.g+uBiomePalette[2]*a.b+uBiomePalette[3]*a.a
+    +uBiomePalette[4]*b.r+uBiomePalette[5]*b.g+uBiomePalette[6]*b.b;
+  gl_FragColor=vec4(colour,texelFetch(uBaked,texel,0).a);
+}`
+
+/**
+ * The land recoloured on the GPU after a live palette edit: one full-screen
+ * pass mixes the field's biome weights (`Field.biomeWeights`) with the current
+ * palette into a texture shaped like the baked biome map, ice copied from it.
+ * The weights round to sum to 255, so this stays within a byte of the map a
+ * rebuild would bake. Drawn from the surface's onBeforeRender, only when the
+ * palette changed; the weights upload on first use.
+ */
+export function createBiomeRecolour(palette: THREE.Color[]) {
+  const uniforms = {
+    uWeights: { value: null as THREE.DataTexture | null },
+    uBaked: { value: null as THREE.Texture | null },
+    uBiomePalette: { value: palette },
+  }
+  const material = new THREE.ShaderMaterial({
+    vertexShader: 'void main() { gl_Position=vec4(position.xy,0.0,1.0); }',
+    fragmentShader: recolourFragment,
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+  })
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
+  const quad = new THREE.Mesh(geometry, material)
+  quad.frustumCulled = false
+  const scene = new THREE.Scene().add(quad),
+    camera = new THREE.OrthographicCamera()
+  let source: { baked: THREE.Texture; weights: Uint8Array; width: number; height: number } | undefined
+  let target: THREE.WebGLRenderTarget | undefined
+  let dirty = true,
+    canvas: HTMLCanvasElement | undefined
+  // A restored context keeps the target but not what was drawn into it.
+  const lost = () => (dirty = true)
+  return {
+    install(baked: THREE.Texture, weights: Uint8Array, width: number, height: number) {
+      source = { baked, weights, width, height }
+      dirty = true
+    },
+    /** The palette changed: the next draw recolours. */
+    invalidate() {
+      dirty = true
+    },
+    /** Recolours if needed; the texture to show, or undefined before the weights are installed. */
+    render(renderer: THREE.WebGLRenderer) {
+      if (!source || renderer.getContext().isContextLost()) return undefined
+      if (canvas !== renderer.domElement) {
+        canvas?.removeEventListener('webglcontextrestored', lost)
+        canvas = renderer.domElement
+        canvas.addEventListener('webglcontextrestored', lost)
+        dirty = true
+      }
+      if (!target) {
+        const { width, height } = source
+        target = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false })
+        // Sampled exactly like the baked map it stands in for.
+        Object.assign(target.texture, {
+          wrapS: THREE.RepeatWrapping,
+          wrapT: THREE.ClampToEdgeWrapping,
+          magFilter: THREE.LinearFilter,
+          minFilter: THREE.LinearFilter,
+          generateMipmaps: false,
+          colorSpace: THREE.NoColorSpace,
+        })
+        const weights = new THREE.DataTexture(source.weights, width * 2, height)
+        weights.colorSpace = THREE.NoColorSpace
+        weights.needsUpdate = true
+        uniforms.uWeights.value = weights
+        uniforms.uBaked.value = source.baked
+      }
+      if (dirty) {
+        const previous = renderer.getRenderTarget(),
+          previousFace = renderer.getActiveCubeFace(),
+          previousLevel = renderer.getActiveMipmapLevel()
+        renderer.setRenderTarget(target)
+        renderer.render(scene, camera)
+        renderer.setRenderTarget(previous, previousFace, previousLevel)
+        dirty = false
+      }
+      return target.texture
+    },
+    dispose() {
+      canvas?.removeEventListener('webglcontextrestored', lost)
+      target?.dispose()
+      uniforms.uWeights.value?.dispose()
+      material.dispose()
+      geometry.dispose()
+    },
+  }
+}

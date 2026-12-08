@@ -112,7 +112,14 @@ describe('live air', () => {
       const { worker } = busy('surface')!
       const body = system.resolved.body,
         field = new Uint8Array(1024 * 512 * 4)
-      const data = { key: planetBodyKey(body), width: 1024, height: 512, field, biomes: field.slice() }
+      const data = {
+        key: planetBodyKey(body),
+        width: 1024,
+        height: 512,
+        field,
+        biomes: field.slice(),
+        biomeWeights: new Uint8Array(field.length * 2),
+      }
       worker.onmessage!({ data: { data: { ...data, air: new Uint16Array(AIR_TABLE_LENGTH), airKey: keyOf(system) } } })
       await vi.advanceTimersByTimeAsync(0)
     }
