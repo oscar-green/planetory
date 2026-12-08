@@ -232,6 +232,15 @@ Context restoration rebuilds GPU readiness. Disposal rejects unfinished readines
 changing it does not affect an existing system. The system owns its scene and disposes every view,
 companion and glow compositor it created.
 
+The lab hosts each planet in an iframe whose address holds only construction
+settings (quality, sky, features off, look parameters). A world edit that needs
+preparing rebuilds inside the visible frame, on the same renderer: a new page,
+context and workers cost about a second and, in dev, hundreds of requests. The
+old system stays drawn and untouched until the next one's `ready`; a newer build
+number cancels it; failure keeps the old one. Changing construction settings
+still prepares a new frame behind the visible one. Edits wait 120 ms after the
+last input, so a moving slider starts one build, not one per event.
+
 ## Blueprint authoring
 
 `createBlueprint(world)` exposes the renderer's resolved layers as plain data for

@@ -74,7 +74,13 @@ function button(label: string, iconName: IconName | undefined, action: () => voi
 
 type Preview = {
   element: HTMLIFrameElement
+  /** What the frame shows; empty when it shows a world that is no longer wanted. */
   key: string
+  /** The frame's address: a world change that keeps it rebuilds inside the frame. */
+  query: string
+  /** The in-place build on screen, and the one being prepared. */
+  build: number
+  next?: { key: string; build: number }
   prepared: boolean
   /** The first revision whose drawing may replace the visible frame. */
   presentFrom?: number
@@ -83,6 +89,7 @@ type Preview = {
 }
 let visible: Preview | undefined, preparing: Preview | undefined
 let revision = 0,
+  builds = 0,
   sentState = ''
 let state: Settings = readSettings(location.search),
   comparing = false,
@@ -110,7 +117,7 @@ function persist() {
 }
 
 function send(target?: Preview) {
-  const message: Omit<FrameMessage, 'present'> = {
+  const message: Omit<FrameMessage, 'present' | 'build'> = {
     source: 'planet-viewer-controls',
     world: state.world,
     view: state.view,
@@ -125,12 +132,21 @@ function send(target?: Preview) {
     message.revision = ++revision
   }
   for (const preview of target ? [target] : [visible, preparing])
-    preview?.element.contentWindow?.postMessage({ ...message, present: preview === preparing && preview.prepared }, location.origin)
+    preview?.element.contentWindow?.postMessage(
+      { ...message, present: preview === preparing && preview.prepared, build: preview.next?.build ?? preview.build },
+      location.origin,
+    )
 }
 function dispose(preview?: Preview) {
   // Synchronous cleanup before detaching: an iframe removal need not fire pagehide.
   preview?.element.contentWindow?.dispatchEvent(new Event('planet-viewer-dispose'))
   preview?.element.remove()
+}
+/** Drop work for a world that is no longer wanted; the next message tells the visible frame. */
+function cancel() {
+  dispose(preparing)
+  preparing = undefined
+  if (visible) visible.next = undefined
 }
 function showPreparing(value: boolean) {
   document.body.dataset.preparing = String(value)
@@ -140,48 +156,58 @@ function showPreparing(value: boolean) {
     waitingControl = undefined
   }
 }
+/** The key being prepared, or else the one on screen. */
+const wantedKey = () => preparing?.key ?? visible?.next?.key ?? visible?.key
 function rebuild() {
   const key = preparationKey(state, comparing)
-  if (key === preparing?.key) {
+  if (key === (preparing?.key ?? visible?.next?.key)) {
     send()
     return
   }
-  dispose(preparing)
-  preparing = undefined
+  cancel()
   if (key === visible?.key) {
     showPreparing(false)
     send()
     return
   }
   showPreparing(true)
+  document.body.dataset.build = String(Number(document.body.dataset.build ?? 0) + 1)
+  const query = frameQuery(state, comparing)
+  if (visible?.query === query) {
+    // Only the world differs: the visible frame prepares it on its own renderer, keeping the old planet up meanwhile.
+    visible.next = { key, build: ++builds }
+    send()
+    return
+  }
+  // Construction settings differ: a new frame prepares behind the visible one.
   if (!visible) document.body.dataset.ready = 'false'
   const next = document.createElement('iframe')
   next.title = 'Preparing planet renderer'
   next.style.opacity = '0'
-  next.src = `/lab/planet-viewer-frame.html?${frameQuery(state, comparing)}`
-  preparing = { element: next, key, prepared: false }
+  next.src = `/lab/planet-viewer-frame.html?${query}`
+  preparing = { element: next, key, query, build: 0, prepared: false }
   stage.append(next)
-  document.body.dataset.build = String(Number(document.body.dataset.build ?? 0) + 1)
 }
 
-/** Apply an edit: live edits go straight to the frame; others prepare a new one after a short pause. */
+/** Edits that need preparing wait this long after the last input, so a moving slider does not start a build per event. */
+const BUILD_WAIT = 120
+/** Apply an edit: live edits go straight to the frame; others prepare after a short pause. */
 function changed(source?: HTMLElement) {
   persist()
   resolved = resolveWorld(state.world)
   showWorldName()
   const key = preparationKey(state, comparing)
-  if (key !== (preparing?.key ?? visible?.key)) {
+  if (key !== wantedKey()) {
     clearTimeout(buildTimer)
     // Cancel immediately, including while a slider is still moving: stale work cannot win a swap.
-    dispose(preparing)
-    preparing = undefined
+    cancel()
     showPreparing(true)
     if (source && source !== waitingControl) {
       waitingControl?.classList.remove('waiting')
       waitingControl = source
       source.classList.add('waiting')
     }
-    buildTimer = window.setTimeout(rebuild, 220)
+    buildTimer = window.setTimeout(rebuild, BUILD_WAIT)
   }
   send()
 }
@@ -311,14 +337,6 @@ function segmented<T extends string>(
   return group
 }
 
-/** Debounced world edits for continuous controls; live fields apply on the next frame. */
-let editTimer = 0
-function liveEdit(update: (world: Record<string, unknown>) => void, source: HTMLElement, live: boolean) {
-  clearTimeout(editTimer)
-  if (live) edit(update, source)
-  else editTimer = window.setTimeout(() => edit(update, source), 150)
-}
-
 function numberControl(field: NumberField) {
   const key = field.key as NumberKey
   const value = state.world[key],
@@ -334,7 +352,7 @@ function numberControl(field: NumberField) {
     defaultValue: fallback,
     modified: value !== undefined,
     unit: field.unit,
-    onInput: (n, row) => liveEdit(world => (world[key] = n), row, field.live),
+    onInput: (n, row) => edit(world => (world[key] = n), row),
     onReset: row => edit(world => delete world[key], row, true),
   })
 }
@@ -347,13 +365,9 @@ function colourControl(key: ColorKey, label?: string) {
     value: value ?? resolved.defaults.colors[key],
     modified: value !== undefined,
     onInput: (hex, row) =>
-      liveEdit(
-        world => {
-          world.colors = { ...(world.colors as object), [key]: hex }
-        },
-        row,
-        field.live,
-      ),
+      edit(world => {
+        world.colors = { ...(world.colors as object), [key]: hex }
+      }, row),
     onReset: row =>
       edit(
         world => {
@@ -761,12 +775,9 @@ function renderControls() {
           modified: state.parameters[p.id] !== undefined,
           unit: '×',
           onInput: (value, row) => {
-            clearTimeout(editTimer)
-            editTimer = window.setTimeout(() => {
-              if (value === 1) delete state.parameters[p.id]
-              else state.parameters[p.id] = value
-              changed(row)
-            }, 150)
+            if (value === 1) delete state.parameters[p.id]
+            else state.parameters[p.id] = value
+            changed(row)
           },
           onReset: row => {
             delete state.parameters[p.id]
@@ -906,6 +917,25 @@ window.addEventListener('message', event => {
     send(preview)
     preview.presentFrom = revision
   }
+  if (event.data.ready && preview === visible && event.data.build) {
+    // The visible frame has swapped in a planet it built in place, already drawn at the newest view.
+    preview.build = event.data.build
+    preview.grade = event.data.grade
+    const next = preview.next
+    if (next && event.data.build === next.build) {
+      preview.key = next.key
+      preview.next = undefined
+      shown()
+    } else {
+      // That build's cancellation crossed its swap: the frame shows a world no longer wanted, so build the wanted one.
+      preview.key = ''
+      if (!preview.next && !preparing) {
+        showPreparing(true)
+        clearTimeout(buildTimer)
+        buildTimer = window.setTimeout(rebuild, BUILD_WAIT)
+      }
+    }
+  }
   if (preview === preparing && preview.prepared && event.data.presented >= (preview.presentFrom ?? Infinity)) {
     const old = visible
     visible = preview
@@ -918,34 +948,16 @@ window.addEventListener('message', event => {
     visible.element.dataset.visible = 'true'
     disc = visible.disc
     dispose(old)
-    const g = visible.grade
-    const before = JSON.stringify(gradeDefaults)
-    gradeDefaults = g
-      ? {
-          exposure: g.exposure,
-          saturation: g.chroma,
-          landContrast: g.contrast,
-          olive: g.olive,
-          oceanLightness: g.ocean[0],
-          oceanSaturation: g.ocean[1],
-          coldShadow: g.coldShadow,
-        }
-      : {}
-    ready = true
-    document.body.dataset.ready = 'true'
-    showPreparing(false)
-    if (JSON.stringify(gradeDefaults) !== before && openSections.has('parameters')) renderControls()
-    element('compare-label').hidden = !comparing
-    element('metrics').textContent = 'Measuring…'
-    status.textContent = comparing ? 'Every feature off · release to restore' : 'Ready'
+    shown()
   }
-  if (event.data.error) {
+  if (event.data.error && (preview === preparing || event.data.build === preview.next?.build)) {
     status.textContent = `Preparation failed: ${event.data.error}`
+    // The visible planet stays.
     if (preview === preparing) {
       dispose(preparing)
       preparing = undefined
-      showPreparing(false)
-    }
+    } else preview.next = undefined
+    showPreparing(false)
     if (!visible) document.body.dataset.ready = 'error'
   }
   if (event.data.metrics && preview === visible) {
@@ -954,6 +966,31 @@ window.addEventListener('message', event => {
       `GPU ${m.gpu === null ? 'n/a' : `${m.gpu.toFixed(2)} ms`} · ${m.fps.toFixed(0)} FPS · prepared in ${(m.prepMs / 1000).toFixed(2)} s · textures ≈ ${(m.memory / 1048576).toFixed(1)} MiB`
   }
 })
+
+/** The visible frame shows the wanted planet: refresh what depends on it. */
+function shown() {
+  if (!visible) return
+  const g = visible.grade
+  const before = JSON.stringify(gradeDefaults)
+  gradeDefaults = g
+    ? {
+        exposure: g.exposure,
+        saturation: g.chroma,
+        landContrast: g.contrast,
+        olive: g.olive,
+        oceanLightness: g.ocean[0],
+        oceanSaturation: g.ocean[1],
+        coldShadow: g.coldShadow,
+      }
+    : {}
+  ready = true
+  document.body.dataset.ready = 'true'
+  showPreparing(false)
+  if (JSON.stringify(gradeDefaults) !== before && openSections.has('parameters')) renderControls()
+  element('compare-label').hidden = !comparing
+  element('metrics').textContent = 'Measuring…'
+  status.textContent = comparing ? 'Every feature off · release to restore' : 'Ready'
+}
 
 const gesture = element('gesture'),
   pointers = new Map<number, { x: number; y: number }>()
@@ -1033,7 +1070,12 @@ const wizard = createWizard(element('wizard'), {
   ready(world) {
     const wanted = revealState(world)
     return Boolean(
-      ready && visible && !preparing && visible.key === preparationKey(wanted) && JSON.stringify(state.world) === JSON.stringify(world),
+      ready &&
+      visible &&
+      !preparing &&
+      !visible.next &&
+      visible.key === preparationKey(wanted) &&
+      JSON.stringify(state.world) === JSON.stringify(world),
     )
   },
   disc() {

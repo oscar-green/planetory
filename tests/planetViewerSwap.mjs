@@ -15,27 +15,48 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&view=wide', origin))
     await settled()
     // Another kind leaves the visible planet untouched until the new one is ready: no moons, rings, colours or light first.
-    let open
-    const held = new Promise(resolve => {
-      open = resolve
-    })
-    await page.route('**/lab/planet-viewer-frame.html?**', async route => {
-      await held
-      await route.continue().catch(() => {})
-    })
+    // Only the world changes, so the visible frame builds it in place; hold each finished build there before it swaps.
+    const shown = await page.locator('iframe').elementHandle()
+    const inside = await shown.contentFrame()
+    const hold = fail =>
+      inside.evaluate(fail => {
+        window.held = []
+        window.holdSwap = { then: (resolve, reject) => window.held.push(fail ? () => reject(new Error(fail)) : resolve) }
+      }, fail)
+    const heldCount = count => inside.waitForFunction(count => window.held.length === count, count, { timeout: 120000 })
+    await hold()
     await page.locator('details[data-section="world"] summary').click()
     // After the first planet's fade-in, without the badge and caption over the stage.
     await page.waitForTimeout(600)
     const picture = () => page.locator('#frames').screenshot({ style: '#preparing, .caption { visibility: hidden !important }' })
     const still = await picture()
+    const builds = Number(await page.locator('body').getAttribute('data-build'))
     await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
     await expect(page.locator('#preparing')).toBeVisible()
-    await page.waitForTimeout(600)
+    await heldCount(1)
     expect(await imageDifference(page, still, await picture())).toBeLessThan(0.002)
-    open()
+    // A newer world supersedes the held one, which must never swap in, even when it is let go last.
+    await page.getByRole('radio', { name: 'Ice giant', exact: true }).click()
+    await heldCount(2)
+    expect(await imageDifference(page, still, await picture())).toBeLessThan(0.002)
+    await inside.evaluate(() => window.held[1]())
     await settled()
-    await page.unroute('**/lab/planet-viewer-frame.html?**')
-    expect(await imageDifference(page, still, await picture())).toBeGreaterThan(0.5)
+    const iceGiant = await picture()
+    expect(await imageDifference(page, still, iceGiant)).toBeGreaterThan(0.5)
+    await inside.evaluate(() => window.held[0]())
+    await page.waitForTimeout(600)
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+    expect(Number(await page.locator('body').getAttribute('data-build'))).toBe(builds + 2)
+    expect(await shown.evaluate(el => el.isConnected)).toBe(true)
+    // A build that fails in place keeps the planet on screen and reports why.
+    await hold('Injected in-place failure')
+    await page.getByRole('radio', { name: 'Continents', exact: true }).click()
+    await heldCount(1)
+    await inside.evaluate(() => window.held[0]())
+    await expect(page.locator('#status')).toContainText('Injected in-place failure')
+    await settled()
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+    expect(await shown.evaluate(el => el.isConnected)).toBe(true)
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&zoom=2.4', origin))
     await settled()
     await page.locator('details[data-section="features"] summary').click()

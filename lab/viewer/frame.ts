@@ -17,6 +17,12 @@ export type FrameMessage = {
   time: number
   revision: number
   present: boolean
+  /**
+   * The in-place build this frame should show. A number above any it has
+   * started prepares this world on the same renderer; any other number
+   * cancels a build in progress. The frame's first planet is build 0.
+   */
+  build: number
 }
 
 const address = new URLSearchParams(location.search)
@@ -34,7 +40,10 @@ const target = new THREE.Vector3(),
   offset = new THREE.Vector3()
 
 let system: PlanetSystem | undefined,
+  /** The next planet, prepared while `system` stays on screen untouched. */
+  candidate: { system: PlanetSystem; build: number } | undefined,
   live: FrameMessage | undefined,
+  newestBuild = 0,
   ready = false,
   disposed = false,
   prepMs = 0,
@@ -50,7 +59,15 @@ window.addEventListener('message', (event: MessageEvent<FrameMessage>) => {
     void prepare(world)
     return
   }
-  // A world this frame cannot fully show is on its way in another frame: keep this planet exactly as it is meanwhile.
+  if (candidate && candidate.build !== live.build) {
+    void candidate.system.dispose()
+    candidate = undefined
+  }
+  if (live.build > newestBuild) {
+    newestBuild = live.build
+    void prepare(world, live.build)
+  }
+  // A world this frame cannot fully show is being prepared, here or in another frame: keep this planet exactly as it is meanwhile.
   if (system.canApply(world)) system.apply(world)
   showCompanions()
   if (ready && live.present && !disposed) {
@@ -146,23 +163,44 @@ function textureBytes(scene: THREE.Scene) {
   return bytes
 }
 
-async function prepare(world: WorldDescription) {
+/**
+ * Builds the frame's first planet, or a later one on the same renderer: the
+ * shaders, workers and caches stay warm. A later one swaps in once ready,
+ * at the newest live view, unless a newer message cancelled it.
+ */
+async function prepare(world: WorldDescription, build = 0) {
+  const begun = build ? performance.now() : started
+  const next = createPlanetSystem(renderer, world, { quality, sky: address.get('sky') !== '0' })
+  if (build) candidate = { system: next, build }
+  else system = next
+  const current = () => !disposed && (!build || candidate?.system === next)
   try {
-    system = createPlanetSystem(renderer, world, { quality, sky: address.get('sky') !== '0' })
-    await system.ready
-    if (disposed) return
+    await next.ready
+    // Browser checks hold a finished build here to see the old planet stay as it was.
+    if (build) await (window as { holdSwap?: PromiseLike<unknown> }).holdSwap
+    if (!current()) return
+    const old = build ? system : undefined
+    system = next
+    candidate = undefined
+    if (live && next.canApply(shown(live))) next.apply(shown(live))
     draw()
-    prepMs = performance.now() - started
-    memory = textureBytes(system.scene)
+    void old?.dispose()
+    prepMs = performance.now() - begun
+    memory = textureBytes(next.scene)
     ready = true
     showCompanions()
     reportAt = performance.now()
+    frameCount = samples.length = 0
     document.body.dataset.ready = 'true'
-    post({ ready: true, prepMs, grade: system.resolved.style.grade })
+    post({ ready: true, build, prepMs, grade: next.resolved.style.grade })
   } catch (error) {
-    if (disposed) return
-    document.body.dataset.ready = 'error'
-    post({ error: error instanceof Error ? error.message : String(error) })
+    if (!current()) return
+    if (build) {
+      // The old planet stays.
+      candidate = undefined
+      void next.dispose()
+    } else document.body.dataset.ready = 'error'
+    post({ build, error: error instanceof Error ? error.message : String(error) })
   }
 }
 
@@ -207,6 +245,7 @@ function dispose() {
   disposed = true
   cancelAnimationFrame(raf)
   pending.forEach(q => gl.deleteQuery(q))
+  void candidate?.system.dispose()
   void system?.dispose()
   renderer.dispose()
   renderer.forceContextLoss()
