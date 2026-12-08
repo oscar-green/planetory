@@ -189,3 +189,16 @@ test('a live air edit can reply while a surface is building on the same owner', 
   await surface
   assertSame([replies[1]], reference())
 })
+
+test('air caches four keys and refreshing a key keeps it past eviction', async () => {
+  const { owner, replies } = await installOwner()
+  const request = async (density: number) => {
+    const optics = { ...air, density }
+    await owner.onmessage({ data: { kind: 'air', air: optics } })
+    return replies.at(-1) as unknown as { data?: AirReply; error?: string }
+  }
+  for (const density of [0.5, 0.6, 0.7, 0.8, 0.5, 0.9]) expect((await request(density)).data?.key).toBeTruthy()
+  airBuild.fail = true
+  for (const density of [0.5, 0.7, 0.8, 0.9]) expect((await request(density)).data?.key).toBeTruthy()
+  expect((await request(0.6)).error).toBe('Air table build failed')
+})

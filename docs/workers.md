@@ -1,6 +1,6 @@
 # Bundlers and workers
 
-Planetory generates terrain, and the air of live atmosphere edits, in module workers. It creates them the standard way:
+Planetory generates terrain, land maps and air scattering tables in module workers. Live air edits use the same worker entry. Planetory creates workers with:
 
 ```js
 new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
@@ -34,5 +34,7 @@ configurePlanetory({
 ```
 
 Bundle both files as entry points into the same folder. The factory must return a new worker on every call. Planetory owns reuse and cancellation.
+
+The surface worker can split field rows, land maps and air tables among nested helpers. If the helpers are unavailable or report a failure, the surface worker builds the affected data itself.
 
 [Open the example](../examples/workers/index.html?mute=1). Its [esbuild script](../examples/workers/build.mjs) is tested with `npm run examples:esbuild`.

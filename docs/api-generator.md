@@ -61,7 +61,7 @@ type Direction = readonly [
 
 ## Field
 
-Packed solid geography: RGBA bytes, optional biome bytes and reconstruction identity.
+Packed solid geography. When present, `biomeWeights` stores eight bytes per texel in the same row order as `biomes`: snow, tundra, rock, desert, grass, forest, jungle, then one unused byte. The seven weights sum to about 255.
 
 ```ts
 type Field = {
