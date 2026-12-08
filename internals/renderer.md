@@ -155,22 +155,37 @@ provinces, capped at a few percent of the dry land, and grow where flows feed
 them. Flows are Monte Carlo steepest descent on the depression-filled height,
 each path on its own small perturbation, so they follow valleys, braid on flats
 and end at their length, at the shore, in a sea they feed or in a hollow they
-fill as a lake; older eruptions leave cooled basalt fields. Seas, lakes and
-summit craters are one kind of pool under one crust: Voronoi plates whose seams
-glow, wider and hotter where the pool is hot and away from its shore. The map
+fill as a lake; older eruptions leave cooled basalt fields. Each vent has a
+seeded vigour, so a few erupt fiercely and most are waning. Seas, lakes and
+summit craters are one kind of pool under one crust, and its heat is baked: a
+sea is hottest where flows pour in and where melt wells up (more upwellings in
+fed, large seas) and cools with the distance travelled inside the sea from
+them, over a seeded background, so unfed old seas are nearly crusted over. The
+shader reads heat as the crust's state: three warped levels of plates, whose
+seams each live or heal by their own draw against a share alive that heat
+sets, so cool crust merges into large irregular plates with a few dull cracks
+and hot crust breaks into small rafts and rubble between wide yellow seams;
+seams vary in width and heat between and along themselves; where hottest the
+crust tears open into melt under drifting skins, white only at the source. The map
 is one RGBA8 texture half the field's width and 1.5 times its height (1.5 MB at
 1024×512, one sampler): a filtered, mipmapped area tile at half resolution
 (signed distance to a pool's shore, basalt cover, the channels' mean light and
 heat) above a line tile that stores each channel cell like the rivers (a point
-and a step downstream, heat and width). Up close channels are rivers with a hot
-core, crusted banks and slow crust rafts drifting downstream; when a channel is
+and a step downstream, heat and width). Channels run white at a fierce vent and
+cool downstream. Up close they are rivers with a hot thread down a duller body,
+crusted banks, banks that pinch and swell into pools, brighter and darker
+stretches, cooler stretches roofed over and lit through skylights, and slow
+crust rafts drifting downstream; when a channel is
 narrower than a pixel it fades to the baked mean light, so aggregate brightness
-holds across zoom. Heat drives a temperature ramp the `lava` colour tints. By
+holds across zoom; moving melt is brighter than a pool's skin, so active rivers
+read from orbit. Heat drives a temperature ramp the `lava` colour tints, and
+light rises steeply with it, so a few fierce places outshine many quiet ones. By
 day flows are black basalt and pools dark crust with dull red seams; the glow
-takes over through twilight, spills softly onto the ground around it and lights
-cloud and dust from below through a blurred tap. Motion (rafts, seam pulses,
+takes over through twilight, spills softly onto the ground around hot rivers
+and hot seas (hardly around crusted ones) and lights cloud and dust from below
+through a blurred tap. Motion (rafts, seam pulses,
 crust drift) is periodic in shared time. `low` draws no river lines and no
-second level of seams or cracks. The `lava` strength stays live: lower values
+rubble or cracks. The `lava` strength stays live: lower values
 calm the system (cooler, more crust, dimmer), 0 shows nothing.
 
 Bioluminescent seas ([nightSide.ts](../src/surface/nightSide.ts)) take where

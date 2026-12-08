@@ -102,3 +102,27 @@ test('flows feed molten seas and lakes on a small share of the dry land', () => 
   assert.ok(pools > 0, 'Some lava pools')
   assert.ok(lava.pooled > 0.005 && lava.pooled < 0.12, `${(lava.pooled * 100).toFixed(1)}% of dry land pooled`)
 })
+
+test('pool crust is hot where melt arrives and cools away from it; channels are hottest at their vents', () => {
+  for (const seed of [3, 7]) {
+    const { map } = erupt(seed)
+    // Pool heat in the area tile's alpha: a wide spread, from crusted to open.
+    const heats: number[] = []
+    for (let a = 0; a < AW * AH; a++) if (pooled(map, a) && map[a * 4] > 160) heats.push(map[a * 4 + 3] / 255)
+    heats.sort((a, b) => a - b)
+    const low = heats[Math.floor(heats.length * 0.1)],
+      high = heats[Math.floor(heats.length * 0.98)]
+    assert.ok(high - low > 0.4, `seed ${seed}: pool heat spans ${low.toFixed(2)}..${high.toFixed(2)}`)
+    // Channel heat: a few cells near white at the vents, most of the run cooler.
+    let hot = 0,
+      cells = 0
+    for (let y = 0; y < HEIGHT; y++)
+      for (let x = 0; x < WIDTH; x++) {
+        const heat = cell(map, x, y).heat
+        if (!heat) continue
+        cells++
+        if (heat >= 13) hot++
+      }
+    assert.ok(hot > 0 && hot / cells < 0.25, `seed ${seed}: ${hot} of ${cells} channel cells near white`)
+  }
+})

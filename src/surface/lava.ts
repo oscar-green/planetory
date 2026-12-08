@@ -18,8 +18,9 @@ import { NIGHT_PERIOD_SECONDS } from './nightPeriod.js'
  *    2005), so flows follow valleys, braid on flats and rejoin. A flow ends at
  *    its length, at the shore, in a sea it feeds, or in a hollow it fills as a
  *    lake. Older eruptions take wider paths and leave cooled basalt fields.
- * 4. Seas, lakes and summit craters are one kind of pool: a crust over melt,
- *    hotter where flows feed it and near active vents.
+ * 4. Seas, lakes and summit craters are one kind of pool: a crust over melt.
+ *    A sea's heat is hottest where flows pour in and melt wells up and cools
+ *    with distance inside the sea; unfed seas are old and crusted over.
  * 5. Bake into one RGBA8 texture, half the field's width:
  *    - area tile (top, half the field's resolution, filtered and mipmapped):
  *      R signed distance to a pool's shore (0.5 on the shore, more inside),
@@ -46,10 +47,12 @@ export const LAVA_SEA_SHARE = [0.015, 0.045] as const
 /** Channel half width in field texels for each of the eight stored widths; the shader mirrors it. */
 export const lavaHalfWidth = (code: number) => 0.1 + 0.075 * code
 /** Light a channel gives off at a heat in [0, 1], relative to a white-hot vent; the shader mirrors it. */
-export const lavaIntensity = (heat: number) => 0.1 + 0.9 * heat * heat * heat
-/** Mean light across a channel of a heat, with its crust rafts and crusted banks (lavaSurface in the shader). */
+export const lavaIntensity = (heat: number) => 0.06 + 1.5 * heat * heat * heat
+/** Share of a channel of a heat roofed over by crust, where only skylights glow; the shader mirrors it. */
+const lavaRoofed = (heat: number) => 0.38 * (1 - smoothstep(0.5, 0.8, heat))
+/** Mean light across a channel of a heat, with its crust rafts, crusted banks and roofs (lavaSurface in the shader). */
 export function lavaChannelMean(heat: number) {
-  return lavaIntensity(heat * 0.95) * 0.7
+  return lavaIntensity(heat * 0.95) * 0.7 * (1 - lavaRoofed(heat))
 }
 
 export type LavaInput = {
@@ -84,9 +87,10 @@ function hash(i: number, salt: number) {
 const DX = [1, 1, 0, -1, -1, -1, 0, 1]
 const DY = [0, 1, 1, 1, 0, -1, -1, -1]
 type Vec = [number, number, number]
-type Source = { x: number; y: number; length: number; heat: number; paths: number; perturb: number; active: boolean }
+/** heat sets where a flow's lava arrives (the layout); vigour how hot it runs now, so some flows are fierce and most are waning. */
+type Source = { x: number; y: number; length: number; heat: number; vigour: number; paths: number; perturb: number; active: boolean }
 /** A polyline in field texels, unwrapped in x, with heat per point. */
-type Line = { points: [number, number][]; heat: number[]; half: number[] }
+type Line = { points: [number, number][]; heat: number[]; half: number[]; vigour: number }
 
 export function buildLava({ field, biomes, smooth, filled, width, height, sea, seed }: LavaInput) {
   const count = width * height
@@ -138,7 +142,18 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
     if (placed.some(other => distance(v, other) < 30)) continue
     placed.push(v)
     const active = sources.length === 0 || rand() < 0.8
-    sources.push({ x, y, length: Math.max(50, Math.min(300, 140 * Math.exp(normal() * 0.45))), heat: 1, paths: 32, perturb: 0.003, active })
+    // The strongest vent erupts fiercely; the rest range from lively to waning.
+    const vigour = sources.length === 0 ? 1 : 0.4 + 0.6 * Math.pow(hash(i, seed ^ 0xb16), 1.2)
+    sources.push({
+      x,
+      y,
+      length: Math.max(50, Math.min(300, 140 * Math.exp(normal() * 0.45))),
+      heat: 1,
+      vigour,
+      paths: 32,
+      perturb: 0.003,
+      active,
+    })
   }
   const vents = sources.slice()
 
@@ -203,7 +218,8 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
     const n = points.length
     // Hottest in the middle of the fissure, fading toward its tips.
     const heat = points.map((_, k) => 0.8 * (1 - 0.6 * Math.pow(Math.abs((k / (n - 1)) * 2 - 1), 2)))
-    rifts.push({ points, heat, half: heat.map(h => 0.1 + 0.2 * h) })
+    const vigour = 0.55 + 0.45 * hash(i, seed ^ 0x2f2)
+    rifts.push({ points, heat, half: heat.map(h => 0.1 + 0.2 * h), vigour })
     placed.push(v)
     // Flows pour from along the fissure, down both flanks.
     for (let k = 2; k < n - 2; k += 3)
@@ -212,6 +228,7 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
         y: Math.floor(points[k][1]),
         length: 16 + rand() * 30,
         heat: heat[k],
+        vigour,
         paths: 8,
         perturb: 0.004,
         active: true,
@@ -260,7 +277,8 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
   const hits = new Float32Array(count),
     old = new Float32Array(count),
     heat = new Float32Array(count),
-    lakeSeed = new Float32Array(count)
+    lakeSeed = new Float32Array(count),
+    inflowAt = new Float32Array(areaCount)
   const edges = new Map<number, number>()
   const stamp = new Int32Array(count)
   let pathId = 0
@@ -283,13 +301,16 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
       if (scout) reach[areaOf(i)] += (source.heat * (0.3 + t)) / source.paths
       else if (record) {
         hits[i] += 1 / source.paths
-        // Channels run white-hot only at their source, orange along their run, and cool toward the flow front.
-        heat[i] = Math.max(heat[i], source.heat * Math.max(0, 1 - t) * (0.75 + 0.25 * Math.max(0, 1 - t * 8)))
+        // Channels run white-hot at a fierce vent, yellow near it, orange along their run and dull red at the front.
+        const cooling = (0.4 + 0.6 * Math.exp(-1.8 * t)) * Math.max(0, 1 - t * t * t)
+        heat[i] = Math.max(heat[i], source.heat * (0.55 + 0.45 * source.vigour) * cooling)
       } else old[i] += 1 / source.paths
       // A flow that reaches a sea pours into it and feeds it.
       const into = seaOf[areaOf(i)]
       if (into >= 0) {
         if (record) seas[into].inflow += (source.heat * Math.max(0.3, 1 - t)) / source.paths
+        // Where it pours in, and how hot: the sea's crust opens there.
+        if (record && !scout) inflowAt[areaOf(i)] += (source.heat * source.vigour * Math.max(0.2, 1 - t)) / source.paths
         break
       }
       const x = i % width,
@@ -457,16 +478,63 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
   // 3. Pools. Lakes: each fed hollow fills from its lowest ground, in proportion to what reached it.
   const poolHeat = new Float32Array(areaCount),
     pool = new Uint8Array(areaCount)
-  for (const s of seas) {
-    let sum = 0
-    for (const a of s.cells) sum += provinceHeat[a]
-    // Seas near active vents and fed by flows run hot and open; isolated ones crust over.
-    s.heat = Math.min(1, 0.18 + 0.55 * (sum / s.cells.length) + 0.4 * Math.min(1, s.inflow))
+  // A sea's crust is hottest where flows pour in and where melt wells up, and cools with the
+  // distance travelled inside the sea from them; unfed seas are old and mostly crusted over.
+  const spread = new MinHeap(areaCount * 4),
+    warmest = new Float32Array(areaCount)
+  seas.forEach((s, index) => {
+    let fed = 0,
+      province = 0
+    for (const a of s.cells) {
+      fed += inflowAt[a]
+      province += provinceHeat[a]
+    }
+    province /= s.cells.length
+    const age = hash(index, seed ^ 0x5ea),
+      fierce = Math.min(1, fed * 1.2),
+      lively = Math.min(1, fierce + province * 0.5) * (1 - 0.55 * age)
+    s.heat = lively
+    // Away from every source the crust has its own slow warmth.
+    const base = 0.06 + 0.3 * fierce + 0.15 * province * (1 - age)
+    spread.size = 0
+    const heatOf = (a: number, h: number) => {
+      if (h > warmest[a]) {
+        warmest[a] = h
+        spread.push(-h, a)
+      }
+    }
+    for (const a of s.cells) if (inflowAt[a] > 0.01) heatOf(a, Math.min(1, 0.6 + inflowAt[a] * 3))
+    // Upwellings: more in lively and large seas; an old sea keeps at most a weak one.
+    const wells = Math.floor(lively * (1.5 + s.cells.length / 300) + hash(index, seed ^ 0x3e11))
+    for (let k = 0; k < wells; k++) {
+      const a = s.cells[Math.floor(hash(index * 31 + k, seed ^ 0x3e12) * s.cells.length)]
+      heatOf(a, 0.45 + 0.55 * lively * (0.6 + 0.4 * hash(index * 31 + k, seed ^ 0x3e13)))
+    }
+    if (!wells && age < 0.6) heatOf(s.cells[Math.floor(hash(index, seed ^ 0x3e14) * s.cells.length)], 0.32)
+    // Heat fades over a few area texels, further in a lively sea.
+    const reach = 4 + 10 * lively
+    while (spread.size) {
+      const a = spread.pop(),
+        h = warmest[a],
+        ax = a % aw,
+        ay = (a - ax) / aw
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const by = ay + dy
+        if (by < 0 || by >= ah) continue
+        const b = by * aw + ((ax + dx + aw) % aw)
+        if (seaOf[b] === index) heatOf(b, h * Math.exp(-(dx ? areaCos[ay] : 1) / reach))
+      }
+    }
     for (const a of s.cells) {
       pool[a] = 1
-      poolHeat[a] = Math.min(1, s.heat * 0.8 + provinceHeat[a] * 0.25)
+      poolHeat[a] = base + (1 - base) * warmest[a]
     }
-  }
+  })
   const lake = new Uint8Array(count)
   const heap = new MinHeap(count),
     inLake = new Uint8Array(count)
@@ -508,11 +576,13 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
     if (lake[i] + lake[i + 1] + lake[i + width] + lake[i + width + 1] >= 2) pool[a] = 1
   }
   // Summit craters: active vents glow, and some hold a small open lava lake.
+  const craters: number[] = []
   for (const vent of vents) {
     if (!vent.active) continue
     const a = areaOf(vent.y * width + vent.x)
     if (rand() < 0.55) pool[a] = 1
-    poolHeat[a] = Math.max(poolHeat[a], 0.95)
+    poolHeat[a] = Math.max(poolHeat[a], 0.7 + 0.3 * vent.vigour)
+    craters.push(a)
   }
   // Signed distance to the shore, in area texels: positive inside a pool.
   const inside = shoreDistance(pool, 1, aw, ah, areaCos),
@@ -634,12 +704,11 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
   for (let i = 0; i < count; i++)
     if (channel[i]) {
       drawn[i] = 1
-      // Only the vents run white; channels are yellow at most.
-      drawnHeat[i] = Math.min(0.82, heat[i])
+      drawnHeat[i] = heat[i]
       drawnHalf[i] = halfWidth(i)
       drawnNext[i] = next[i]
     }
-  for (const { points, heat: heats, half } of rifts) {
+  for (const { points, heat: heats, half, vigour } of rifts) {
     // Every cell the arc crosses, in order, holds the arc's point there.
     let previousCell = -1
     for (let k = 1; k < points.length; k++) {
@@ -655,7 +724,7 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
           i = at(cx, cy)
         if (i === previousCell) continue
         drawn[i] = 1
-        drawnHeat[i] = heats[k - 1] + (heats[k] - heats[k - 1]) * t
+        drawnHeat[i] = (heats[k - 1] + (heats[k] - heats[k - 1]) * t) * (0.6 + 0.4 * vigour)
         drawnHalf[i] = half[k - 1] + (half[k] - half[k - 1]) * t
         offsetX[i] = Math.max(-LAVA_OFFSET, Math.min(LAVA_OFFSET, px - cx - 0.5))
         offsetY[i] = Math.max(-LAVA_OFFSET, Math.min(LAVA_OFFSET, py - cy - 0.5))
@@ -735,6 +804,16 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
   }
   const cooled = blur(crust, aw, ah, 1),
     heatArea = blur(warmth, aw, ah, 1)
+  // Round a vent the ground is as hot as its crater, so the filtered heat peaks there.
+  for (const a of craters) {
+    const ax = a % aw,
+      ay = (a - ax) / aw
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const b = Math.max(0, Math.min(ah - 1, ay + dy)) * aw + ((ax + dx + aw) % aw)
+        heatArea[b] = Math.max(heatArea[b], poolHeat[a] * 0.85)
+      }
+  }
   for (let a = 0; a < areaCount; a++) {
     const o = a * 4,
       signed = pool[a] ? inside[a] - 0.5 : 0.5 - outside[a]
@@ -822,8 +901,8 @@ const f = (value: number) => value.toFixed(6)
  * river lines: each of the nine nearest cells' segment is evaluated at the
  * point; lines narrower than a pixel keep their area by growing fainter and,
  * unresolved, fade to the baked mean light. Pools wear the crust: plates of
- * two sizes split by incandescent seams and fine cracks, each fading to its
- * mean before it is smaller than a pixel. No screen derivatives are taken here,
+ * three sizes whose seams live or heal by heat, fine cracks and open melt,
+ * each fading to its mean before it is smaller than a pixel. No screen derivatives are taken here,
  * so it may run inside the land branch.
  */
 export const lavaSampling = /* glsl */ `
@@ -839,9 +918,9 @@ vec3 lavaRamp(float heat) {
   return mix(c,white,smoothstep(0.9,1.0,heat));
 }
 /** Light relative to a white-hot vent; mirrors lavaIntensity in lava.ts. */
-float lavaIntensity(float heat) { return 0.1+0.9*heat*heat*heat; }
+float lavaIntensity(float heat) { return 0.06+1.5*heat*heat*heat; }
 /** Mean light across a channel of a heat; mirrors lavaChannelMean in lava.ts. */
-float lavaChannelMean(float heat) { return lavaIntensity(heat*0.95)*0.7; }
+float lavaChannelMean(float heat) { return lavaIntensity(heat*0.95)*0.7*(1.0-0.38*(1.0-smoothstep(0.5,0.8,heat))); }
 /** Emitted light at a heat. */
 vec3 lavaHeat(float heat) { return lavaRamp(heat)*lavaIntensity(heat); }
 /** The area tile (the map's top third) as a cubic B-spline at a mip level; rows clamp inside the tile. */
@@ -888,8 +967,8 @@ vec4 lavaRivers(vec2 uv, vec3 n, float pxPerCell, out vec2 flow) {
   p+=(vec2(terrainNoise(n*160.0+4.1),terrainNoise(n*160.0-7.3))-0.5)*0.35;
   ivec2 c=ivec2(floor(p+0.5));
   vec2 metric=vec2(max(0.02,sqrt(max(0.0,1.0-n.y*n.y))),1.0);
-  // Poured, not drawn: the banks bulge and pinch along the flow.
-  float lobes=0.85+0.3*terrainNoise(n*60.0+9.0);
+  // Poured, not drawn: the banks pinch and swell into pools along the flow.
+  float lobes=0.45+1.1*terrainNoise(n*40.0+9.0);
   float body=0.0,heat=0.0,margin=0.0,core=0.0,best=1e9;
   flow=vec2(0.0);
   for(int k=0;k<9;k++) {
@@ -924,85 +1003,110 @@ vec4 lavaRivers(vec2 uv, vec3 n, float pxPerCell, out vec2 flow) {
  * Surface distance to the nearest plate edge, in cell units: the bisector
  * between the two nearest plate centres. Centres keep to the middle of their
  * cells, so the eight cells round the nearest corner hold the nearest two.
+ * pair is a stable draw for the seam between those two plates.
  */
-float lavaPlates(vec3 p, vec3 up) {
-  vec3 base=floor(p-0.5),f=p-base,first=vec3(0.0),second=vec3(0.0);
+float lavaPlates(vec3 p, vec3 up, out float pair) {
+  vec3 base=floor(p-0.5),f=p-base,first=vec3(0.0),second=vec3(0.0),c1=vec3(0.0),c2=vec3(0.0);
   float d1=8.0,d2=8.0;
   for(int k=0;k<8;k++) {
     vec3 c=vec3(float(k&1),float((k>>1)&1),float(k>>2)),r=c+0.2+0.6*forgeHash3(base+c)-f;
     float d=dot(r,r);
-    if(d<d1) { d2=d1; second=first; d1=d; first=r; }
-    else if(d<d2) { d2=d; second=r; }
+    if(d<d1) { d2=d1; second=first; c2=c1; d1=d; first=r; c1=c; }
+    else if(d<d2) { d2=d; second=r; c2=c; }
   }
+  pair=forgeHash(base*2.0+c1+c2+0.5);
   vec3 normal=normalize(second-first);
   // The sphere cuts each face at an angle: measure along the surface, so seams keep their width.
   float across=max(length(normal-up*dot(normal,up)),0.3);
   return dot(0.5*(first+second),normal)/across;
 }
 /**
- * Cover of a seam of a width with crisp edges. Narrower than a pixel it
- * spreads to one at the same total light; unresolved it is its mean.
+ * One level of plates: x the cover of its glowing seams, y a heat offset.
+ * Each seam lives or has healed by its own draw against live (the share
+ * alive, which heat sets), so cooling crust merges into large irregular
+ * plates; width and brightness vary between seams and along each. Narrower
+ * than a pixel a seam spreads to one at the same light; unresolved, the
+ * level is its mean.
  */
-float lavaSeam(float edge, float width, float pixel, float resolved) {
-  float w=max(width,pixel*0.8);
-  float line=(1.0-smoothstep(w-min(w*0.5,pixel*1.2),w,edge))*(width/w);
-  return mix(min(1.0,2.6*width),line,resolved);
+vec2 lavaSeams(vec3 at, vec3 up, float frequency, float footprint, float live, float width, float along) {
+  float pixel=footprint*frequency,resolved=1.0-smoothstep(0.15,0.45,pixel);
+  float mean=max(live-0.06,0.0)*min(1.0,2.6*width);
+  if(resolved<=0.0||live<=0.0) return vec2(mean,0.0);
+  float pair;
+  float edge=lavaPlates(at*frequency,up,pair);
+  float alive=clamp((live-pair)/0.12,0.0,1.0);
+  // Pinches and swells along the seam (from a noise shared by the levels), and wide and narrow seams.
+  float swell=0.45+1.1*abs(fract(along*2.0+pair*3.0)*2.0-1.0);
+  float w=width*swell*(0.7+0.6*fract(pair*13.7));
+  float wp=max(w,pixel*0.8);
+  float line=(1.0-smoothstep(wp-min(wp*0.5,pixel*1.2),wp,edge))*(w/wp);
+  // Hottest along the middle of the seam and where it swells.
+  float middle=1.0-0.12*clamp(edge/wp,0.0,1.0);
+  return vec2(mix(mean,line*alive,resolved),((fract(pair*7.3)-0.5)*0.14+(swell-1.0)*0.08+middle-0.94)*resolved);
 }
 /**
  * Light of a pool's crust at a heat (0 cold and closed, 1 hot and open) and a
- * depth from the shore (0..1); albedo is the crust's own. Unresolved, every
- * scale is its mean, so a sea from orbit is a glowing region.
+ * depth from the shore (0..1); albedo is the crust's own. Heat is baked: it
+ * falls with distance from where flows pour in and melt wells up. Hot crust
+ * is small rafts between wide yellow seams and opens into melt; cooler crust
+ * has larger plates and thinner, duller seams; cold crust is a few dull red
+ * cracks or none. Unresolved, every scale is its mean.
  */
 vec3 lavaCrust(vec3 n, float hot, float depth, float activity, float footprint, out vec3 albedo) {
   vec3 s=n+uCloudSeed*0.37;
   float t=uNightTime*LAVA_CYCLE;
-  // The crust drifts as rafts, slowly back and forth, differently by region.
+  // Hot crust drifts as rafts, slowly back and forth; cold crust barely moves.
   float phase=terrainNoise(s*2.2+5.0)*10.0;
-  vec3 m=n+vec3(sin(t*3.0+phase),sin(t*2.0+phase*1.3+1.0),cos(t*3.0+phase*0.7))*0.0012;
-  // Upwellings thin the crust: seams there widen into open melt with plates adrift.
-  float well=latticeFbm(m+s*1.3+3.0,7.0,2,0.5,footprint)*0.5+0.5;
-  float thin=smoothstep(0.72,0.95,well+hot*0.12*depth)*smoothstep(0.25,0.9,activity);
-  // Gently bent edges, not straight polygons.
-  vec3 bend=vec3(terrainNoise(m*95.0),terrainNoise(m*95.0+19.1),terrainNoise(m*95.0-7.3))-0.5;
-  vec3 at=m+bend*0.006+uCloudSeed*0.11;
-  const float PLATES=36.0;
-  float pixel=footprint*PLATES;
-  float resolved=1.0-smoothstep(0.15,0.45,pixel);
-  float edge=resolved>0.0?lavaPlates(at*PLATES,n):1.0;
-  // Seams: hairlines on cool crust, wider on hot crust, open lanes where it thins.
-  float width=mix(0.015,0.05,hot)*mix(0.6,1.0,activity)+thin*thin*0.12;
-  float seam=lavaSeam(edge,width,pixel,resolved);
-  // Open melt is a skin of darker crust torn by thin bright rents, not a white pool.
-  float rentPixel=pixel*6.0;
-  float rentResolved=1.0-smoothstep(0.25,0.55,rentPixel);
-  float rent=1.0-abs(terrainNoise(at*PLATES*6.0+vec3(sin(t*20.0),cos(t*20.0),sin(t*13.0))*0.3)*2.0-1.0);
-  rent=mix(0.2,smoothstep(0.82,0.96,rent),rentResolved);
-  float pulse=0.92+0.08*sin(t*60.0+phase*1.7);
-  float seamHeat=(mix(0.5,0.8,hot)-thin*0.12+thin*rent*0.22)*mix(0.85,1.0,activity)*pulse;
-  // Crust between the seams keeps a dull red warmth, more beside the seams and on hot crust.
-  float warmth=mix(0.55,exp(-edge/0.08),resolved)*(0.35+0.65*hot)*mix(0.6,1.0,activity);
-  vec3 glow=lavaHeat(0.3+0.12*hot)*(0.3+warmth*1.2);
-#if PLANET_DETAIL_LAYERS >= 2
-  // Hot crust breaks up between the large plates along a finer net of seams.
-  float split=smoothstep(0.25,0.75,hot);
-  if(split>0.0) {
-    float pixel2=pixel*2.7;
-    float resolved2=1.0-smoothstep(0.15,0.45,pixel2);
-    float edge2=resolved2>0.0?abs(terrainNoise(at*PLATES*2.7+31.0)*2.0-1.0)*0.5:1.0;
-    float seam2=lavaSeam(edge2,0.018+thin*0.05,pixel2,resolved2)*split;
-    glow=mix(glow,lavaHeat(seamHeat*0.88),seam2);
+  vec3 m=n+vec3(sin(t*3.0+phase),sin(t*2.0+phase*1.3+1.0),cos(t*3.0+phase*0.7))*0.0012*(0.2+hot);
+  // Plates are warped and bent, so no cell pattern shows.
+  vec3 at=m+uCloudSeed*0.11;
+  float along=0.5;
+  if(footprint*15.0<0.45) {
+    vec3 w1=vec3(terrainNoise(m*21.0),terrainNoise(m*21.0+19.1),terrainNoise(m*21.0-7.3))-0.5;
+    at+=w1*0.022;
+    along=terrainNoise(at*45.0);
   }
-  // Fine cooling cracks across every plate, seen only close up.
-  float pixel3=pixel*9.0;
+  float pulse=0.9+0.1*sin(t*60.0+phase*1.7);
+  float seamHeat=(0.26+0.62*hot)*mix(0.85,1.0,activity);
+  // Between the seams the crust is black when cold and keeps a dull red warmth when hot.
+  vec3 glow=lavaHeat(0.2+0.2*hot)*(0.06+0.8*hot*hot);
+  // Large plates; seams die off as the crust cools.
+  vec2 big=lavaSeams(at,n,15.0,footprint,smoothstep(0.03,0.22,hot)*0.92,mix(0.01,0.035,hot),along);
+  float seams=big.x;
+  glow=mix(glow,lavaHeat(seamHeat+big.y)*pulse,big.x);
+  // Hotter crust is broken into smaller plates, and the hottest into rubble.
+  vec2 middle=lavaSeams(at,n,38.0,footprint,smoothstep(0.25,0.6,hot)*0.9,mix(0.012,0.04,hot),along);
+  seams=max(seams,middle.x);
+  glow=mix(glow,lavaHeat((seamHeat+middle.y)*0.95)*pulse,middle.x);
+  float open=smoothstep(0.8,0.97,hot);
+#if PLANET_DETAIL_LAYERS >= 2
+  // The hottest crust breaks into rubble.
+  vec2 small=lavaSeams(at,n,95.0,footprint,smoothstep(0.55,0.85,hot)*0.75,mix(0.015,0.045,hot)+open*0.12,along);
+  seams=max(seams,small.x);
+  glow=mix(glow,lavaHeat((seamHeat+small.y)*0.95),small.x);
+  // Fine cooling cracks across warm plates, seen only close up.
+  float pixel3=footprint*240.0;
   float resolved3=1.0-smoothstep(0.2,0.5,pixel3);
-  float crackLine=1.0-abs(terrainNoise(at*PLATES*9.0)*2.0-1.0);
-  crackLine=max(crackLine,1.0-abs(terrainNoise(at*PLATES*21.0+4.0)*2.0-1.0)*1.6);
-  float cracks=mix(0.06,smoothstep(0.92,0.99,crackLine),resolved3);
-  glow+=lavaHeat(0.36)*cracks*(0.3+hot);
+  float crackLine=resolved3>0.0&&hot>0.02?1.0-abs(terrainNoise(at*240.0)*2.0-1.0):0.0;
+  glow+=lavaHeat(0.3)*mix(0.06,smoothstep(0.92,0.99,crackLine),resolved3)*hot*0.8;
 #endif
-  glow=mix(glow,lavaHeat(seamHeat),seam);
-  float grain=terrainNoise(m*160.0+s);
-  albedo=mix(vec3(0.05,0.044,0.04)*(0.8+0.4*grain),vec3(0.2,0.05,0.015),seam);
+  // Where it is hottest the crust is torn open: bright melt with thin dark skins
+  // folding over it, white only at the very source.
+  if(open>0.0) {
+    float skinPixel=footprint*300.0,skinResolved=1.0-smoothstep(0.2,0.5,skinPixel);
+    vec3 swirl=vec3(sin(t*20.0),cos(t*20.0),sin(t*13.0))*0.3;
+    // Dark rafts of fresh skin drift on it, ragged at their edges.
+    float skin=0.2;
+    if(skinResolved>0.0) {
+      float raft=terrainNoise(at*120.0+swirl)*0.7+terrainNoise(at*300.0-swirl)*0.3;
+      skin=mix(skin,smoothstep(0.56,0.64,raft),skinResolved);
+    }
+    float meltHeat=mix(0.78,0.93,smoothstep(0.85,0.97,hot))*mix(0.85,1.0,activity)+0.07*smoothstep(0.97,1.0,hot);
+    glow=mix(glow,lavaHeat(meltHeat)*(1.0-0.8*skin),open);
+    seams=max(seams,open);
+  }
+  float grain=mix(0.5,along,1.0-smoothstep(0.2,0.5,footprint*45.0));
+  albedo=mix(mix(vec3(0.085,0.075,0.07),vec3(0.045,0.04,0.037),hot)*(0.8+0.4*grain),vec3(0.2,0.05,0.015),seams);
   return glow;
 }
 /**
@@ -1080,8 +1184,22 @@ vec3 lavaSurface(vec3 land, vec3 n, vec2 uv, float footprint, out vec3 light, ou
   float crusted=rafts*(1.0-0.6*smoothstep(0.7,1.0,heat))*(1.0-0.4*rivers.w);
   float bank=smoothstep(0.55,0.0,rivers.w)*lineWeight;
   float surface=mix(1.0,0.18,crusted)*mix(1.0,0.55,bank);
-  vec3 riverLight=lavaHeat(heat*mix(1.0,0.85,crusted))*surface*pulse;
-  light+=mix(lavaRamp(nearHeat)*meanLight,riverLight*rivers.x,lineWeight)*bright*(1.0-pool);
+  // Cooler stretches roof over with crust, lit only through skylights; the mean counts them.
+  float cooler=1.0-smoothstep(0.5,0.8,heat);
+  if(lineWeight>0.0&&cooler>0.0) {
+    float roof=smoothstep(0.45,0.58,terrainNoise(n*24.0+uCloudSeed*2.0))*cooler;
+    float skyResolved=1.0-smoothstep(0.15,0.4,footprint*420.0);
+    float skylight=skyResolved>0.0?smoothstep(0.6,0.72,terrainNoise(n*420.0+7.0))*1.2:0.0;
+    surface*=mix(1.0,mix(0.15,skylight,skyResolved),roof);
+  }
+  // Brighter and darker stretches along the flow, where it runs open or skinned over.
+  float mottleResolved=(1.0-smoothstep(0.15,0.4,footprint*110.0))*lineWeight;
+  if(mottleResolved>0.0) surface*=mix(1.0,0.5+terrainNoise(n*110.0-uCloudSeed),mottleResolved);
+  // A hot thread down the middle of a duller, crusting body.
+  float across=mix(0.95,mix(0.72,1.06,pow(rivers.w,0.7)),lineWeight);
+  vec3 riverLight=lavaHeat(heat*mix(1.0,0.85,crusted)*across)*surface*pulse;
+  // Moving melt is brighter than a pool's skin: active rivers read from orbit.
+  light+=mix(lavaRamp(nearHeat)*meanLight,riverLight*rivers.x,lineWeight)*bright*(1.0-pool)*1.8;
   // Levees: dark crust beyond the banks, glowing dull where it is still hot.
   light+=lavaHeat(0.3)*0.35*max(rivers.z-rivers.x,0.0)*heat*lineWeight*bright*(1.0-pool);
   float riverCover=max(rivers.z*lineWeight,min(1.0,meanLight/max(lavaChannelMean(nearHeat),1e-3)))*shown;
@@ -1090,7 +1208,7 @@ vec3 lavaSurface(vec3 land, vec3 n, vec2 uv, float footprint, out vec3 light, ou
   // The pools' crust.
   if(pool>0.0) {
     float depth=smoothstep(0.0,3.0,signed);
-    float hot=clamp(area.a*mix(0.75,1.15,depth)*mix(0.7,1.0,activity),0.0,1.0);
+    float hot=clamp(area.a*mix(0.85,1.05,depth)*mix(0.7,1.0,activity),0.0,1.0);
     vec3 crust;
     vec3 melt=lavaCrust(n,hot,depth,activity,footprint,crust);
     light+=melt*pool*bright;
@@ -1112,15 +1230,16 @@ export const lavaEmission = /* glsl */ `
     vec3 warm=lavaRamp(0.35)*mix(0.5,1.0,uLava)*smoothstep(0.0,0.15,uLava);
     // Light reaching the ground around the lava, and cloud and dust overhead:
     // channels and pools spread by coarse mips, read smoothly so they never trace an outline.
-    vec4 nearArea=lavaAreaBlur(uv,3.0);
-    vec3 spill=warm*(nearArea.b*${f(LAVA_MEAN_SCALE)}+smoothstep(0.32,0.6,nearArea.r)*(0.1+0.5*nearArea.a))*0.45*coast*(1.0-lavaPool);
+    // Hot rivers and hot seas light their surroundings; crusted seas hardly at all.
+    vec4 nearArea=lavaAreaBlur(uv,2.0);
+    vec3 spill=warm*(nearArea.b*${f(LAVA_MEAN_SCALE)}*3.0+smoothstep(0.32,0.6,nearArea.r)*(0.02+0.45*nearArea.a*nearArea.a))*0.45*coast*(1.0-lavaPool);
     vec3 under=vec3(0.0);
     if(veil+dust>0.01) {
       vec4 farArea=lavaAreaBlur(uv,5.0);
       under=warm*(farArea.b*${f(LAVA_MEAN_SCALE)}+smoothstep(0.32,0.6,farArea.r)*(0.1+0.5*farArea.a))*1.3;
     }
     // In daylight only the cores show, as a dull red against the sunlit basalt.
-    vec3 dull=lavaRamp(0.4)*dot(lavaLight,vec3(0.3,0.5,0.2))*0.3;
+    vec3 dull=lavaRamp(0.4)*min(dot(lavaLight,vec3(0.3,0.5,0.2)),0.45)*0.25;
     vec3 ground=(mix(dull,lavaLight,lavaNight)+spill*lavaNight)*coast;
     gl_FragColor.rgb+=(ground*(1.0-veil*0.85)*(1.0-dust*0.35)+under*lavaNight*min(1.0,veil+dust*0.6))*2.2;
   }
