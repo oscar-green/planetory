@@ -26,6 +26,7 @@ if (!Number.isSafeInteger(runs) || runs < 1) throw new Error('--runs must be a p
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port must be an integer from 1 to 65535')
 
 const kinds = ['continents', 'giant', 'desert', 'ice']
+const onlyKind = kinds.includes(values.only)
 // Keep the baseline rebuild fields in the matrix when they become live.
 const baselineNumbers = new Set([
   'seaLevel',
@@ -47,6 +48,7 @@ const fractions = [0.2, 0.8, 0.35, 0.65, 0.05, 0.95]
 const timeout = 60_000
 let requestCount = 0
 const server = await createServer({
+  cacheDir: resolve(`node_modules/.cache/lab-edit-bench-${port}`),
   resolve: {
     alias: {
       'planetory/worker': resolve('src/worker.ts'),
@@ -239,7 +241,10 @@ try {
         : []
       return [...colours, ...numbers]
     })
-    .filter(({ kind, field, id }) => !values.only || [kind, field, id].includes(values.only))
+    .filter(({ kind, field, id }) => {
+      if (!values.only) return true
+      return onlyKind ? kind === values.only : field === values.only || id === values.only
+    })
   if (!cases.length) throw new Error(`No benchmark cases match --only ${values.only}`)
   browser = await chromium.launch({
     channel: 'chrome',
