@@ -254,7 +254,12 @@ canonical land, water or biomes.
 ## Preparation and ownership
 
 A loader reuses one idle surface worker. Nested helpers split terrain and horizon
-rows and join them byte for byte; failure falls back to one worker. Cache storage
+rows and join them byte for byte; failure falls back to one worker. A new kind of
+air's tables cost about as much as the field, so one helper builds them while the
+rest generate it. After drainage, which every other land map reads, helpers build
+lava, sea glow and horizon bands while the owner settles the world and measures
+relief. Each helper takes one request at a time, posted at once when it is idle:
+a request queued behind a microtask would wait for the owner's own long share. Cache storage
 is optional and bounded, validates full identity and dimensions, and stores copies
 without detaching response buffers. Cancellation settles promises, terminates
 abandoned work and ignores late replies. Invalid generation fails visibly.

@@ -62,7 +62,7 @@ export type LandMaps = {
   lights: Uint8Array<ArrayBuffer>
   lava: Uint8Array<ArrayBuffer>
 }
-export type LandTiming = { drainage: number; horizons: number; settlements: number; lava: number }
+export type LandTiming = { drainage: number; settlements: number; relief: number; maps: number }
 
 export function validLandMaps(value: unknown, width: number, height: number): value is LandMaps {
   if (!value || typeof value !== 'object') return false
