@@ -31,8 +31,6 @@ import {
 export { FIELD_HEIGHT, FIELD_WIDTH }
 /** The land biomes in the order of the colour mix and of the weight bytes. */
 export const BIOMES = ['snow', 'tundra', 'rock', 'desert', 'grass', 'forest', 'jungle'] as const
-/** Bytes per texel of the biome weights: the seven `BIOMES` and one unused. */
-export const BIOME_WEIGHT_BYTES = 8
 
 /** The biome colour mix of `biomeWeights` into `out` (linear RGB), and its weights into `weights`. */
 function blendBiomes(

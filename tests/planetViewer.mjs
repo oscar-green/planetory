@@ -117,7 +117,7 @@ export async function run({ browser, origin, artifacts }) {
     const watch = setInterval(async () => {
       lowest = Math.min(lowest, await litShare().catch(() => 1))
     }, 50)
-    await setColour('#colour-forest', '#d0306a')
+    await setColour('#colour-air', '#d0306a')
     await expect(page.locator('#preparing')).toBeVisible()
     await expect(page.locator('.colour.waiting')).toHaveCount(1)
     await expect(page.locator('#preparing .spinner')).toBeVisible()
@@ -125,10 +125,10 @@ export async function run({ browser, origin, artifacts }) {
     await ready()
     clearInterval(watch)
     expect(lowest, 'stage went blank while preparing').toBeGreaterThan(0.3)
-    expect(new URL(page.url()).searchParams.get('c.forest')).toBe('d0306a')
+    expect(new URL(page.url()).searchParams.get('c.air')).toBe('d0306a')
     const painted = await stage()
     expect(await differs(plain, painted)).toBeGreaterThan(0.5)
-    await capture('colour-forest')
+    await capture('colour-air')
     // Live colours apply without a new frame.
     const sunBuilds = await builds()
     await setColour('#colour-clouds', '#ff9a3c')
@@ -139,9 +139,31 @@ export async function run({ browser, origin, artifacts }) {
     await page.locator('details[data-section="colours"]').scrollIntoViewIfNeeded()
     await capture('colour-pickers')
     // Reset returns to the default colour.
-    await page.locator('#colour-forest').locator('..').getByRole('button').click()
+    await page.locator('#colour-air').locator('..').getByRole('button').click()
     await ready()
-    expect(new URL(page.url()).searchParams.has('c.forest')).toBe(false)
+    expect(new URL(page.url()).searchParams.has('c.air')).toBe(false)
+
+    // Land colours apply live, and match a fresh build of the same world by day and by night.
+    for (const extra of ['', '&style=lit&view=night']) {
+      await page.goto(muted(`/lab/planet-viewer.html?kind=desert&seed=3&time=600&play=0${extra}`, origin))
+      await ready()
+      await openSection('colours')
+      const built = await stage(),
+        landBuilds = await builds()
+      await setColour('#colour-desert', '#d0306a')
+      await setColour('#colour-rock', '#30a0d0')
+      await setColour('#colour-snow', '#ffcc00')
+      await page.waitForTimeout(800)
+      expect(await builds()).toBe(landBuilds)
+      const live = await stage()
+      expect(await differs(built, live)).toBeGreaterThan(0.5)
+      await page.reload()
+      await ready()
+      expect(await differs(live, await stage()), `live land colours${extra}`).toBeLessThan(0.1)
+    }
+    await capture('colour-land')
+    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=600&play=0', origin))
+    await ready()
 
     // Moons and rings.
     const bodies = await openSection('bodies')

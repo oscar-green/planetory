@@ -201,7 +201,7 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
       let climate = (1 - frozen[i]) * smoothstep(0.1, 0.38, wet[i]) * (1 - 0.35 * smoothstep(0.82, 1, wet[i]))
       if (climate <= 0) continue
       // Barren biomes keep settlements away. From the biome weights, never the colours, so a
-      // recolour cannot move a city; the steps match the colour test this replaced (land maps v5).
+      // recolour cannot move a city; tuned to place cities about where the colour test it replaced did.
       const bare = (b: number) => smoothstep(0.6, 1, barren[i * 4 + b])
       climate *= 1 - Math.min(1, bare(0) + 0.8 * bare(1) + 0.7 * bare(2) + 0.9 * bare(3))
       const altitude = (ground[i] - sea) / (1 - sea)
