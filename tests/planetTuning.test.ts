@@ -22,22 +22,24 @@ afterEach(() => {
 })
 
 test('disposal cancels an active valley tuning worker and rejects readiness', async () => {
-  configureDevelopment(name => ({ lookTuning: '1', 'p.valleys': '2', planetOff: 'air,weather' })[name])
+  const options: Record<string, string> = { lookTuning: '1', 'p.valleys': '2', planetOff: 'air,weather' }
+  configureDevelopment(name => options[name])
   const terminate = vi.fn()
-  const requested = Promise.withResolvers<void>()
+  let markRequested!: () => void
+  const requested = new Promise<void>(resolve => (markRequested = resolve))
   vi.stubGlobal(
     'Worker',
     class {
       terminate = terminate
       postMessage() {
-        requested.resolve()
+        markRequested()
       }
     },
   )
   const renderer = { extensions: { has: () => false }, getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer
   const system = createPlanetSystem(renderer, newWorld('continents', 3), { quality: 'low', sky: false })
   const readiness = system.ready.catch(error => error)
-  await requested.promise
+  await requested
   await system.dispose()
   expect(terminate).toHaveBeenCalledOnce()
   expect(await readiness).toEqual(new Error('Planet preparation cancelled'))

@@ -204,19 +204,20 @@ test('air caches four keys and refreshing a key keeps it past eviction', async (
 })
 
 test('a free helper takes horizon work while another helper is still building air', { timeout: 60_000 }, async () => {
-  const landMapsDone = Promise.withResolvers<void>()
-  const releaseAir = Promise.withResolvers<void>()
+  let markMapsDone!: () => void, releaseAir!: () => void
+  const landMapsDone = new Promise<void>(resolve => (markMapsDone = resolve))
+  const airGate = new Promise<void>(resolve => (releaseAir = resolve))
   let landMaps = 0,
     horizonStarted = false
   class HeldAirHelper extends Helper {
     postMessage(message: { kind: string }, options?: StructuredSerializeOptions) {
-      if (message.kind === 'tables') return void releaseAir.promise.then(() => super.postMessage(message, options))
+      if (message.kind === 'tables') return void airGate.then(() => super.postMessage(message, options))
       if (message.kind === 'horizons') horizonStarted = true
       if (message.kind === 'lava' || message.kind === 'glow') {
         const reply = this.onmessage
         this.onmessage = event => {
           reply?.(event)
-          if (++landMaps === 2) landMapsDone.resolve()
+          if (++landMaps === 2) markMapsDone()
         }
       }
       super.postMessage(message, options)
@@ -224,10 +225,10 @@ test('a free helper takes horizon work while another helper is still building ai
   }
   const { owner, replies } = await installOwner(() => new HeldAirHelper(), 4)
   const surface = owner.onmessage({ data: { kind: 'surface', body, air } })
-  await landMapsDone.promise
+  await landMapsDone
   await new Promise(resolve => setTimeout(resolve, 0))
   const startedBeforeAir = horizonStarted
-  releaseAir.resolve()
+  releaseAir()
   await surface
   expect(startedBeforeAir).toBe(true)
   assertSame(replies, reference())
