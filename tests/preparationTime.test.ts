@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { configurePlanetory, createPlanetSystem, type PlanetSystem } from '../src/index.js'
 import { isGasBody, planetBodyKey, type PlanetBody } from '../src/generator/body.js'
 import { AIR_TABLE_LENGTH, airOptics, airOpticsKey, type PlanetAir } from '../src/surface/airTables.js'
+import { testRenderer } from './renderer.js'
 
 // Only the CPU worker is replaced. Exercise the real system, surface hooks,
 // simulation scheduling, render-target selection and preparation clock.
@@ -41,30 +42,12 @@ afterEach(() => {
 
 function recordingRenderer(float = true) {
   const destination = new THREE.WebGLRenderTarget(1, 1)
-  let target: THREE.WebGLRenderTarget | null = destination,
-    face = 2,
-    mip = 1
-  const commands: { frame: number; target: THREE.WebGLRenderTarget | null }[] = []
-  const renderer = {
-    autoClear: true,
-    extensions: { has: () => float },
-    capabilities: { getMaxAnisotropy: () => 1 },
-    domElement: new EventTarget(),
-    getContext: () => ({ isContextLost: () => false }),
-    getPixelRatio: () => 1,
-    getRenderTarget: () => target,
-    getActiveCubeFace: () => face,
-    getActiveMipmapLevel: () => mip,
-    setRenderTarget: (value: THREE.WebGLRenderTarget | null, f = 0, m = 0) => {
-      target = value
-      face = f
-      mip = m
-    },
-    compileAsync: vi.fn(async () => {}),
-    render: () => {
-      commands.push({ frame, target })
-    },
-  } as unknown as THREE.WebGLRenderer
+  const commands: { frame: number; target: THREE.WebGLRenderTarget | null; scene: THREE.Object3D }[] = []
+  const renderer = testRenderer(float)
+  renderer.setRenderTarget(destination, 2, 1)
+  renderer.render = scene => {
+    commands.push({ frame, target: renderer.getRenderTarget(), scene })
+  }
   const draw = (system: PlanetSystem, time: number) => {
     system.update(new THREE.PerspectiveCamera(), time)
     const before = commands.length
@@ -86,6 +69,7 @@ function recordingRenderer(float = true) {
 
 async function ready(system: PlanetSystem) {
   const waiting = system.ready
+  void waiting.catch(() => {})
   await vi.runAllTimersAsync()
   await waiting
 }
@@ -129,7 +113,9 @@ test.each([true, false])('gas weather needs no clock-dependent bake after ready 
   const system = createPlanetSystem(recording.renderer, { kind: 'giant', seed: 7 }, { initialTime: 12349.99, sky: false })
   try {
     await ready(system)
-    expect(recording.commands.length > 0).toBe(float)
+    // Both paths warm the visible scene once; only float targets bake the gas simulation.
+    expect(recording.commands.filter(command => command.scene === system.scene)).toHaveLength(1)
+    expect(recording.commands.some(command => command.scene !== system.scene)).toBe(float)
     expect(system.planet.material.uniforms.uGasSimTime.value).toBeCloseTo(12349.99 % 240)
     for (const time of [12349.99, 12350.01, 12360, 999999, -1]) expect(recording.draw(system, time)).toBe(0)
   } finally {

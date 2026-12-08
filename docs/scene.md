@@ -152,9 +152,9 @@ A host can compare arrival and ordinary frames through three.js's public `render
 
 ## What ready prepares, and how to warm your output
 
-`system.ready` installs worker data in surface textures and prepares weather/gas simulation states for `initialTime`. Those simulation programs are compiled for their internal offscreen targets (or use the supported fallback). It does **not** upload every visible texture, compile the planet/air/moon/ring materials for the canvas or your target, or warm standalone stars/bloom. The old claim that all surface uploads/programs were prepared was too broad.
+`system.ready` installs and uploads worker surface textures and prepares weather/gas simulation states for `initialTime`. Preparation starts while the worker is running. It compiles the surface, air, moon, ring and optional star programs for canvas output, draws the system scene once into a small canvas-like buffer, and waits asynchronously for that GPU work. Simulation programs use their internal offscreen targets (or the supported fallback). Context loss during preparation waits for restoration and repeats interrupted work. Standalone stars/bloom and custom host output passes may still need warming.
 
-After `ready`, attach the system to your final scene, set camera and renderer options, and call `update`. You can traverse that scene to call `renderer.initTexture(texture)` on material texture properties and shader uniform texture values. Skip render-target textures, which their rendering passes own. This moves texture upload cost into loading; yield between uploads using your frame scheduler when needed.
+After `ready`, attach the system to your final scene, set camera and renderer options, and call `update` at the arrival time. For additional host textures, you can traverse that scene to call `renderer.initTexture(texture)` on material texture properties and shader uniform texture values. Skip render-target textures, which their rendering passes own. This moves remaining upload cost into loading; yield between uploads using your frame scheduler when needed.
 
 Compile with the destination bound, using your real camera and scene. three.js keys canvas and offscreen output programs separately. Restore the target immediately so asynchronous compilation does not disturb ongoing frames:
 

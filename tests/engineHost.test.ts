@@ -8,14 +8,9 @@ import { generatePlanetPixels } from '../src/generator/surfaceField.js'
 import { defaultPlanetStyle } from '../src/kinds.js'
 import { createFramePreparation } from '../src/framePreparation.js'
 import { acquirePlanetPixels } from '../src/preload.js'
-import { AIR_TABLE_LENGTH } from '../src/surface/airTables.js'
+import { AIR_TABLE_LENGTH, airOptics, airOpticsKey } from '../src/surface/airTables.js'
+import { testRenderer as renderer } from './renderer.js'
 
-const renderer = () =>
-  ({
-    extensions: { has: () => false },
-    getPixelRatio: () => 1,
-    getContext: () => ({ isContextLost: () => false }),
-  }) as unknown as THREE.WebGLRenderer
 const world = { kind: 'continents', seed: 7, moons: 2, rings: [{ inner: 1.4, outer: 2.4, opacity: 0.8, color: '#ffffff' }] } as const
 const camera = new THREE.PerspectiveCamera()
 camera.position.set(0, 0, 40)
@@ -243,10 +238,17 @@ test('changing air while preloading the same body generates only additional air 
   const b = acquirePlanetPixels(second.body, second.style.air)
   await Promise.resolve()
   expect(workers.map(w => w.postMessage.mock.calls[0][0].kind)).toEqual(['surface', 'air'])
-  const data = { key: planetBodyKey(first.body), width: 1024, height: 512, field: new Uint8Array(2097152), biomes: new Uint8Array(2097152) }
+  const data = {
+    key: planetBodyKey(first.body),
+    width: 1024,
+    height: 512,
+    field: new Uint8Array(2097152),
+    biomes: new Uint8Array(2097152),
+    biomeWeights: new Uint8Array(4194304),
+  }
   workers[0].onmessage!({ data: { data } })
   const air = new Uint16Array(AIR_TABLE_LENGTH)
-  workers[1].onmessage!({ data: { data: air } })
+  workers[1].onmessage!({ data: { data: { key: airOpticsKey(airOptics(second.style.air)), tables: air } } })
   const [original, changed] = await Promise.all([a.data, b.data])
   expect(changed.field).toBe(original.field)
   expect(changed.air).toBe(air)

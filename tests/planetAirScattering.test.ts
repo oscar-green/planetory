@@ -84,8 +84,21 @@ describe('live air', () => {
   })
   const world = { ...newWorld('continents', 7), moons: 0 }
   const withAir = (colour: string, density = 1) => ({ ...world, airDensity: density, colors: { air: colour } })
-  const renderer = { extensions: { has: () => false }, getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer
   async function setup() {
+    const { testRenderer } = await import('./renderer.js')
+    const renderer = testRenderer()
+    const { configurePlanetory } = await import('../src/runtime.js')
+    configurePlanetory({
+      requestFrame: callback => {
+        let cancelled = false
+        void Promise.resolve().then(() => {
+          if (!cancelled) callback(0)
+        })
+        return () => {
+          cancelled = true
+        }
+      },
+    })
     const { createPlanetSystem } = await import('../src/system.js')
     const { airTextureKeys } = await import('../src/surface/airScattering.js')
     const { planetBodyKey } = await import('../src/generator/body.js')
@@ -121,7 +134,8 @@ describe('live air', () => {
         biomeWeights: new Uint8Array(field.length * 2),
       }
       worker.onmessage!({ data: { data: { ...data, air: new Uint16Array(AIR_TABLE_LENGTH), airKey: keyOf(system) } } })
-      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(100)
+      await system.ready
     }
     const uniforms = (system: ReturnType<typeof build>) => system.planet.material.uniforms
     return { build, keyOf, busy, answerAir, answerSurface, uniforms, airTextureKeys }
@@ -156,6 +170,13 @@ describe('live air', () => {
     expect(disposed).toHaveBeenCalledOnce()
     // Uniforms now match a fresh build of the same world.
     const fresh = build(system.resolved.world)
+    await vi.advanceTimersByTimeAsync(0)
+    // Same CPU field, different initial air: only the new air variant is generated.
+    expect(busy('surface')).toBeUndefined()
+    expect(airRequests()).toHaveLength(3)
+    expect(await answerAir()).toBe(keyOf(fresh))
+    await vi.advanceTimersByTimeAsync(100)
+    await fresh.ready
     for (const name of ['uAirScatter', 'uAirTwilight', 'uAirDensity', 'uAirHeight', 'uShellScale', 'uAirTop'])
       expect(uniforms(system)[name].value, name).toEqual(uniforms(fresh)[name].value)
     expect(uniforms(system).uAirDensity.value).not.toBe(1)
@@ -165,9 +186,13 @@ describe('live air', () => {
     const other = build(withAir('#4488ff'))
     await vi.advanceTimersByTimeAsync(0)
     await answerAir()
-    await answerSurface(other)
+    // The host preload lease shares this body's completed CPU data with the new system.
+    expect(busy('surface')).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(100)
+    await other.ready
+    expect(uniforms(other).uField.value.image.data).toBe(uniforms(system).uField.value.image.data)
     system.apply(withAir('#4488ff'))
-    expect(airRequests()).toHaveLength(3)
+    expect(airRequests()).toHaveLength(4)
     expect(airTextureKeys()).toEqual([built])
     await system.dispose()
     await other.dispose()

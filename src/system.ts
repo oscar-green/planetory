@@ -138,7 +138,7 @@ export type PlanetSystem = {
   readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshStandardMaterial> | undefined
   /** The world as built or last applied, with every default filled in. */
   readonly resolved: ResolvedWorld
-  /** Resolves once CPU data is installed and internal weather/gas passes are prepared for initialTime. Host-output materials and textures may still need warming; see docs/scene.md. Rejects if disposed first. */
+  /** Resolves once CPU textures are uploaded, weather/gas is prepared for initialTime, and scene programs are compiled and drawn ahead for canvas output. Custom host outputs may still need warming; see docs/scene.md. Rejects if disposed first. */
   ready: Promise<void>
   /**
    * Whether apply(next) can show this world without a new system: true when
