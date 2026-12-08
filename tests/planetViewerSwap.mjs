@@ -23,10 +23,11 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
       await held
       await route.continue().catch(() => {})
     })
-    await page.locator('details[data-section="world"] summary').click()
+    await page.locator('#tab-world').click()
     // After the first planet's fade-in, without the badge and caption over the stage.
     await page.waitForTimeout(600)
-    const picture = () => page.locator('#frames').screenshot({ style: '#preparing, .caption { visibility: hidden !important }' })
+    const picture = () =>
+      page.locator('#frames').screenshot({ style: '#preparing, .caption, .transport { visibility: hidden !important }' })
     const still = await picture()
     await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
     await expect(page.locator('#preparing')).toBeVisible()
@@ -38,7 +39,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     expect(await imageDifference(page, still, await picture())).toBeGreaterThan(0.5)
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&zoom=2.4', origin))
     await settled()
-    await page.locator('details[data-section="features"] summary').click()
+    await page.locator('#tab-land').click()
     // Sample actual visible canvas pixels every paint, not just iframe presence.
     await page.evaluate(() => {
       window.swapSamples = []
