@@ -57,9 +57,14 @@ with the available cosmetic detail. Ring detail preserves the coarse profile and
 seeded identity. Gas programs do not multiply for solid-only settings.
 
 Gas preparation runs before `ready` resolves, in yielded
-slices with bounded pass counts. Temporary advection targets release after resolve;
-each surface owns its retained mipmapped colour texture. Context loss invalidates
-the texture immediately. Rebuilding waits for interrupted compilation to settle;
+slices with bounded pass counts. After resolve the wind and two of the three
+origin maps are released; each surface keeps its mipmapped colour texture and the
+final origin map (1024×512 RGBA32F, 8 MiB on every tier). That map is all the
+resolve pass needs beyond uniforms and the weather field, so a palette, contrast,
+streaks or haze edit re-runs only resolve (about 1 ms on the GPU, drawn from the
+mesh's `onBeforeRender`) instead of the ~500 ms bake, and matches a fresh build
+exactly. A bake still running reads the new uniforms itself. Context loss
+invalidates the texture immediately. Rebuilding waits for interrupted compilation to settle;
 disposal keeps shader inputs alive until pending compilation settles.
 
 Live edits reach a built surface through one seam, `SurfaceView.restyle(body,
@@ -67,7 +72,8 @@ style)`: it takes a body and style that differ from the built ones only in
 presentation and sets the uniforms construction would set from them, so a live
 edit matches a rebuild. It only touches uniforms, so it works before `install`.
 A colour can be live only if nothing baked (worker maps, field bytes, GPU
-preparation) reads it; the deep sea colour reaches only `uOcean`.
+preparation) reads it, or the bake can be redone from what it retains; the deep
+sea colour reaches only `uOcean`, and gas colours redo the gas resolve pass.
 
 Solid weather is simulated into a cube texture
 ([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,

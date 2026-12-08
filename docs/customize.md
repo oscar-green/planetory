@@ -78,7 +78,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `shallowGlow` | solid | 0 to 1 | yes | Bioluminescent seas fed by the rivers; the shallows colour tints them. |
 | `bands` | gas | 4 to 32, whole |  | Number of cloud bands. |
 | `turbulence` | gas | 0 to 1 |  | How much the bands fold and mix. |
-| `contrast` | gas | 0.5 to 1.5 |  | Contrast between neighbouring bands. |
+| `contrast` | gas | 0.5 to 1.5 | yes | Contrast between neighbouring bands. |
 | `stormCount` | gas | 0 to 10, whole |  | Number of long-lived storms; the seed decides where they sit. |
 | `streaks` | gas | 0 to 1 | yes | Thin streaks and curls along the bands. |
 | `haze` | gas | 0 to 1 | yes | Ice-giant haze that softens the bands. |
@@ -104,7 +104,7 @@ Colours go in `colors` as six-digit sRGB hex, such as `'#13677e'`. Do not conver
 | Body | Live | Rebuild |
 | --- | --- | --- |
 | solid | `ocean`, `shallows`, `tar`, `air`, `clouds`, `cities`, `lava` | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle` |
-| gas |  | `band1`, `band2`, `band3`, `band4`, `storm` |
+| gas | `band1`, `band2`, `band3`, `band4`, `storm` |  |
 | any | `sun`, `moons` |  |
 <!-- /table -->
 

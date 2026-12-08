@@ -25,6 +25,9 @@ const liveNumbers = new Set([
   'moonSize',
 ])
 const liveColors = new Set(['ocean', 'shallows', 'tar', 'air', 'clouds', 'cities', 'lava', 'sun', 'moons'])
+// Gas palette and contrast: the uniforms and the gas resolve pass.
+for (const key of ['band1', 'band2', 'band3', 'band4', 'storm']) liveColors.add(key)
+liveNumbers.add('contrast')
 const renderer = { extensions: { has: () => false }, getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer
 function build(world: WorldDescription) {
   const system = createPlanetSystem(renderer, world, { quality: 'low', sky: false })
@@ -130,5 +133,37 @@ test('a live deep sea colour matches a rebuild and follows in the resolved body,
   } finally {
     await system.dispose()
     await fresh.dispose()
+  }
+})
+
+test('live band, storm colours and contrast match a rebuild and follow in the resolved body, before ready', async () => {
+  const colors = { band1: '#102030', band2: '#405060', band3: '#c0a080', band4: '#f0e0d0', storm: '#a03020' }
+  for (const kind of ['giant', 'ice-giant', 'hot-giant'] as const) {
+    const world = { ...newWorld(kind, 7), moons: 0 },
+      next = { ...world, contrast: 1.3, colors }
+    const system = build(world),
+      fresh = build(next)
+    // Every uniform the palette or contrast reaches: canonical bands, Oklab flow palette and the giant's haze.
+    const look = (s: typeof system) => {
+      const u = s.planet.material.uniforms
+      return JSON.stringify([u.uGasPalette.value, u.uGasFlowLab?.value, u.uGasSettings.value, u.uAirScatter.value])
+    }
+    try {
+      const built = look(system)
+      expect(system.canApply(next)).toBe(true)
+      system.apply(next)
+      expect(look(system), kind).toBe(look(fresh))
+      expect(look(system)).not.toBe(built)
+      // The limb ring shares the surface's air uniforms.
+      const limb = system.planet.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+      expect(limb.material.uniforms.uAirScatter).toBe(system.planet.material.uniforms.uAirScatter)
+      expect(system.resolved.body).toMatchObject({ palette: Object.values(colors) })
+      expect(system.resolved.body).toEqual(fresh.resolved.body)
+      system.apply(world)
+      expect(look(system)).toBe(built)
+    } finally {
+      await system.dispose()
+      await fresh.dispose()
+    }
   }
 })
