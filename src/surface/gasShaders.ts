@@ -13,7 +13,7 @@ export function gasSurfaceFragment(options: { simulation: boolean; flow: boolean
     ? 'vec3(0.75,0.13,0.04)*uGasLook.z*(1.0-smoothstep(-0.25,0.05,sunDot))*(0.008+0.03*smoothstep(0.55,0.15,dot(albedo,vec3(0.4))))'
     : 'vec3(0.0)'
   return /* glsl */ `
-uniform vec3 uSun, uGasLook;
+uniform vec3 uSun, uSunTint, uGasLook;
 uniform float uAmbient;
 /** Where the camera is, in the planet's frame and radii (w 1), or the direction toward an orthographic one (w 0). */
 uniform vec4 uViewer;
@@ -46,7 +46,7 @@ void main() {
   albedo*=mix(1.0,pow(max(dot(n,toViewer),0.0),0.32),0.55);
   float shadow=1.0; ${options.shadow}
   vec3 thermal=${thermal};
-  gl_FragColor=vec4(albedo*(0.055*uAmbient*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45)+diffuse*1.48*shadow*airTint(sunDot,0.35))+thermal,1.0);
+  gl_FragColor=vec4(albedo*(0.055*uAmbient*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45)+diffuse*1.48*shadow*airTint(sunDot,0.35)*uSunTint)+thermal,1.0);
   gl_FragColor.rgb=planetDisplay(gl_FragColor.rgb);
   ${surfaceAirComposite}
   ${planetSurfaceOutput}

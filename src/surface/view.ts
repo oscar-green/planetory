@@ -88,6 +88,7 @@ export function createSurfaceView(
   Object.assign(airUniforms, airTables?.uniforms)
   const landDetail = gas ? undefined : createLandDetail()
   const biomeDetail = gas ? undefined : biomeDetailUniforms(body)
+  const colours = colourUniforms(style)
   const uniforms = {
     ...shadows.uniforms,
     ...airUniforms,
@@ -97,7 +98,7 @@ export function createSurfaceView(
     ...(flow && gas ? gasFlowUniforms(body) : {}),
     ...biomeDetail,
     ...(gas ? {} : planetGradeUniforms(style.grade)),
-    ...(gas ? {} : colourUniforms(style)),
+    ...(gas ? { uSunTint: colours.uSunTint } : colours),
     ...landDetail?.uniforms,
     uSun: { value: new THREE.Vector3(0, 0, 1) },
     /** Multiplies the night-side fill light; 0 is black. */
@@ -225,6 +226,7 @@ export function createSurfaceView(
     install(data: PlanetPixels) {
       const field = texture(data.field, data.width, data.height, gas)
       uniforms.uField.value = uniforms.uGasWeather.value = field
+      sim?.fieldInstalled()
       if (data.biomes) uniforms.uBiomes.value = baked = texture(data.biomes, data.width, data.height)
       if (baked && data.biomeWeights) recolour?.install(baked, data.biomeWeights, data.width, data.height)
       const airTextures = airTables?.install(data) ?? []

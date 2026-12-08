@@ -378,9 +378,16 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
   let ownerRenderer: THREE.WebGLRenderer | undefined
   let contextLost = false
   let needsRestart = false
+  let cancelled = false
+  let wakeResolve: (() => void) | undefined
+  const cancel = () => {
+    cancelled = true
+    preparation?.cancel()
+    wakeResolve?.()
+  }
   const invalidate = () => {
     contextLost = needsRestart = true
-    preparation?.cancel()
+    cancel()
     uniforms.uGasSimReady.value = 0
     uniforms.uGasSimColour.value = uniforms.uOrigin.value = null
   }
@@ -415,7 +422,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       contextCanvas.addEventListener('webglcontextlost', invalidate)
       contextCanvas.addEventListener('webglcontextrestored', restart)
     }
-    needsRestart = false
+    needsRestart = cancelled = false
     pass = composed = 0
     stats.maxSliceMs = 0
     const steps = (preparation = createFramePreparation())
@@ -429,6 +436,11 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
         })
       }
       while (pass < plan.length) {
+        // Tracing is complete. Resume when the worker delivers pixels or this bake is cancelled.
+        if (!cancelled && plan[pass].kind === 'resolve' && !shared.uGasWeather.value) {
+          await new Promise<void>(resolve => (wakeResolve = resolve))
+          wakeResolve = undefined
+        }
         await steps.step(() => {
           const restore = preserveRenderTarget(renderer)
           const start = performance.now()
@@ -465,8 +477,9 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     uniforms,
     stats,
     prepare,
-    cancel() {
-      preparation?.cancel()
+    cancel,
+    fieldInstalled() {
+      wakeResolve?.()
     },
     update(time: number) {
       uniforms.uGasSimTime.value = ((time % 240) + 240) % 240
@@ -491,7 +504,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       disposed = true
       contextCanvas?.removeEventListener('webglcontextlost', invalidate)
       contextCanvas?.removeEventListener('webglcontextrestored', restart)
-      preparation?.cancel()
+      cancel()
       if (pending) return pending.then(afterSettled, afterSettled)
       else {
         disposeResources()
