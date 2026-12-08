@@ -96,7 +96,7 @@ else {
 `planetory`
 
 - `createPlanetSystem(renderer, worldOrBody, { body?, quality?, initialTime?, sky?, sun?, orientation?, companionPlane?, shadows? })` returns a `PlanetSystem`:
-  - `ready`: promise, resolves after CPU installation and internal simulation preparation. See the [scene guide](docs/scene.md) to warm your own output.
+  - `ready`: promise, resolves after surface texture uploads, simulation preparation for `initialTime`, and scene compilation and draw-ahead for canvas output. See the [scene guide](docs/scene.md) to warm your own output.
   - `update(camera, seconds)`, `render(camera, target?)`, `dispose()`.
   - `canApply(world)`, `apply(world)`: change it without a rebuild.
   - `scene`, `planet`, `moons`, `ring`: the three.js objects.
