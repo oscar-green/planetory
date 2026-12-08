@@ -245,6 +245,8 @@ export function createPlanetSystem(
   // Programs, targets and bakes that need no worker pixels run while the worker works.
   const preparing = Promise.resolve().then(() => view.prepare(renderer, 0))
   preparing.catch(() => {})
+  // Nothing is installed after failed generation: stop work that waits for it.
+  request.data.catch(() => view.cancelPreparation?.())
   const ready = request.data.then(async data => {
     if (disposal) throw new Error('Planet preparation cancelled')
     view.install(data)
