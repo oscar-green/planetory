@@ -1,13 +1,13 @@
 import * as THREE from 'three'
-import { createPlanetBody, isGasBody, type PlanetBody } from './generator/body.js'
+import { createPlanetBody, isGasBody, parsePlanetBody, type PlanetBody } from './generator/body.js'
 import { parsePlanetDefinition, type PlanetDefinition } from './generator/definition.js'
 import { parseGasGiant, seededGasStorms, type GasGiantDefinition } from './generator/gasDefinition.js'
 import { plateCount } from './generator/tectonic.js'
 import { seedFor } from './generator/noise.js'
 import { PLANET_PALETTES } from './config/planetClimates.js'
 import type { PlanetStyle } from './surface/style.js'
-import { kindStyle, styleFor, worldKind } from './kinds.js'
-import { parseWorld, type ColorKey, type NumberKey, type RingBand, type WorldDescription } from './world.js'
+import { defaultPlanetStyle, kindStyle, styleFor, worldKind, WORLD_KINDS } from './kinds.js'
+import { parseWorld, WorldError, type ColorKey, type NumberKey, type RingBand, type WorldDescription } from './world.js'
 
 type Rgb = readonly [number, number, number]
 
@@ -109,15 +109,33 @@ function applyBody(base: PlanetBody, world: WorldDescription): PlanetBody {
   })
 }
 
-/** Resolve a description into the body the generator builds and the style the renderer wears. */
-export function resolveWorld(input: WorldDescription): ResolvedWorld {
-  const world = parseWorld(input)
+/**
+ * Resolve a world and its look. An optional saved body supplies geography, ignoring
+ * world generator overrides; palette colours still apply. Solid/gas mismatches throw WorldError.
+ * Pass a body alone for its family's or gas palette's plain look and default companions.
+ */
+export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: PlanetBody): ResolvedWorld {
+  const bodyOnly = input && typeof input === 'object' && ('schemaVersion' in input || 'schema' in input)
+  const saved = savedBody ?? (bodyOnly ? (input as PlanetBody) : undefined)
+  const validated = saved && parsePlanetBody(saved)
+  const world = parseWorld(
+    bodyOnly
+      ? {
+          kind:
+            validated && !isGasBody(validated)
+              ? WORLD_KINDS.find(kind => 'family' in kind && kind.family === validated.family)!.id
+              : 'giant',
+          seed: validated!.seed,
+        }
+      : input,
+  )
   const kind = worldKind(world.kind)!,
     kindDefault = kindStyle(kind, world.style)
-  const base = baseBody(world)
-  const body = applyBody(base, world)
-  const plain = styleFor(base, kindDefault),
-    dressed = styleFor(body, kindDefault)
+  if (validated && isGasBody(validated) !== (kind.body === 'gas')) throw new WorldError(`body type contradicts kind "${world.kind}"`)
+  const base = validated ?? baseBody(world)
+  const body = applyBody(base, validated ? { kind: world.kind, seed: world.seed, colors: world.colors } : world)
+  const plain = bodyOnly ? defaultPlanetStyle(base) : styleFor(base, kindDefault),
+    dressed = bodyOnly ? defaultPlanetStyle(body) : styleFor(body, kindDefault)
   const colors = world.colors ?? {}
   const style: PlanetStyle = {
     look: {

@@ -142,6 +142,14 @@ The classification of a plate boundary's closing speed.
 type BoundaryKind = 'convergent' | 'divergent' | 'transform';
 ```
 
+## CELESTIAL_EMITTER_LAYER
+
+Layer index for intentional bloom emitters in system.scene (currently atmosphere limbs). Also read by system.render's bloom. Emitters retain layer 0. Hosts may enable additional layers; use system.planet and system.moons as opaque bloom occluders.
+
+```ts
+const CELESTIAL_EMITTER_LAYER = 3
+```
+
 ## changeKind
 
 Drop the overrides a kind does not take, for switching kinds without losing the rest.
@@ -210,10 +218,10 @@ function createBlueprintPreview(input: WorldDescription): BlueprintPreview;
 
 ## createPlanetSystem
 
-One planet with its air, clouds, moons and rings, lit by its own sun, built from a world description on a caller's renderer. The caller owns the camera and the clock. Await `ready`, then each frame call `update(camera, seconds)` followed by either `render(camera)` or your own `renderer.render` of a scene that contains `system.scene`. Call `dispose()` when done.
+One planet with its air, clouds, moons and rings, lit by its own sun, built from a world description on a caller's renderer. Pass options.body to pin saved geography under that world's look, or pass a body as the second argument for its plain family/palette look. The caller owns the camera and the clock. Await `ready`, then each frame call `update(camera, seconds)` followed by either `render(camera)` or your own `renderer.render` of a scene that contains `system.scene`. Call `dispose()` when done.
 
 ```ts
-function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDescription, options?: PlanetSystemOptions): PlanetSystem;
+function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDescription | PlanetBody, options?: PlanetSystemOptions): PlanetSystem;
 ```
 
 ## DAY_SECONDS
@@ -323,6 +331,7 @@ What `configurePlanetory` accepts.
 ```ts
 type PlanetoryOptions = {
     surfaceWorker?: () => Worker;
+    requestFrame?: (callback: FrameRequestCallback) => () => void;
 };
 ```
 
@@ -354,6 +363,11 @@ Every option has a default.
 ```ts
 type PlanetSystemOptions = {
     quality?: SurfaceQuality;
+    initialTime?: number;
+    body?: PlanetBody;
+    orientation?: THREE.Quaternion;
+    companionPlane?: THREE.Vector3;
+    shadows?: boolean;
     sky?: boolean;
     sun?: THREE.Vector3;
 };
@@ -369,6 +383,19 @@ type Polylines = {
     values: Float32Array;
     starts: Uint32Array;
     tags: Float32Array;
+};
+```
+
+## preloadPlanet
+
+Generate CPU field, air tables and land maps without a renderer or GPU resources. Accepts the same world (or body alone) and saved body as createPlanetSystem. Keep the handle until a system is created with the same resolved body; it shares both pending and completed work. Different air only prepares new air tables. ready rejects on failure or cancellation. cancel() releases this handle, including completed buffers; other owners keep their work.
+
+```ts
+function preloadPlanet(world: WorldDescription | PlanetBody, options?: {
+    body?: PlanetBody;
+}): {
+    ready: Promise<void>;
+    cancel(): void;
 };
 ```
 
@@ -405,10 +432,10 @@ type ResolvedWorld = Readonly<{
 
 ## resolveWorld
 
-Resolve a description into the body the generator builds and the style the renderer wears.
+Resolve a world and its look. An optional saved body supplies geography, ignoring world generator overrides; palette colours still apply. Solid/gas mismatches throw WorldError. Pass a body alone for its family's or gas palette's plain look and default companions.
 
 ```ts
-function resolveWorld(input: WorldDescription): ResolvedWorld;
+function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: PlanetBody): ResolvedWorld;
 ```
 
 ## RING_LIMITS

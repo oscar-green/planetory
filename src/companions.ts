@@ -193,7 +193,12 @@ export type VicinityOccluders = {
  * shaded: something blocking the sun does not block the sky, so the fill light
  * stays.
  */
-export function applyVicinityShadows(material: THREE.MeshStandardMaterial, occluders: VicinityOccluders, vicinityShadows: VicinityShadows) {
+export function applyVicinityShadows(
+  material: THREE.MeshStandardMaterial,
+  occluders: VicinityOccluders,
+  vicinityShadows?: VicinityShadows,
+) {
+  if (!vicinityShadows) return material
   const defines = [
     occluders.ring ? 'VICINITY_RING' : '',
     occluders.planet ? 'VICINITY_PLANET' : '',
@@ -290,7 +295,7 @@ export function createMoon(options: {
   random: () => number
   seed: number
   index: number
-  shadows: VicinityShadows
+  shadows?: VicinityShadows
   /** The outer edge, in planet radii, of a ring the moon must orbit outside of. */
   ringOuter?: number
   /** Multiplies the seeded size. */
@@ -305,12 +310,18 @@ export function createMoon(options: {
   // The surface is procedural: craters, relief and colour come from the shader.
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(radius, MOON_SEGMENTS, MOON_SEGMENTS / 2),
-    applyMoonSurface(
-      applyVicinityShadows(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), { planet: true, ring: true }, options.shadows),
-      moonKind(seed, index),
-      seed + index * 131,
-      tint,
-    ),
+    options.shadows
+      ? applyMoonSurface(
+          applyVicinityShadows(
+            new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }),
+            { planet: true, ring: true },
+            options.shadows,
+          ),
+          moonKind(seed, index),
+          seed + index * 131,
+          tint,
+        )
+      : new THREE.MeshStandardMaterial({ color: tint, roughness: 1, metalness: 0 }),
   )
   mesh.layers.enable(CELESTIAL_OCCLUDER_LAYER)
   return { mesh, radius, orbitRadius: layout.orbitRadius, speed: layout.speed, phase: layout.phase }
@@ -347,7 +358,7 @@ export function createBandedRing(
   planetRadius: number,
   bands: readonly RingBandSpec[],
   random: () => number,
-  vicinityShadows: VicinityShadows,
+  vicinityShadows?: VicinityShadows,
 ) {
   const inner = Math.min(...bands.map(b => b.inner)),
     outer = Math.max(...bands.map(b => b.outer))

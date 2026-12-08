@@ -31,6 +31,21 @@ try {
   console.log(report)
   assert.equal(report.error, undefined)
   assert.deepEqual(errors, [])
+  for (const [kind, counts] of Object.entries(report.arrival)) {
+    assert.ok(counts.first <= counts.max, `${kind} arrival baked more than an ordinary frame: ${JSON.stringify(counts)}`)
+    assert.ok(
+      counts.max - counts.min <= (kind === 'continents' ? 1 : 0),
+      `${kind} simulation exceeded its per-draw budget: ${JSON.stringify(counts)}`,
+    )
+  }
+  assert.ok(report.hostPose.max <= 2, `host quaternion/plane changed the default picture (${report.hostPose.max})`)
+  assert.ok(report.turned.mean > 0.1, 'host orientation did not turn the visible surface')
+  assert.ok(report.orbitalPlane.mean > 0.1, 'independent orbital plane did not change the picture')
+  assert.ok(report.hiddenShadows, 'hidden companions still cast shadows')
+  assert.ok(report.emitters > 0, 'public emitter layer selected no objects')
+  assert.equal(report.hostLayers.max, 0, 'additional host occluder layers changed ordinary rendering')
+  assert.ok(report.hostWarm, 'host target warming did not upload textures or stabilize programs')
+  assert.ok(report.fallbackLit, 'stock-material fallback did not draw')
   assert.ok(report.lit > 0.03, 'the reference picture shows a planet')
   // Moving the system, or scaling it with the camera, gives the same picture: shadows, moons and rings follow.
   assert.ok(report.moved.max <= 4, `moving the system changed the picture (max ${report.moved.max})`)

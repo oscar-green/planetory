@@ -187,7 +187,10 @@ export function createSurfaceView(
     mesh,
     prepare: preparation
       ? (renderer: THREE.WebGLRenderer, time?: number) => {
-          if (time !== undefined) weatherSim?.setTime(time)
+          if (time !== undefined) {
+            weatherSim?.setTime(time)
+            sim?.update(time)
+          }
           return preparation.prepare(renderer)
         }
       : undefined,

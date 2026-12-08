@@ -95,19 +95,24 @@ else {
 
 `planetory`
 
-- `createPlanetSystem(renderer, world, { quality?, sky?, sun? })` returns a `PlanetSystem`:
-  - `ready`: promise, resolves when the planet can be drawn.
+- `createPlanetSystem(renderer, worldOrBody, { body?, quality?, initialTime?, sky?, sun?, orientation?, companionPlane?, shadows? })` returns a `PlanetSystem`:
+  - `ready`: promise, resolves after CPU installation and internal simulation preparation. See the [scene guide](docs/scene.md) to warm your own output.
   - `update(camera, seconds)`, `render(camera, target?)`, `dispose()`.
   - `canApply(world)`, `apply(world)`: change it without a rebuild.
   - `scene`, `planet`, `moons`, `ring`: the three.js objects.
   - `radius`: the planet's radius before your scale. `resolved`: the world with every default filled in.
+  - `initialTime` is the first visible clock time in seconds (default 0); `ready` prepares weather for it. Keep calling `update` with that clock.
+  - `body` pins saved geography under the world’s look; pass a body as the second argument for its plain family/palette look.
+  - `orientation` is a mutable quaternion in system space. `companionPlane` is a mutable ring/orbit normal in system space. `shadows: false` disables analytic patches; companion materials then use host lighting. Hidden rings and moons cast no analytic shadows.
   - Options: `quality` is `'low'`, `'medium'` (default) or `'high'`. `sky: false` leaves the stars out of `render`. `sun` is a world-space direction toward your own star.
 - `parseWorld(value)`: validate a world. `newWorld(kind, seed, style?)`, `changeKind(world, kind)`: make one.
 - `worldToJson`, `worldFromJson`, `worldToParams`, `worldFromParams`: save and load. `WorldError`: what they throw.
 - `WORLD_KINDS`, `NUMBER_FIELDS`, `COLOR_FIELDS`, `RING_LIMITS`, `appliesTo(field, kind)`: data for menus and sliders.
-- `resolveWorld(world)`: every default, the generator body and the drawing style.
+- `resolveWorld(worldOrBody, savedBody?)`: every default, the generator body and the drawing style.
+- `preloadPlanet(worldOrBody, { body? })`: CPU-only preparation; returns `{ ready, cancel }`. Keep it until system construction to share work, then cancel to release the preload.
+- `CELESTIAL_EMITTER_LAYER`: marks objects for your own selective bloom pass; they also keep layer 0.
 - `createBlueprint(world)`, `createBlueprintPreview(world)`, `sampleGrid`, `sampleClimate`, `traceContours`: height, plates, climate and rivers as typed arrays, for maps and gameplay.
-- `configurePlanetory(options)`: supply your own worker when your bundler cannot emit it.
+- `configurePlanetory({ surfaceWorker?, requestFrame? })`: supply your worker or preparation frame scheduler. The scheduler takes a frame callback and returns a cancellation function.
 
 `planetory/generator`: the terrain generator alone. No DOM, no three.js. Runs in Node and workers.
 
