@@ -20,6 +20,7 @@ import {
   type Moon,
 } from './companions.js'
 import { createCelestialGlow } from './glow.js'
+import { compileForTarget, drawAhead } from './shaderPreparation.js'
 import { resolveWorld, type ResolvedWorld } from './resolve.js'
 import { createStarSky } from './sky.js'
 import { prepareLookMaps } from './tuning.js'
@@ -249,6 +250,19 @@ export function createPlanetSystem(
     await prepareLookMaps(planet, body)
     if (disposal) throw new Error('Planet preparation cancelled')
     planet.visible = true
+    // Compile every shader off the main thread, then draw once out of sight, before the first
+    // real draw. Three otherwise waits inside that draw for the surface program to link and for
+    // the driver to build its pipeline, which blocks the page for a second or more.
+    // Every pass that draws these objects uses canvas programs (see the glow's targets).
+    const cancelled = () => !!disposal
+    const reach = radius * 64
+    const ahead = new THREE.OrthographicCamera(-reach, reach, reach, -reach, 0, reach * 2)
+    scene.updateWorldMatrix(true, false)
+    ahead.position.setFromMatrixPosition(scene.matrixWorld)
+    ahead.position.z += reach
+    await Promise.all([scene, ...(sky ? [sky.object] : [])].map(object => compileForTarget(renderer, null, object, ahead, scene)))
+    if (!cancelled()) await drawAhead(renderer, scene, ahead, cancelled)
+    if (disposal) throw new Error('Planet preparation cancelled')
   })
 
   const viewSize = new THREE.Vector2()
