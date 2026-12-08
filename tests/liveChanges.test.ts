@@ -19,6 +19,7 @@ const liveNumbers = new Set([
   'spin',
   'sunAzimuth',
   'sunElevation',
+  'ambient',
   'moons',
   'moonSize',
 ])

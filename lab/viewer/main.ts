@@ -695,7 +695,7 @@ function renderControls() {
 
   // Light
   const light = section('light', 'Light', 'light')
-  for (const key of ['sunAzimuth', 'sunElevation', 'axisTilt'] as const)
+  for (const key of ['sunAzimuth', 'sunElevation', 'ambient', 'axisTilt'] as const)
     light.append(numberControl(NUMBER_FIELDS.find(f => f.key === key)!))
   light.append(colourControl('sun', 'Sunlight colour'))
 

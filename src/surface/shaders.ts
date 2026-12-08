@@ -50,7 +50,7 @@ uniform vec3 uSun, uOcean, uSnow, uSand, uRock;
 uniform vec4 uViewer;
 /** Unit vector from the fragment toward the camera, set at the top of main. */
 vec3 toViewer;
-uniform float uSea, uTar, uWarmth;
+uniform float uSea, uTar, uWarmth, uAmbient;
 varying vec3 vDirection, vWorldNormal;
 ${colourSampling}
 vec2 sphereUv(vec3 n) {
@@ -81,9 +81,9 @@ ${solidAirLight}
 ${planetGradeSampling}
 ${oceanSampling()}
 ${night ? nightSampling + cityLightSampling + seaGlowSampling + lavaSampling : ''}
-/** Night fill: skyglow tinted by the air rather than neutral grey, plus the lit sky's light. */
+/** Night fill: skyglow tinted by the air rather than neutral grey, scaled by the world's ambient, plus the lit sky's light. */
 vec3 nightFill(float level) {
-  return gradeFill(level*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))
+  return gradeFill(level*uAmbient*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))
     +groundSkylight(dot(normalize(vDirection),uSun));
 }
 vec3 bumpNormal(vec3 n, float h, float strength) {

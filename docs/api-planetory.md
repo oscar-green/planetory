@@ -391,6 +391,7 @@ type ResolvedWorld = Readonly<{
     axisLongitude: number;
     spinRate: number;
     spinPhase: number;
+    ambient: number;
     sunDirection: readonly [
         number,
         number,

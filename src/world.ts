@@ -366,6 +366,18 @@ export const NUMBER_FIELDS = [
     unit: '°',
   },
   {
+    key: 'ambient',
+    label: 'Ambient light',
+    help: 'Starlight and skyglow on the night side, moons and rings; 0 leaves the night black but for its own lights.',
+    group: 'body',
+    applies: 'any',
+    min: 0,
+    max: 3,
+    step: 0.01,
+    live: true,
+    unit: '×',
+  },
+  {
     key: 'moons',
     label: 'Moons',
     help: 'Number of moons; their size and orbit follow the seed.',

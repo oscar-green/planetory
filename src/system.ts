@@ -14,6 +14,7 @@ import {
   PLANET_RING_SALT,
   RING_BACKLIGHT,
   seededRandom,
+  SKY_LIGHT,
   SUN_LIGHT,
   VICINITY_SHADOW_GLSL,
   type Moon,
@@ -308,6 +309,8 @@ export function createPlanetSystem(
       shadows.uSunWorld.value.copy(sun)
       shadows.uSunDirection.value.copy(sun).transformDirection(frame)
       shadows.uSunLight.value.setRGB(...resolved.sun).multiplyScalar(SUN_LIGHT)
+      shadows.uSkyLight.value.copy(SKY_LIGHT).multiplyScalar(resolved.ambient)
+      uniforms.uAmbient.value = resolved.ambient
       shadows.uPlanetRadius.value = radius
       shadows.uRingInner.value = ring ? radius * ring.inner : 0
       shadows.uRingOuter.value = ring ? radius * ring.outer : 0

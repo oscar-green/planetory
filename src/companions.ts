@@ -92,7 +92,7 @@ export const EMPTY_RING_TEXTURE = createEmptyRingTexture()
 /** How many moons can cast shadows; a world has at most this many. */
 export const VICINITY_MOONS = 4
 /** Fill light on moons and rings: the sky's glow, so their night sides are not black. */
-const SKY_LIGHT = new THREE.Color(0xa9b8cc).multiplyScalar(0.58)
+export const SKY_LIGHT = new THREE.Color(0xa9b8cc).multiplyScalar(0.58)
 /** Sunlight on moons and rings, as a multiple of the world's sun colour. */
 export const SUN_LIGHT = 3.6
 

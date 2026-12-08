@@ -172,7 +172,7 @@ export const cloudLookShading = () => /* glsl */ `
   vec3 cloudSunlight=airTint(cloudSunDot,0.35*min(uAirDensity,1.0))*warm*shadow*gradeExposure();
   // Cloud tops see the sky, not the ground's blue skylight term. Keep the
   // world's gentle fill grade without painting a blue belt at the terminator.
-  vec3 cloudAmbient=gradeFill(vec3(0.032));
+  vec3 cloudAmbient=gradeFill(vec3(0.032*uAmbient));
   cloudAmbient=mix(vec3(dot(cloudAmbient,vec3(0.2126,0.7152,0.0722))),cloudAmbient,0.25);
   vec3 cloudColour=uCloudTint*vec3(0.97,0.98,1.0)*(cloudAmbient+cloudLit*1.5*powder*cloudSunlight);
   // Forward-scattered silver on thin edges when looking toward the sun.

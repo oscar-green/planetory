@@ -86,6 +86,8 @@ export function createSurfaceView(
     ...(gas ? {} : colourUniforms(style)),
     ...landDetail?.uniforms,
     uSun: { value: new THREE.Vector3(0, 0, 1) },
+    /** Multiplies the night-side fill light; 0 is black. */
+    uAmbient: { value: 1 },
     uViewer: { value: new THREE.Vector4(0, 0, 1, 0) },
     uField: { value: null as THREE.Texture | null },
     uBiomes: { value: null as THREE.Texture | null },

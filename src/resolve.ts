@@ -32,6 +32,8 @@ export type ResolvedWorld = Readonly<{
   /** Radians per second of clock time. */
   spinRate: number
   spinPhase: number
+  /** Multiplies the fill light on the planet, its clouds, moons and rings; 0 is black. */
+  ambient: number
   /** Unit vector toward the sun in world space, from sunAzimuth and sunElevation: +z at 0°, +x at 90°, +y up. */
   sunDirection: readonly [number, number, number]
   /** The value every field and colour would have without its override. */
@@ -199,6 +201,7 @@ export function resolveWorld(input: WorldDescription): ResolvedWorld {
     spin: 1,
     sunAzimuth: 70,
     sunElevation: 12,
+    ambient: 1,
     moons: kind.body === 'gas' ? 2 : 1,
     moonSize: 1,
     colors: defaultColors,
@@ -217,6 +220,7 @@ export function resolveWorld(input: WorldDescription): ResolvedWorld {
     axisLongitude: random('axis') * Math.PI * 2,
     spinRate: ((world.spin ?? 1) * Math.PI * 2) / DAY_SECONDS,
     spinPhase: random('spin') * Math.PI * 2,
+    ambient: world.ambient ?? 1,
     sunDirection: [Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation)],
     defaults,
   }

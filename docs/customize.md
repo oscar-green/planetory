@@ -87,6 +87,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `spin` | any | 0 to 20 | yes | Turns per day; 1 is one turn every 40 minutes of clock time. |
 | `sunAzimuth` | any | -180 to 180° | yes | Where the sun stands around the planet, in world space: 0° is +z, 90° is +x. |
 | `sunElevation` | any | -80 to 80° | yes | How far the sun stands above (+y) or below the horizontal. |
+| `ambient` | any | 0 to 3 | yes | Starlight and skyglow on the night side, moons and rings; 0 leaves the night black but for its own lights. |
 | `moons` | any | 0 to 4, whole | yes | Number of moons; their size and orbit follow the seed. |
 | `moonSize` | any | 0.5 to 2.5 | yes | Multiplies every moon’s seeded size. |
 <!-- /table -->
