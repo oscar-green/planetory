@@ -8,7 +8,7 @@ import { surfaceNoiseLookup } from './detailNoise.js'
 import { forgeNoise } from './procedural/noise.js'
 import { gasLookShading } from './worldLooks.js'
 import { createFramePreparation } from '../framePreparation.js'
-import { compileForTarget } from '../shaderPreparation.js'
+import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
 
 /*
  * Gas giant weather baked by advecting
@@ -430,9 +430,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       }
       while (pass < plan.length) {
         await steps.step(() => {
-          const previous = renderer.getRenderTarget(),
-            face = renderer.getActiveCubeFace(),
-            mip = renderer.getActiveMipmapLevel()
+          const restore = preserveRenderTarget(renderer)
           const start = performance.now()
           try {
             for (let i = 0; i < sliceBudget && pass < plan.length; i++) {
@@ -442,7 +440,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
               if (performance.now() - start >= 3) break
             }
           } finally {
-            renderer.setRenderTarget(previous, face, mip)
+            restore()
           }
           stats.maxSliceMs = Math.max(stats.maxSliceMs, performance.now() - start)
         })
@@ -482,13 +480,11 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       if (!stale || disposed || pending || uniforms.uGasSimReady.value !== 1 || renderer.getContext().isContextLost()) return
       stale = false
       if (resolveKey() === resolvedKey) return
-      const previous = renderer.getRenderTarget(),
-        face = renderer.getActiveCubeFace(),
-        mip = renderer.getActiveMipmapLevel()
+      const restore = preserveRenderTarget(renderer)
       try {
         resolve(renderer)
       } finally {
-        renderer.setRenderTarget(previous, face, mip)
+        restore()
       }
     },
     dispose(afterSettled: () => void = () => {}) {

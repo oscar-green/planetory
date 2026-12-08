@@ -38,6 +38,7 @@ export type SurfaceView = {
   prepare(renderer: THREE.WebGLRenderer, time?: number): Promise<void>
   cancelPreparation: (() => void) | undefined
   install(data: PlanetPixels): THREE.Texture[]
+  upload(renderer: THREE.WebGLRenderer): void
   /**
    * Show a body and style that differ from the built ones only in
    * presentation: geography must be identical. The one place live colour edits
@@ -188,7 +189,7 @@ export function createSurfaceView(
     airTables && atmosphereTableFragment,
   )
   mesh.add(atmosphere.mesh)
-  const ownedMaterials: THREE.Material[] = [material]
+  let landTextures: THREE.Texture[] = []
   let disposed = false,
     /** The surface's own compilation while it is in flight. */
     compiling: Promise<unknown> | undefined
@@ -216,7 +217,9 @@ export function createSurfaceView(
       const compiled = (compiling = compileForTarget(renderer, null, mesh, new THREE.OrthographicCamera()).finally(() => {
         if (compiling === compiled) compiling = undefined
       }))
-      return Promise.all([compiled, preparation?.prepare(renderer)]).then(() => {})
+      return Promise.allSettled([compiled, preparation?.prepare(renderer)]).then(results => {
+        for (const result of results) if (result.status === 'rejected') throw result.reason
+      })
     },
     cancelPreparation: preparation?.cancel,
     install(data: PlanetPixels) {
@@ -224,14 +227,20 @@ export function createSurfaceView(
       uniforms.uField.value = uniforms.uGasWeather.value = field
       if (data.biomes) uniforms.uBiomes.value = baked = texture(data.biomes, data.width, data.height)
       if (baked && data.biomeWeights) recolour?.install(baked, data.biomeWeights, data.width, data.height)
-      // Include the shared lattice in staged destination uploads too.
-      return [
+      const airTextures = airTables?.install(data) ?? []
+      landTextures = landDetail?.install(data) ?? []
+      return [...textures, noise.texture, ...(noiseCorners ? [noiseCorners.texture] : []), ...airTextures, ...landTextures]
+    },
+    upload(renderer: THREE.WebGLRenderer) {
+      for (const texture of [
         ...textures,
+        ...landTextures,
         noise.texture,
-        ...(noiseCorners ? [noiseCorners.texture] : []),
-        ...(airTables?.install(data) ?? []),
-        ...(landDetail?.install(data) ?? []),
-      ]
+        noiseCorners?.texture,
+        airTables?.uniforms.uAirLut.value,
+        airTables?.uniforms.uAirGround.value,
+      ])
+        if (texture) renderer.initTexture(texture)
     },
     restyle(next: PlanetBody, style: PlanetStyle) {
       // One line per presentation input, each setting what construction sets from the same body and style.
@@ -281,7 +290,12 @@ export function createSurfaceView(
     dispose() {
       if (disposed) return
       disposed = true
+      airTables?.cancel()
       const releaseInputs = () => {
+        material.dispose()
+        atmosphere.dispose()
+        shape.release()
+        airTables?.release()
         textures.forEach(t => t.dispose())
         landDetail?.dispose()
         recolour?.dispose()
@@ -292,11 +306,6 @@ export function createSurfaceView(
       const simulating = preparation?.dispose()
       const settling = simulating || compiling ? Promise.allSettled([simulating, compiling]).then(releaseInputs) : undefined
       if (!settling) releaseInputs()
-      ownedMaterials.forEach(m => m.dispose())
-      atmosphere.dispose()
-      airTables?.release()
-
-      shape.release()
       return settling
     },
   }

@@ -1,3 +1,5 @@
+import { checkPlanetPreparation } from './planetPreparation.mjs'
+import { checkViewerSwap } from './planetViewerSwap.mjs'
 import { checkViewerZoom } from './planetZoom.mjs'
 import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -9,12 +11,14 @@ import { run as wizard } from './planetWizard.mjs'
 const args = process.argv.slice(2)
 const option = name => args[args.indexOf(name) + 1]
 const only = args.includes('--only') ? option('--only') : undefined
+const port = args.includes('--port') ? Number(option('--port')) : 5354
 const gpu = args.includes('--gpu')
 const repeat = args.includes('--repeat') ? Number(option('--repeat')) : 1
-const checks = { wizard, editor, zoom: checkViewerZoom }
+const checks = { wizard, editor, zoom: checkViewerZoom, preparation: checkPlanetPreparation }
+if (only === 'swap') checks.swap = checkViewerSwap
 if (only && !(only in checks)) throw new Error(`Unknown browser check: ${only}`)
 if (!Number.isInteger(repeat) || repeat < 1) throw new Error('Repeat must be a positive integer')
-const server = await createServer({ server: { port: 5354, strictPort: true, open: false } })
+const server = await createServer({ server: { port, strictPort: true, open: false } })
 await server.listen()
 let browser
 const results = []
@@ -43,7 +47,7 @@ try {
       try {
         await check({
           browser,
-          origin: 'http://127.0.0.1:5354',
+          origin: `http://127.0.0.1:${port}`,
           artifacts: {
             summary: value => measurements.push(value),
             file: name => resolve(destination, name),

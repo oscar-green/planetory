@@ -1,5 +1,34 @@
 import * as THREE from 'three'
 
+/** Capture the host's currently bound target and its active raster state. */
+export function preserveRenderTarget(renderer: THREE.WebGLRenderer) {
+  const target = renderer.getRenderTarget()
+  const face = renderer.getActiveCubeFace()
+  const level = renderer.getActiveMipmapLevel()
+  const gl = renderer.getContext()
+  // The canvas restores the renderer's settings itself. With a target bound,
+  // setViewport/setScissor can override that target's defaults for this binding.
+  if (!target) return () => renderer.setRenderTarget(null, face, level)
+  const viewport = renderer.getCurrentViewport(new THREE.Vector4())
+  const scissor = new THREE.Vector4().fromArray(gl.getParameter(gl.SCISSOR_BOX))
+  const scissorTest = gl.isEnabled(gl.SCISSOR_TEST)
+  return () => {
+    if (viewport.equals(target.viewport) && scissor.equals(target.scissor) && scissorTest === target.scissorTest) {
+      renderer.setRenderTarget(target, face, level)
+      return
+    }
+    const defaults = [target.viewport, target.scissor, target.scissorTest] as const
+    target.viewport = viewport
+    target.scissor = scissor
+    target.scissorTest = scissorTest
+    try {
+      renderer.setRenderTarget(target, face, level)
+    } finally {
+      ;[target.viewport, target.scissor, target.scissorTest] = defaults
+    }
+  }
+}
+
 /**
  * Start asynchronous shader compilation against a render target while the application continues
  * rendering. Three keys canvas and offscreen programs separately. Restore the target immediately:
@@ -16,9 +45,9 @@ export function compileForTarget(
   camera: THREE.Camera,
   scene?: THREE.Scene,
 ) {
-  const previous = renderer.getRenderTarget()
-  const face = renderer.getActiveCubeFace()
-  const mip = renderer.getActiveMipmapLevel()
+  const gl = renderer.getContext()
+  if (gl.isContextLost()) return Promise.reject(new Error('Shader preparation context lost'))
+  const restore = preserveRenderTarget(renderer)
   try {
     renderer.setRenderTarget(target)
     // three.js before 0.158 only compiles synchronously, and takes the lights from the object itself.
@@ -27,9 +56,9 @@ export function compileForTarget(
       return Promise.resolve(object)
     }
     const compiled = renderer.compileAsync(object, camera, scene)
-    renderer.getContext().flush()
+    if (!gl.isContextLost()) gl.flush()
     return compiled
   } finally {
-    renderer.setRenderTarget(previous, face, mip)
+    restore()
   }
 }

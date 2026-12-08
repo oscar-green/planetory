@@ -120,6 +120,10 @@ export function createSurfaceAirTables(body: PlanetBody, air: PlanetAir, show: (
       },
     )
   }
+  const cancel = () => {
+    disposed = true
+    pending?.cancel()
+  }
   return {
     uniforms,
     install(data: PlanetPixels) {
@@ -133,9 +137,9 @@ export function createSurfaceAirTables(body: PlanetBody, air: PlanetAir, show: (
       wanted = kind(next)
       settle()
     },
+    cancel,
     release() {
-      disposed = true
-      pending?.cancel()
+      cancel()
       lease?.release()
       lease = undefined
     },

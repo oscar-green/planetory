@@ -242,22 +242,63 @@ export function createPlanetSystem(
   })
 
   let disposal: Promise<void> | undefined
+  const lifetime = new AbortController()
+  const signal = lifetime.signal
+  const canvas = renderer.domElement
+  let contextVersion = 0
+  const lost = () => contextVersion++
+  canvas?.addEventListener('webglcontextlost', lost)
+
+  function waitForRestoration() {
+    return new Promise<void>(resolve => {
+      const finish = () => {
+        canvas.removeEventListener('webglcontextrestored', finish)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      signal.addEventListener('abort', finish, { once: true })
+      canvas.addEventListener('webglcontextrestored', finish, { once: true })
+    })
+  }
+  async function prepareView(): Promise<number> {
+    for (;;) {
+      signal.throwIfAborted()
+      const gl = renderer.getContext()
+      if (gl.isContextLost()) await waitForRestoration()
+      signal.throwIfAborted()
+      const version = contextVersion
+      try {
+        await view.prepare(renderer)
+      } catch (error) {
+        if (version === contextVersion && !gl.isContextLost()) throw error
+        continue
+      }
+      if (version === contextVersion && !gl.isContextLost()) return version
+    }
+  }
+
   const request = requestPlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
   // Programs, targets and bakes that need no worker pixels run while the worker works.
-  const preparing = Promise.resolve().then(() => view.prepare(renderer, 0))
-  preparing.catch(() => {})
+  const preparing = Promise.resolve().then(prepareView)
+  void preparing.catch(() => {})
   // Nothing is installed after failed generation: stop work that waits for it.
-  request.data.catch(() => view.cancelPreparation?.())
-  const ready = request.data.then(async data => {
-    if (disposal) throw new Error('Planet preparation cancelled')
+  void request.data.catch(error => {
+    lifetime.abort(error)
+    view.cancelPreparation?.()
+  })
+  const installed = request.data.then(async data => {
+    signal.throwIfAborted()
     view.install(data)
-    // Again once installed: a no-op unless a context lost meanwhile cancelled or reset that work.
-    await preparing.catch(() => {})
-    await view.prepare(renderer)
-    await prepareLookMaps(planet, body, data)
-    if (disposal) throw new Error('Planet preparation cancelled')
+    await prepareLookMaps(planet, body, data, signal)
+    let version = await preparing
+    // Preparation can have finished before a loss during the worker or tuning wait.
+    while (version !== contextVersion || renderer.getContext().isContextLost()) version = await prepareView()
+    signal.throwIfAborted()
+    view.upload(renderer)
     planet.visible = true
   })
+  const cancellation = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  const ready = Promise.race([installed, cancellation]).finally(() => canvas?.removeEventListener('webglcontextlost', lost))
 
   const viewSize = new THREE.Vector2()
   let lastTime = 0
@@ -282,6 +323,7 @@ export function createPlanetSystem(
       return !disposal && builtPreparation === preparationKey(next)
     },
     apply(next: WorldDescription) {
+      if (disposal) return
       const before = resolved,
         after = tuned(resolveWorld(next))
       // Keep the turn at the last drawn time, so a new spin speed does not jump the surface around.
@@ -344,6 +386,7 @@ export function createPlanetSystem(
     },
     dispose() {
       if (disposal) return disposal
+      lifetime.abort(new Error('Planet preparation cancelled'))
       request.cancel()
       disposeCompanions()
       sky?.dispose()

@@ -273,10 +273,12 @@ Context restoration rebuilds GPU readiness. Disposal rejects unfinished readines
 Preparation starts with the system, not when the worker replies: the surface and
 air programs (as the canvas draws them), the weather bake and the gas wind and
 traces read no worker pixels. Only the gas resolve waits for the installed field.
-Once installed, the system prepares again; that is free unless a lost context reset
-the work meanwhile. Every compile flushes: polling a program's parallel-compile
-status does not, and a context that has drawn nothing can otherwise leave the
-commands unsent until the browser's idle flush, about a second later in Chrome.
+The system waits for restoration if the context is lost during preparation and
+repeats the interrupted GPU work. It uploads the installed surface textures
+before `ready`, even if the host has never drawn a frame. While the context is
+available, asynchronous compilation flushes the queued commands. Polling a
+program's parallel-compile status leaves them queued until the next draw or the
+browser's idle flush, about a second later in Chrome.
 
 `configurePlanetory` supplies the worker factory. It is read at construction;
 changing it does not affect an existing system. The system owns its scene and disposes every view,
