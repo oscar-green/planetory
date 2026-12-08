@@ -130,7 +130,8 @@ const SOLID: Partial<Record<StepId, Tech>> = {
     ],
   },
   water: {
-    intro: 'Rivers are derived from the finished height map with standard grid hydrology, in a worker.',
+    intro:
+      'Rivers are derived from the finished height map with standard grid hydrology, in a worker. Lava and glowing seas reuse the same routing.',
     techniques: [
       [
         'Priority-flood (Barnes et al., 2014)',
@@ -143,6 +144,14 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       [
         'Stream power erosion (Braun and Willett, 2013)',
         `Erosion grows with the water a channel carries and with its slope (the [stream power law](${W('Stream_power_law')})). A few implicit steps of that law carve valleys along the rivers ([paper](${DOI('10.1016/j.geomorph.2012.10.008')})).`,
+      ],
+      [
+        'Lava flows (Favalli et al., 2005)',
+        `On volcanic worlds, vents sit on high ground and mountain belts. From each, many paths follow the steepest slope of the flood-filled height, each over slightly shaken ground, so flows braid, rejoin and pool in basins as lava seas (the stochastic [DOWNFLOW](${DOI('10.1029/2004GL021718')}) model). Lava cools with distance from its vent, from white-hot through orange to dull red, as a cooling [black body](${W('Black-body_radiation')}) does.`,
+      ],
+      [
+        'River plumes',
+        `Where seas glow at night ([bioluminescence](${W('Bioluminescence')})), the flow accumulation gives the runoff each river mouth delivers. Parcels of that water are traced out to sea: they fan out and turn along the coast, to the right in the north and the left in the south, as real [river plumes](${W('River_plume')}) do under the [Coriolis force](${W('Coriolis_force')}). The glow is baked where they pass, and filaments along the ocean’s eddies are drawn inside it.`,
       ],
       [
         'Sun glint (Cox and Munk, 1954)',
@@ -230,7 +239,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
     techniques: [
       [
         'Worker and field',
-        `Generation runs off the main thread in a [web worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). Its result is a pair of 1024 × 512 textures in [equirectangular projection](${W('Equirectangular_projection')}) (longitude across, latitude up) that hold height, moisture, ridges, biome colour and ice, with derived maps for rivers, terrain shadows and air beside them.`,
+        `Generation runs off the main thread in a [web worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). Its result is a pair of 1024 × 512 textures in [equirectangular projection](${W('Equirectangular_projection')}) (longitude across, latitude up) that hold height, moisture, ridges, biome colour and ice, with derived maps for rivers, terrain shadows, night-side light (cities, lava, glowing seas) and air beside them.`,
       ],
       [
         'One fragment shader',

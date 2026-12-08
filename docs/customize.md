@@ -73,9 +73,9 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `airDensity` | solid | 0 to 2.5 |  | Thickness of the atmosphere; 1 is Earth-like. |
 | `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
 | `cityClustering` | solid | 0 to 1 | yes | Low spreads city light across towns and countryside; high packs it into dense cities. |
-| `lava` | solid | 0 to 1 | yes | Volcanoes and fissure rifts feeding lava rivers that run downhill into crusted molten seas and lakes: glowing by night, black basalt by day. Lower values calm it. |
+| `lava` | solid | 0 to 1 | yes | Volcanoes feeding lava rivers and crusted molten seas; black basalt by day. |
 | `lightning` | solid | 0 to 3 | yes | Flash rate inside thick storm cells. |
-| `shallowGlow` | solid | 0 to 1 | yes | Bioluminescent seas fed by the rivers: plumes off river mouths and sheltered bays, in filaments along the ocean currents, and faintly glowing rivers. Tinted by the `shallows` colour. |
+| `shallowGlow` | solid | 0 to 1 | yes | Bioluminescent seas fed by the rivers; the shallows colour tints them. |
 | `bands` | gas | 4 to 32, whole |  | Number of cloud bands. |
 | `turbulence` | gas | 0 to 1 |  | How much the bands fold and mix. |
 | `contrast` | gas | 0.5 to 1.5 |  | Contrast between neighbouring bands. |

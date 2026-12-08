@@ -208,7 +208,7 @@ export const NUMBER_FIELDS = [
   {
     key: 'lava',
     label: 'Lava',
-    help: 'Volcanoes and fissure rifts feeding lava rivers that run downhill into crusted molten seas and lakes: glowing by night, black basalt by day. Lower values calm it.',
+    help: 'Volcanoes feeding lava rivers and crusted molten seas; black basalt by day.',
     group: 'night',
     applies: 'solid',
     min: 0,
@@ -230,7 +230,7 @@ export const NUMBER_FIELDS = [
   {
     key: 'shallowGlow',
     label: 'Glowing shallows',
-    help: 'Bioluminescent seas fed by the rivers: plumes off river mouths and sheltered bays, in filaments along the ocean currents, and faintly glowing rivers. Tinted by the `shallows` colour.',
+    help: 'Bioluminescent seas fed by the rivers; the shallows colour tints them.',
     group: 'night',
     applies: 'solid',
     min: 0,

@@ -147,77 +147,68 @@ held below white so their fabric shows. `low` draws no point lights. The
 light in the shader (packed into cities, or spread into towns, countryside and
 roadsides) without moving a settlement or rebuilding the map.
 
-Lava is one volcanic system drawn from a lava map baked beside it
+Lava is one volcanic system drawn from a lava map baked beside the settlements
 ([lava.ts](../src/surface/lava.ts)). A seeded handful of vents on high ground
-and mountain belts and a few fissure rifts traced as bent arcs along the belts
-heat the provinces around them. Molten seas flood the low basins of the hottest
-provinces, capped at a few percent of the dry land, and grow where flows feed
-them. Flows are Monte Carlo steepest descent on the depression-filled height,
-each path on its own small perturbation, so they follow valleys, braid on flats
-and end at their length, at the shore, in a sea they feed or in a hollow they
-fill as a lake; older eruptions leave cooled basalt fields. Each vent has a
-seeded vigour, so a few erupt fiercely and most are waning. Seas, lakes and
-summit craters are one kind of pool under one crust, and its heat is baked: a
-sea is hottest where flows pour in and where melt wells up (more upwellings in
-fed, large seas) and cools with the distance travelled inside the sea from
-them, over a seeded background, so unfed old seas are nearly crusted over. The
-shader reads heat as the crust's state: three warped levels of plates, whose
-seams each live or heal by their own draw against a share alive that heat
-sets, so cool crust merges into large irregular plates with a few dull cracks
-and hot crust breaks into small rafts and rubble between wide yellow seams;
-seams vary in width and heat between and along themselves; where hottest the
-crust tears open into melt under drifting skins, white only at the source. The map
-is one RGBA8 texture half the field's width and 1.5 times its height (1.5 MB at
-1024×512, one sampler): a filtered, mipmapped area tile at half resolution
-(signed distance to a pool's shore, basalt cover, the channels' mean light and
-heat) above a line tile that stores each channel cell like the rivers (a point
-and a step downstream, heat and width). Channels run white at a fierce vent and
-cool downstream. Up close they are rivers with a hot thread down a duller body,
-crusted banks, banks that pinch and swell into pools, brighter and darker
-stretches, cooler stretches roofed over and lit through skylights, and slow
-crust rafts drifting downstream; when a channel is
-narrower than a pixel it fades to the baked mean light, so aggregate brightness
-holds across zoom; moving melt is brighter than a pool's skin, so active rivers
-read from orbit. Heat drives a temperature ramp the `lava` colour tints, and
-light rises steeply with it, so a few fierce places outshine many quiet ones. By
-day flows are black basalt and pools dark crust with dull red seams; the glow
-takes over through twilight, spills softly onto the ground around hot rivers
-and hot seas (hardly around crusted ones) and lights cloud and dust from below
-through a blurred tap. Motion (rafts, seam pulses,
-crust drift) is periodic in shared time. `low` draws no river lines and no
-rubble or cracks. The `lava` strength stays live: lower values
-calm the system (cooler, more crust, dimmer), 0 shows nothing.
+and mountain belts, and a few rifts traced as bent arcs along the belts, each
+with its own vigour, feed flows: many steepest-descent paths on the
+depression-filled height, each over slightly perturbed ground, so they follow
+valleys, braid on flats and end at their length, at the shore, in a sea or in a
+hollow they fill as a lake. Molten seas flood the low basins of the hottest
+provinces, a few percent of the dry land. Heat is baked from causes: channels
+cool downstream from their vent; a sea is hottest where flows pour in or melt
+wells up and cools with distance from there, so unfed seas are nearly crusted
+over. The shader reads heat as the crust's state. Seas, lakes and craters share
+one crust of three warped plate levels whose seams live or heal by heat: cool
+crust merges into large plates with a few dull cracks, hot crust breaks into
+rafts between wide yellow seams and tears open into melt at the source.
+Channels are rivers with a hot thread, crusted banks, pools and roofed-over
+stretches; narrower than a pixel they fade to their baked mean light. A
+temperature ramp tinted by the `lava` colour turns heat into light, steeply, so
+a few fierce places outshine many quiet ones. By day lava is black basalt with
+dull red seams; at night hot lava warms the ground around it and lights cloud
+and dust from below. The map is one RGBA8 texture (1.5 MB at 1024×512, the
+solid shader's last sampler): a filtered, mipmapped area tile (distance to a
+pool's shore, basalt cover, mean channel light, heat) above a line tile that
+stores each channel cell like the rivers. `low` draws no river lines, rubble or
+cracks. The `lava` strength stays live: lower values calm the system, 0 shows
+nothing.
 
 Bioluminescent seas ([nightSide.ts](../src/surface/nightSide.ts)) take where
-they glow and how brightly from a sea-glow map baked with the land maps
-([seaGlow.ts](../src/surface/seaGlow.ts)), and their structure from the
-ocean's current eddies. In the bake, runoff from the drainage feeds every
-coast, parcels traced from each river mouth fan out as a jet, turn along the
-coast (coast on the right in the north) and bend with seeded eddies, so great
-rivers send long plumes and dry or steep coasts stay dark; sheltered bays and
-wide shelves hold the glow and small enclosed seas are capped. The map is the
-fourth tile of the land light map (no sampler of its own): the mean glow over
-each texel's water, a wide haze of it and how far the water has travelled.
-The shader reads the mean as a cubic B-spline, drawn a little along the large
-eddies' flow so plume edges curl, plus a faint haze that shows from orbit
-which coasts are fed. Inside it, the plankton that colours the water by day
-blooms on the same eddies (re-evaluated with float interpolation, since
-filtered 8-bit noise steps when magnified, and a gentler warp, since the day's
-folds stretch them into stacked streaks): a milky wash, swirls on the largest
-eddies and one family of filaments along the stream function's contours,
-whose level wanders between regions and which keep out of slack water and the
-remaining folds, so contours never stack into parallel bands; then
-beads and, on `high` and `medium`, sparks on the filaments. Each term averages
-one at every footprint: an unresolved filament widens to a pixel at the same
-light and is divided by its expected value for the eddies' spread, and only
-the smooth level is compressed before the structure multiplies it, so the
-light a pixel averages holds from orbit to the closest zoom. Wind, storms and
-surf make it flash; tidal pulses run down the plumes and filaments drift, all
-on wrapped shared time. Big rivers (less on dry land) and the shallow margins
-of lakes glow faintly; cloud over glowing water is lit softly from below by
-the haze. `shallowGlow` and the colour stay live; a chosen `shallows` colour
-tints the glow too. At 0 nothing is added and rivers and lakes look as they do
-by day. `low` reads the map bilinearly, draws two eddy octaves and no sparks.
+they glow and how brightly from a sea-glow map
+([seaGlow.ts](../src/surface/seaGlow.ts)), and their structure from the ocean's
+current eddies. In the bake, runoff from the drainage feeds every coast and
+parcels traced from each river mouth fan out, turn along the coast and bend
+with seeded eddies: great rivers send long plumes, sheltered bays and wide
+shelves hold the glow, dry or steep coasts stay dark and small enclosed seas
+are capped. The map is the fourth tile of the land light map, so it needs no
+sampler: mean glow, a wide haze of it and how far the water has travelled.
+Inside that soft footprint the shader draws the plankton that colours the
+water by day, on the same eddies: a milky wash, swirls, filaments along the
+eddies' contours, then beads and (not on `low`) sparks. Every term averages
+one and an unresolved filament widens to a pixel at the same light, so
+brightness holds from orbit to the closest zoom. Wind, storms and surf make it
+flash; tidal pulses run down the plumes. Large rivers and lake margins glow
+faintly, and cloud over glowing water is lit softly from below. `shallowGlow`
+stays live and a chosen `shallows` colour tints the glow; at 0 nothing is
+added.
+
+Why they are built this way, from comparing variants side by side:
+
+- A noise contour is not a feature. The first lava was the isoline of one
+  noise octave and read as a maze; the first glow was a height band and read
+  as a coastline outline.
+- A baked map decides where and how bright; the shader supplies structure
+  inside it. Shader-only variants had good texture but hard or arbitrary
+  footprints; map-only variants had good placement but looked like blobs.
+- Variety must come from causes (distance from a vent or inflow, age), not from
+  noise on top. One crust at one heat everywhere looked uniform however
+  detailed it was.
+- Light rises steeply with heat, or the planet shows evenly lit patches from
+  orbit.
+- Budgets are tight. The solid shader is at 16 texture units on `high`, so a
+  new map must share an existing texture. The surface cache holds about 14 MB
+  of its 16 MB. Lava is a few percent of GPU frame time on a globe, but a
+  close-up of a hot sea reaches about 17 percent.
 
 Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
 desert, vegetation and storm treatments dress existing features without moving

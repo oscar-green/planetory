@@ -32,9 +32,9 @@ import { NIGHT_PERIOD_SECONDS } from './nightPeriod.js'
  */
 
 /** Signed distance to a pool's shore at full scale in the area tile's R channel, in area texels. */
-export const LAVA_POOL_REACH = 4
+const LAVA_POOL_REACH = 4
 /** Mean channel light at full scale in the area tile's B channel. */
-export const LAVA_MEAN_SCALE = 0.5
+const LAVA_MEAN_SCALE = 0.5
 /** Centreline points stay this far (in cells) from a cell's centre. */
 const LAVA_OFFSET = 0.42
 /** Crust rafts on the rivers: their frequency (per radian), how far they drift per cycle (in their own size) and cycles per wrap of shared time. */
@@ -42,16 +42,14 @@ const RAFT_FREQUENCY = 360,
   RAFT_STEP = 0.5,
   RAFT_CYCLES = 75
 /** Share of dry land the seas cover: at least, and at most. */
-export const LAVA_SEA_SHARE = [0.015, 0.045] as const
+const LAVA_SEA_SHARE = [0.015, 0.045] as const
 
-/** Channel half width in field texels for each of the eight stored widths; the shader mirrors it. */
-export const lavaHalfWidth = (code: number) => 0.1 + 0.075 * code
 /** Light a channel gives off at a heat in [0, 1], relative to a white-hot vent; the shader mirrors it. */
-export const lavaIntensity = (heat: number) => 0.06 + 1.5 * heat * heat * heat
+const lavaIntensity = (heat: number) => 0.06 + 1.5 * heat * heat * heat
 /** Share of a channel of a heat roofed over by crust, where only skylights glow; the shader mirrors it. */
 const lavaRoofed = (heat: number) => 0.38 * (1 - smoothstep(0.5, 0.8, heat))
 /** Mean light across a channel of a heat, with its crust rafts, crusted banks and roofs (lavaSurface in the shader). */
-export function lavaChannelMean(heat: number) {
+function lavaChannelMean(heat: number) {
   return lavaIntensity(heat * 0.95) * 0.7 * (1 - lavaRoofed(heat))
 }
 
@@ -783,6 +781,7 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
         }
       }
     }
+    // Eight stored half widths, 0.1 + 0.075 × code field texels; the shader decodes the same.
     const widthCode = Math.max(0, Math.min(7, Math.round((drawnHalf[i] - 0.1) / 0.075)))
     const o = ((ah + y) * aw + (x >> 1)) * 4 + (x & 1) * 2
     out[o] = (Math.max(1, Math.min(15, Math.round(drawnHeat[i] * 15))) << 4) | (code << 1) | (widthCode >> 2)
