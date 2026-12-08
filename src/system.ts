@@ -242,6 +242,7 @@ export function createPlanetSystem(
   })
 
   let disposal: Promise<void> | undefined
+  const tuning = new AbortController()
   const request = requestPlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
   // Programs, targets and bakes that need no worker pixels run while the worker works.
   const preparing = Promise.resolve().then(() => view.prepare(renderer, 0))
@@ -254,7 +255,7 @@ export function createPlanetSystem(
     // Again once installed: a no-op unless a context lost meanwhile cancelled or reset that work.
     await preparing.catch(() => {})
     await view.prepare(renderer)
-    await prepareLookMaps(planet, body, data)
+    await prepareLookMaps(planet, body, data, tuning.signal)
     if (disposal) throw new Error('Planet preparation cancelled')
     planet.visible = true
   })
@@ -282,6 +283,7 @@ export function createPlanetSystem(
       return !disposal && builtPreparation === preparationKey(next)
     },
     apply(next: WorldDescription) {
+      if (disposal) return
       const before = resolved,
         after = tuned(resolveWorld(next))
       // Keep the turn at the last drawn time, so a new spin speed does not jump the surface around.
@@ -345,6 +347,7 @@ export function createPlanetSystem(
     dispose() {
       if (disposal) return disposal
       request.cancel()
+      tuning.abort(new Error('Planet preparation cancelled'))
       disposeCompanions()
       sky?.dispose()
       glow.dispose()

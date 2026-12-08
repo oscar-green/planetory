@@ -21,11 +21,12 @@ export type ValleyRequest = {
  * The valley-depth tuning parameter rebakes the cosmetic land maps in a worker
  * of its own. Canonical pixels and the surface cache are never touched.
  */
-export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody, data: PlanetPixels) {
+export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody, data: PlanetPixels, signal: AbortSignal) {
   const valleys = lookMultiplier('valleys')
   if (isGasBody(body) || valleys === 1 || !(planet.material instanceof THREE.ShaderMaterial)) return
   const uniforms = planet.material.uniforms
   if (!uniforms.uLandLight) return
+  signal.throwIfAborted()
   // The installed canonical bytes, not the textures: a recoloured surface draws its biomes from a render target.
   if (!(data.field instanceof Uint8Array) || !data.biomes || !data.biomeWeights) throw new Error('Missing canonical solid pixels')
   const request: ValleyRequest = {
@@ -41,20 +42,22 @@ export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody, data
   }
   const worker =
     crossOriginWorker('./tuningWorker.js', import.meta.url) ?? new Worker(new URL('./tuningWorker.js', import.meta.url), { type: 'module' })
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  let abort!: () => void
   try {
     const land = await new Promise<LandMaps>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Valley preparation timed out')), 120000)
+      abort = () => reject(signal.reason)
+      signal.addEventListener('abort', abort, { once: true })
+      timeout = setTimeout(() => reject(new Error('Valley preparation timed out')), 120000)
       worker.onmessage = (event: MessageEvent<{ land?: LandMaps; error?: string }>) => {
-        clearTimeout(timeout)
         if (event.data.land) resolve(event.data.land)
         else reject(new Error(event.data.error ?? 'Invalid land maps'))
       }
-      worker.onerror = event => {
-        clearTimeout(timeout)
-        reject(new Error(event.message))
-      }
+      worker.onerror = event => reject(new Error(event.message))
+      worker.onmessageerror = () => reject(new Error('Invalid land maps'))
       worker.postMessage(request)
     })
+    signal.throwIfAborted()
     for (const [name, data] of [
       ['uRivers', land.rivers],
       ['uLandWater', land.water],
@@ -68,6 +71,9 @@ export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody, data
       texture.needsUpdate = true
     }
   } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+    worker.onmessage = worker.onerror = worker.onmessageerror = null
     worker.terminate()
   }
 }
