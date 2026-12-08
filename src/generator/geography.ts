@@ -17,7 +17,11 @@ import { buildSurfaceField } from './surfaceField.js'
 
 export { byte, linearColour, type BiomeWeights }
 
-/** Packed solid geography: RGBA bytes, optional biome bytes and reconstruction identity. */
+/**
+ * Packed solid geography. When present, `biomeWeights` stores eight bytes per
+ * texel in the same row order as `biomes`: snow, tundra, rock, desert, grass,
+ * forest, jungle, then one unused byte. The seven weights sum to about 255.
+ */
 export type Field = {
   width: number
   height: number
@@ -26,6 +30,12 @@ export type Field = {
   sampling?: 'linear' | 'cubic'
   /** RGB = linear-light surface colour, A = ice coverage (including non-buildable sea ice). */
   biomes?: Uint8Array<ArrayBuffer>
+  /**
+   * Eight bytes per texel: the weights of snow, tundra, rock, desert, grass,
+   * forest and jungle that mix `biomes`' colour (summing to about 255), then
+   * one unused. Lets a renderer recolour the land without generating again.
+   */
+  biomeWeights?: Uint8Array<ArrayBuffer>
   key?: string
 }
 /** Legacy field input. Supply a resolved definition for current canonical generation. */
@@ -167,5 +177,11 @@ export function sampleField(field: Field, n: Direction, channel = 0): number {
 }
 /** Unique buffers only: fields may share the same canonical data within a worker reply. */
 export function fieldTransfers(field: Field): ArrayBuffer[] {
-  return [...new Set([field.pixels.buffer, ...(field.biomes ? [field.biomes.buffer] : [])])]
+  return [
+    ...new Set([
+      field.pixels.buffer,
+      ...(field.biomes ? [field.biomes.buffer] : []),
+      ...(field.biomeWeights ? [field.biomeWeights.buffer] : []),
+    ]),
+  ]
 }

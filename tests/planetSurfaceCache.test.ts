@@ -10,10 +10,20 @@ afterEach(() => {
   vi.useRealTimers()
 })
 test('cache identity includes resolved geography and rejects missing, mismatched or detached fields', () => {
-  const pixels = { key: planetBodyKey(body), width: 1024, height: 512, field: new Uint8Array(2097152), biomes: new Uint8Array(2097152) }
+  const pixels = {
+    key: planetBodyKey(body),
+    width: 1024,
+    height: 512,
+    field: new Uint8Array(2097152),
+    biomes: new Uint8Array(2097152),
+    biomeWeights: new Uint8Array(4194304),
+  }
   expect(validPlanetPixels(pixels, body)).toBe(true)
   expect(validPlanetPixels(pixels, getPlanetBody('violet'))).toBe(false)
   expect(validPlanetPixels({ ...pixels, biomes: undefined }, body)).toBe(false)
+  // Entries cached before the biome weights existed are misses.
+  expect(validPlanetPixels({ ...pixels, biomeWeights: undefined }, body)).toBe(false)
+  expect(validPlanetPixels({ ...pixels, biomeWeights: new Uint8Array(2097152) }, body)).toBe(false)
   expect(validPlanetPixels({ ...pixels, field: new Uint8Array() }, body)).toBe(false)
 })
 test('unavailable storage is an ordinary cache miss', async () => {

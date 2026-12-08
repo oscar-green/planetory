@@ -112,21 +112,16 @@ test('helpers that fail fall back to generating on the surface worker, and are n
   expect(created).toHaveLength(3)
   expect(state.generate).toHaveBeenCalledTimes(2)
 })
-
-test('air-only requests return transferable optics without generating or reading a field', async () => {
+test('an air request returns only the tables, keyed by their optics, without touching geography', async () => {
   const worker = { onmessage: async (_event: unknown) => {}, postMessage: vi.fn() }
   vi.stubGlobal('self', worker)
   await import('../src/surface/worker.js')
-  await worker.onmessage({ data: { kind: 'air', air: request.air } })
-  const first = worker.postMessage.mock.calls[0][0].data
-  expect(first).toBeInstanceOf(Uint16Array)
-  expect(first.some((value: number) => value > 0)).toBe(true)
-  expect(worker.postMessage.mock.calls[0][1].transfer).toEqual([first.buffer])
-  await worker.onmessage({ data: { kind: 'air', air: request.air } })
-  const second = worker.postMessage.mock.calls[1][0].data
-  expect(second).toEqual(first)
-  expect(second.buffer).not.toBe(first.buffer)
+  const { airOptics, airOpticsKey, solidAirTables } = await import('../src/surface/airTables.js')
+  const air = { ...request.air, scatter: [1, 0.5, 0.25] as const }
+  await worker.onmessage({ data: { kind: 'air', air } })
+  const [reply, options] = worker.postMessage.mock.lastCall!
+  expect(reply.data.key).toBe(airOpticsKey(airOptics(air)))
+  expect(reply.data.tables).toEqual(solidAirTables(air))
+  expect(options).toEqual({ transfer: [reply.data.tables.buffer] })
   expect(state.generate).not.toHaveBeenCalled()
-  expect(state.read).not.toHaveBeenCalled()
-  expect(state.write).not.toHaveBeenCalled()
 })

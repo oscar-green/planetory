@@ -12,6 +12,7 @@ const liveNumbers = new Set([
   'lava',
   'lightning',
   'shallowGlow',
+  'airDensity',
   'streaks',
   'haze',
   'glow',
@@ -23,7 +24,27 @@ const liveNumbers = new Set([
   'moons',
   'moonSize',
 ])
-const liveColors = new Set(['shallows', 'tar', 'clouds', 'cities', 'lava', 'sun', 'moons'])
+const liveColors = new Set([
+  'desert',
+  'tundra',
+  'rock',
+  'snow',
+  'grass',
+  'forest',
+  'jungle',
+  'ocean',
+  'shallows',
+  'tar',
+  'air',
+  'clouds',
+  'cities',
+  'lava',
+  'sun',
+  'moons',
+])
+// Gas palette and contrast: the uniforms and the gas resolve pass.
+for (const key of ['band1', 'band2', 'band3', 'band4', 'storm']) liveColors.add(key)
+liveNumbers.add('contrast')
 const renderer = { extensions: { has: () => false }, getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer
 function build(world: WorldDescription) {
   const system = createPlanetSystem(renderer, world, { quality: 'low', sky: false })
@@ -107,5 +128,90 @@ test('a new spin speed keeps the current turn', async () => {
     expect(system.planet.rotation.y - turn).toBeCloseTo(system.resolved.spinRate, 9)
   } finally {
     await system.dispose()
+  }
+})
+
+test('a live edit after disposal leaves the system disposed', async () => {
+  const world = { ...newWorld('continents', 7), moons: 0 }
+  const system = build(world)
+  await system.dispose()
+  system.apply({ ...world, moons: 1, colors: { grass: '#123456' } })
+  expect(system.moons).toHaveLength(0)
+  expect(system.resolved.world).toEqual(world)
+})
+
+test('a live deep sea colour matches a rebuild and follows in the resolved body, before ready', async () => {
+  const world = { ...newWorld('continents', 7), moons: 0 },
+    next = { ...world, colors: { ocean: '#123456' } }
+  // The worker never answers here, so every apply lands before ready; install does not touch colours.
+  const system = build(world),
+    fresh = build(next)
+  const ocean = (s: typeof system) => (s.planet.material.uniforms.uOcean.value as THREE.Color).getHex()
+  try {
+    const built = ocean(system)
+    expect(system.canApply(next)).toBe(true)
+    system.apply(next)
+    expect(ocean(system)).toBe(ocean(fresh))
+    expect(ocean(system)).not.toBe(built)
+    expect(system.resolved.body).toMatchObject({ palette: { ocean: '#123456' } })
+    system.apply(world)
+    expect(ocean(system)).toBe(built)
+  } finally {
+    await system.dispose()
+    await fresh.dispose()
+  }
+})
+
+test('live band, storm colours and contrast match a rebuild and follow in the resolved body, before ready', async () => {
+  const colors = { band1: '#102030', band2: '#405060', band3: '#c0a080', band4: '#f0e0d0', storm: '#a03020' }
+  for (const kind of ['giant', 'ice-giant', 'hot-giant'] as const) {
+    const world = { ...newWorld(kind, 7), moons: 0 },
+      next = { ...world, contrast: 1.3, colors }
+    const system = build(world),
+      fresh = build(next)
+    // Every uniform the palette or contrast reaches: canonical bands, Oklab flow palette and the giant's haze.
+    const look = (s: typeof system) => {
+      const u = s.planet.material.uniforms
+      return JSON.stringify([u.uGasPalette.value, u.uGasFlowLab?.value, u.uGasSettings.value, u.uAirScatter.value])
+    }
+    try {
+      const built = look(system)
+      expect(system.canApply(next)).toBe(true)
+      system.apply(next)
+      expect(look(system), kind).toBe(look(fresh))
+      expect(look(system)).not.toBe(built)
+      // The limb ring shares the surface's air uniforms.
+      const limb = system.planet.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+      expect(limb.material.uniforms.uAirScatter).toBe(system.planet.material.uniforms.uAirScatter)
+      expect(system.resolved.body).toMatchObject({ palette: Object.values(colors) })
+      expect(system.resolved.body).toEqual(fresh.resolved.body)
+      system.apply(world)
+      expect(look(system)).toBe(built)
+    } finally {
+      await system.dispose()
+      await fresh.dispose()
+    }
+  }
+})
+
+test('live land colours set what a rebuild sets, and return to the built palette', async () => {
+  const world = { ...newWorld('desert', 7), moons: 0 },
+    next = { ...world, colors: { desert: '#ff0000', rock: '#00ff00', snow: '#0000ff', jungle: '#123456' } }
+  const system = build(world),
+    fresh = build(next)
+  const land = (s: typeof system) => {
+    const u = s.planet.material.uniforms
+    return [...(u.uBiomePalette.value as THREE.Color[]), u.uSnow.value, u.uRock.value, u.uSand.value].map((c: THREE.Color) => c.toArray())
+  }
+  try {
+    const built = land(system)
+    system.apply(next)
+    expect(land(system)).toEqual(land(fresh))
+    expect(land(system)).not.toEqual(built)
+    system.apply(world)
+    expect(land(system)).toEqual(built)
+  } finally {
+    await system.dispose()
+    await fresh.dispose()
   }
 })

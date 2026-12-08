@@ -3,6 +3,7 @@ import {
   COLOR_FIELDS,
   newWorld,
   NUMBER_FIELDS,
+  parseWorld,
   worldFromParams,
   worldToParams,
   type SurfaceQuality,
@@ -141,10 +142,11 @@ const LIVE_COLORS = new Set<string>(COLOR_FIELDS.filter(f => f.live).map(f => f.
  * a frame; live fields travel by message.
  */
 export function preparationKey(s: Settings, compare = false): string {
-  const world: Record<string, unknown> = { ...s.world }
+  const parsed = parseWorld(s.world)
+  const world: Record<string, unknown> = { ...parsed }
   for (const key of LIVE_NUMBERS) delete world[key]
   delete world.rings
-  const colors = Object.entries(s.world.colors ?? {})
+  const colors = Object.entries(parsed.colors ?? {})
   // The frame builds the colour-uniform program up front, so every live colour stays live.
   world.colors = Object.fromEntries(colors.filter(([key]) => !LIVE_COLORS.has(key)))
   return JSON.stringify({

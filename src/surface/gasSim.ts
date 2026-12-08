@@ -8,7 +8,7 @@ import { surfaceNoiseLookup } from './detailNoise.js'
 import { forgeNoise } from './procedural/noise.js'
 import { gasLookShading } from './worldLooks.js'
 import { createFramePreparation } from '../framePreparation.js'
-import { compileForTarget } from '../shaderPreparation.js'
+import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
 
 /*
  * Gas giant weather baked by advecting
@@ -21,8 +21,9 @@ import { compileForTarget } from '../shaderPreparation.js'
  *    its surface curl. Discretization is approximate, not a mass-conserving solver.
  * 2. Origin map: for every texel, where that gas sat a fixed time ago, found by
  *    composing short back-traces (Float32 when renderable).
- * 3. Resolve: the existing gas look evaluated at those origins, once, into a
- *    mipmapped colour texture. Drawing then reads one texture.
+ * 3. Resolve: the existing gas look evaluated at those origins into a mipmapped
+ *    colour texture. Drawing then reads one texture. The final origin map is kept,
+ *    so a palette, contrast or gas look edit re-runs only this pass.
  */
 /** Shared lat/long convention of the gas weather map: x east from +X toward +Z, y north. */
 const equirect = /* glsl */ `
@@ -213,8 +214,10 @@ function seedOffset(seed: number) {
 
 /**
  * Bakes in yielded preparation slices before the surface becomes visible.
- * The owning view cancels pending slices on disposal; asynchronous shader
- * compilation settles before its resources are released.
+ * Preparation may start before the worker's weather field is installed: the
+ * final resolve waits for it a frame at a time. The owning view cancels pending
+ * slices on disposal; asynchronous shader compilation settles before its
+ * resources are released.
  */
 export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, tier: SurfaceQuality, flow: boolean) {
   const config = settings(tier)
@@ -225,6 +228,8 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     uGasSimTime: { value: 0 },
     uGasSimFlow: { value: new THREE.Vector4(config.flow ? 1 : 0, 240, 0.02, 0) },
     uSimJets: { value: new THREE.Vector4(jetStrength, definition.bands, 0, 0) },
+    // Read only by the resolve pass; on the surface material too so texture accounting sees what is retained.
+    uOrigin: { value: null as THREE.Texture | null },
   }
   const simUniforms = {
     uSimNoise: {
@@ -237,7 +242,6 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     uWind: { value: null as THREE.Texture | null },
     uFirst: { value: null as THREE.Texture | null },
     uThen: { value: null as THREE.Texture | null },
-    uOrigin: { value: null as THREE.Texture | null },
   }
   const all = { ...shared, ...uniforms, ...simUniforms, uSimJets: uniforms.uSimJets }
   const material = (fragmentShader: string) =>
@@ -274,6 +278,18 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
   const releaseWork = () => {
     work.forEach(target => target.dispose())
     work = []
+  }
+  /** Every presentation input the resolve pass reads; a change after the bake means resolving again. */
+  const resolveKey = () => {
+    const { uGasPalette, uGasFlowLab, uGasSettings, uGasLook } = shared
+    return JSON.stringify([uGasPalette.value, uGasFlowLab?.value, uGasSettings.value.z, uGasLook.value.x, uGasLook.value.y])
+  }
+  let resolvedKey = '',
+    stale = false
+  function resolve(renderer: THREE.WebGLRenderer) {
+    resolvedKey = resolveKey()
+    // Three regenerates the colour target's mipmaps after the draw.
+    draw(renderer, materials.resolve, colour!)
   }
 
   function draw(renderer: THREE.WebGLRenderer, which: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget) {
@@ -317,11 +333,13 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
     })
     colour.texture.colorSpace = THREE.NoColorSpace
-    const texels = config.mapWidth * mapHeight
-    stats.memoryBytes = Math.round(config.colourWidth * (config.colourWidth / 2) * 4 * (4 / 3))
-    const transient = (texels * (8 + 3 * (floatMap ? 16 : 8))) / 2 ** 20
+    const texels = config.mapWidth * mapHeight,
+      mapTexel = floatMap ? 16 : 8
+    // The colour and the one origin map are retained; the wind and two maps are freed after the bake.
+    stats.memoryBytes = Math.round(config.colourWidth * (config.colourWidth / 2) * 4 * (4 / 3) + texels * mapTexel)
+    const transient = (texels * (8 + 2 * mapTexel)) / 2 ** 20
     stats.mapFormat = `${floatMap ? 'rgba32f' : 'rgba16f'} ${config.mapWidth}x${mapHeight}, transient ${transient.toFixed(1)} MiB`
-    simUniforms.uThen.value = null
+    simUniforms.uThen.value = uniforms.uOrigin.value = null
   }
   let composed = 0
   function step(renderer: THREE.WebGLRenderer) {
@@ -341,10 +359,13 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       draw(renderer, materials.compose, out)
       simUniforms.uThen.value = out.texture
     } else {
-      simUniforms.uOrigin.value = simUniforms.uThen.value
-      draw(renderer, materials.resolve, colour!)
-      releaseWork()
-      simUniforms.uWind.value = simUniforms.uFirst.value = simUniforms.uThen.value = simUniforms.uOrigin.value = null
+      uniforms.uOrigin.value = simUniforms.uThen.value
+      resolve(renderer)
+      // Keep only the origin map the resolve pass reads.
+      const origin = work.find(target => target.texture === uniforms.uOrigin.value)!
+      work.forEach(target => target !== origin && target.dispose())
+      work = [origin]
+      simUniforms.uWind.value = simUniforms.uFirst.value = simUniforms.uThen.value = null
       uniforms.uGasSimColour.value = colour!.texture
       uniforms.uGasSimReady.value = 1
     }
@@ -357,11 +378,18 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
   let ownerRenderer: THREE.WebGLRenderer | undefined
   let contextLost = false
   let needsRestart = false
+  let cancelled = false
+  let wakeResolve: (() => void) | undefined
+  const cancel = () => {
+    cancelled = true
+    preparation?.cancel()
+    wakeResolve?.()
+  }
   const invalidate = () => {
     contextLost = needsRestart = true
-    preparation?.cancel()
+    cancel()
     uniforms.uGasSimReady.value = 0
-    uniforms.uGasSimColour.value = null
+    uniforms.uGasSimColour.value = uniforms.uOrigin.value = null
   }
   const restart = () => {
     contextLost = false
@@ -394,7 +422,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       contextCanvas.addEventListener('webglcontextlost', invalidate)
       contextCanvas.addEventListener('webglcontextrestored', restart)
     }
-    needsRestart = false
+    needsRestart = cancelled = false
     pass = composed = 0
     stats.maxSliceMs = 0
     const steps = (preparation = createFramePreparation())
@@ -408,18 +436,23 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
         })
       }
       while (pass < plan.length) {
+        // Tracing is complete. Resume when the worker delivers pixels or this bake is cancelled.
+        if (!cancelled && plan[pass].kind === 'resolve' && !shared.uGasWeather.value) {
+          await new Promise<void>(resolve => (wakeResolve = resolve))
+          wakeResolve = undefined
+        }
         await steps.step(() => {
-          const previous = renderer.getRenderTarget(),
-            face = renderer.getActiveCubeFace(),
-            mip = renderer.getActiveMipmapLevel()
+          const restore = preserveRenderTarget(renderer)
           const start = performance.now()
           try {
             for (let i = 0; i < sliceBudget && pass < plan.length; i++) {
+              // Only the resolve reads the worker's weather field: the wind and its traces bake before it arrives.
+              if (plan[pass].kind === 'resolve' && !shared.uGasWeather?.value) break
               step(renderer)
               if (performance.now() - start >= 3) break
             }
           } finally {
-            renderer.setRenderTarget(previous, face, mip)
+            restore()
           }
           stats.maxSliceMs = Math.max(stats.maxSliceMs, performance.now() - start)
         })
@@ -431,7 +464,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       .catch(error => {
         releaseWork()
         uniforms.uGasSimReady.value = 0
-        uniforms.uGasSimColour.value = null
+        uniforms.uGasSimColour.value = uniforms.uOrigin.value = null
         throw error
       })
       .finally(() => {
@@ -444,17 +477,34 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     uniforms,
     stats,
     prepare,
-    cancel() {
-      preparation?.cancel()
+    cancel,
+    fieldInstalled() {
+      wakeResolve?.()
     },
     update(time: number) {
       uniforms.uGasSimTime.value = ((time % 240) + 240) % 240
+    },
+    /** After presentation uniforms change: the next draw resolves the colour again if the resolve pass reads them. */
+    restyle() {
+      stale = true
+    },
+    /** Before each planet draw. A bake still running reads the new uniforms itself. */
+    render(renderer: THREE.WebGLRenderer) {
+      if (!stale || disposed || pending || uniforms.uGasSimReady.value !== 1 || renderer.getContext().isContextLost()) return
+      stale = false
+      if (resolveKey() === resolvedKey) return
+      const restore = preserveRenderTarget(renderer)
+      try {
+        resolve(renderer)
+      } finally {
+        restore()
+      }
     },
     dispose(afterSettled: () => void = () => {}) {
       disposed = true
       contextCanvas?.removeEventListener('webglcontextlost', invalidate)
       contextCanvas?.removeEventListener('webglcontextrestored', restart)
-      preparation?.cancel()
+      cancel()
       if (pending) return pending.then(afterSettled, afterSettled)
       else {
         disposeResources()

@@ -3,14 +3,14 @@ import { resolveWorld } from './resolve.js'
 import type { WorldDescription } from './world.js'
 import { airOptics, airOpticsKey, type PlanetAir } from './surface/airTables.js'
 import type { PlanetPixels } from './surface/data.js'
-import { requestPlanetAir, requestPlanetPixels } from './surface/loader.js'
+import { requestAirTables, requestPlanetPixels } from './surface/loader.js'
 
 // Leases keep CPU buffers alive without an unbounded global cache. A system takes
 // its own lease, so releasing a preload never cancels a system that adopted it.
 type Entry = {
   request: ReturnType<typeof requestPlanetPixels>
   variants: Map<string, Promise<PlanetPixels>>
-  airRequests: ReturnType<typeof requestPlanetAir>[]
+  airRequests: ReturnType<typeof requestAirTables>[]
   owners: number
 }
 const pending = new Map<string, Entry>()
@@ -30,9 +30,9 @@ export function acquirePlanetPixels(body: PlanetBody, air?: PlanetAir) {
   }
   let variant = entry.variants.get(airKey)
   if (!variant) {
-    const extra = air && requestPlanetAir(air)
+    const extra = air && requestAirTables(air)
     if (extra) entry.airRequests.push(extra)
-    variant = Promise.all([entry.request.data, extra?.data]).then(([data, tables]) => ({ ...data, air: tables, airKey }))
+    variant = Promise.all([entry.request.data, extra?.data]).then(([data, reply]) => ({ ...data, air: reply?.tables, airKey }))
     entry.variants.set(airKey, variant)
     const owner = entry
     void variant.catch(() => owner.variants.delete(airKey))

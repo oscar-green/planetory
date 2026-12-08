@@ -20,6 +20,7 @@ import {
   type Moon,
 } from './companions.js'
 import { createCelestialGlow } from './glow.js'
+import { compileForTarget, drawAhead } from './shaderPreparation.js'
 import { resolveWorld, type ResolvedWorld } from './resolve.js'
 import { createStarSky } from './sky.js'
 import { prepareLookMaps } from './tuning.js'
@@ -148,6 +149,7 @@ export type PlanetSystem = {
   /**
    * Show a world that canApply accepts: colours, weather, light, moons and rings change in place.
    * A new spin speed keeps the planet's current turn and changes only how fast it turns from here.
+   * A new air colour or density settles a moment later, once a worker has built its scattering tables.
    */
   apply(next: WorldDescription): void
   /** Pose and light the system for a camera and a clock time in seconds. Call before every draw. */
@@ -272,15 +274,87 @@ export function createPlanetSystem(
   })
 
   let disposal: Promise<void> | undefined
+  const lifetime = new AbortController()
+  const signal = lifetime.signal
+  const canvas = renderer.domElement
+  let contextVersion = 0
+  const lost = () => contextVersion++
+  canvas?.addEventListener('webglcontextlost', lost)
+
+  function waitForRestoration() {
+    return new Promise<void>(resolve => {
+      const finish = () => {
+        canvas.removeEventListener('webglcontextrestored', finish)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      signal.addEventListener('abort', finish, { once: true })
+      canvas.addEventListener('webglcontextrestored', finish, { once: true })
+    })
+  }
+  async function prepareView(): Promise<number> {
+    for (;;) {
+      signal.throwIfAborted()
+      const gl = renderer.getContext()
+      if (gl.isContextLost()) await waitForRestoration()
+      signal.throwIfAborted()
+      const version = contextVersion
+      try {
+        // Weather and gas flow are prepared for the host's first clock time.
+        await view.prepare(renderer, initialTime * lookMultiplier('weatherSpeed'))
+      } catch (error) {
+        if (version === contextVersion && !gl.isContextLost()) throw error
+        continue
+      }
+      if (version === contextVersion && !gl.isContextLost()) return version
+    }
+  }
+
   const request = acquirePlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
-  const ready = request.data.then(async data => {
-    if (disposal) throw new Error('Planet preparation cancelled')
-    view.install(data)
-    if (view.prepare) await view.prepare(renderer, initialTime * lookMultiplier('weatherSpeed'))
-    await prepareLookMaps(planet, body)
-    if (disposal) throw new Error('Planet preparation cancelled')
-    planet.visible = true
+  // Programs, targets and bakes that need no worker pixels run while the worker works.
+  const preparing = Promise.resolve().then(prepareView)
+  void preparing.catch(() => {})
+  // Nothing is installed after failed generation: stop work that waits for it.
+  void request.data.catch(error => {
+    lifetime.abort(error)
+    view.cancelPreparation?.()
   })
+  const installed = request.data.then(async data => {
+    signal.throwIfAborted()
+    view.install(data)
+    await prepareLookMaps(planet, body, data, signal)
+    // Compile every shader off the main thread, then draw once out of sight, before the first
+    // real draw. Three otherwise waits inside that draw for the surface program to link and for
+    // the driver to build its pipeline, which blocks the page for a second or more.
+    // Every pass that draws these objects uses canvas programs (see the glow's targets).
+    const reach = radius * 64
+    const ahead = new THREE.OrthographicCamera(-reach, reach, reach, -reach, 0, reach * 2)
+    scene.updateWorldMatrix(true, false)
+    ahead.position.setFromMatrixPosition(scene.matrixWorld)
+    ahead.position.z += reach
+    let version = await preparing
+    const interrupted = () => version !== contextVersion || renderer.getContext().isContextLost()
+    const cancelled = () => signal.aborted || interrupted()
+    for (;;) {
+      signal.throwIfAborted()
+      // The context can be lost during the worker wait, scene compile or draw-ahead fence.
+      if (!interrupted()) {
+        try {
+          view.upload(renderer)
+          planet.visible = true
+          await Promise.all([scene, ...(sky ? [sky.object] : [])].map(object => compileForTarget(renderer, null, object, ahead, scene)))
+          if (!cancelled()) await drawAhead(renderer, scene, ahead, cancelled)
+        } catch (error) {
+          if (!interrupted()) throw error
+        }
+        signal.throwIfAborted()
+        if (!interrupted()) return
+      }
+      version = await prepareView()
+    }
+  })
+  const cancellation = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  const ready = Promise.race([installed, cancellation]).finally(() => canvas?.removeEventListener('webglcontextlost', lost))
 
   const viewSize = new THREE.Vector2()
   const planeRotation = new THREE.Quaternion()
@@ -306,11 +380,13 @@ export function createPlanetSystem(
       return !disposal && builtPreparation === preparationKey(next)
     },
     apply(next: WorldDescription) {
+      if (disposal) return
       const before = resolved,
         after = resolve(next)
       // Keep the turn at the last drawn time, so a new spin speed does not jump the surface around.
-      resolved = { ...after, body, spinPhase: before.spinPhase + lastTime * (before.spinRate - after.spinRate) }
+      resolved = { ...after, spinPhase: before.spinPhase + lastTime * (before.spinRate - after.spinRate) }
       liveUniforms(uniforms, resolved.style)
+      view.restyle(after.body, after.style)
       buildCompanions()
     },
     update(camera: THREE.Camera, time: number) {
@@ -376,6 +452,7 @@ export function createPlanetSystem(
     },
     dispose() {
       if (disposal) return disposal
+      lifetime.abort(new Error('Planet preparation cancelled'))
       request.cancel()
       disposeCompanions()
       sky?.dispose()

@@ -5,6 +5,7 @@ import { AIR_LUT, AIR_TOP_HEIGHTS, airOptics, airOpticsKey, solidAirTables, type
 import { limbRay, planetAirOutput, surfaceAirComposite } from './atmosphere.js'
 import type { PlanetPixels } from './data.js'
 import { planetFeature } from './features.js'
+import { requestAirTables } from './loader.js'
 
 /*
  * Solid worlds' air from precomputed scattering tables (airTables.ts). The
@@ -58,32 +59,87 @@ function acquireAirTextures(key: string, tables: () => Uint16Array<ArrayBuffer>)
   }
 }
 
+type Lease = ReturnType<typeof acquireAirTextures>
+
+/** Optics key of the tables in use, for leak tests: one entry per kind of air on screen. */
+export const airTextureKeys = () => [...shared.keys()]
+
 /**
  * The scattering air of one solid surface view, or undefined for gas giants
  * and when `?planetOff=air`. Its uniforms join the surface and limb shell
  * materials; install adopts the worker's tables and returns them for upload.
+ * `show` writes the analytic air uniforms that must change with the tables.
  */
-export function createSurfaceAirTables(body: PlanetBody, air: PlanetAir) {
+export function createSurfaceAirTables(body: PlanetBody, air: PlanetAir, show: (air: PlanetAir) => void) {
   if (isGasBody(body) || !planetFeature('air')) return undefined
-  const optics = airOptics(air),
-    key = airOpticsKey(optics)
+  const kind = (value: PlanetAir) => ({ air: value, key: airOpticsKey(airOptics(value)) })
+  // `shown` is the air on screen (or installed next); `wanted` the newest asked for.
+  let shown = kind(air),
+    wanted = shown,
+    pending: ReturnType<typeof requestAirTables> | undefined,
+    disposed = false
   const uniforms = {
     uAirLut: { value: null as THREE.Data3DTexture | null },
     uAirGround: { value: null as THREE.DataTexture | null },
-    uAirTop: { value: AIR_TOP_HEIGHTS * optics.height },
+    uAirTop: { value: AIR_TOP_HEIGHTS * air.height },
   }
-  let lease: ReturnType<typeof acquireAirTextures> | undefined
+  let lease: Lease | undefined
+  const adopt = (next: Lease) => {
+    const previous = lease
+    lease = next
+    ;[uniforms.uAirLut.value, uniforms.uAirGround.value] = lease.textures as [THREE.Data3DTexture, THREE.DataTexture]
+    previous?.release()
+  }
+  /** New tables, their uniforms and the analytic air change together, so no frame mixes two kinds of air. */
+  function swap(target: typeof shown, tables?: Uint16Array<ArrayBuffer>) {
+    // Called without tables only when they are shown or shared already. Before
+    // install this lease stands in for the worker's tables of the built air.
+    if (target.key !== shown.key) adopt(acquireAirTextures(target.key, () => tables!))
+    shown = target
+    uniforms.uAirTop.value = AIR_TOP_HEIGHTS * target.air.height
+    show(target.air)
+  }
+  /** One table request at a time, always for the newest air; equal or shared optics swap at once. */
+  function settle() {
+    if (disposed || pending) return
+    if (wanted.key === shown.key || shared.has(wanted.key)) return swap(wanted)
+    const target = wanted,
+      request = (pending = requestAirTables(target.air))
+    request.data.then(
+      reply => {
+        pending = undefined
+        if (disposed) return
+        // Superseded air is dropped; the newest is asked for next.
+        if (target.key === wanted.key) swap(wanted, reply.tables)
+        settle()
+      },
+      () => {
+        // No worker or a timeout: keep the air on screen; the next edit tries again.
+        pending = undefined
+        if (target.key !== wanted.key) settle()
+      },
+    )
+  }
+  const cancel = () => {
+    disposed = true
+    pending?.cancel()
+  }
   return {
     uniforms,
     install(data: PlanetPixels) {
-      lease?.release()
       // Callers that bypass the worker (tests, labs) build the tables here.
       // The worker's tables are for the air it was asked for; anything else is built here.
-      lease = acquireAirTextures(key, () => (data.air && data.airKey === key ? data.air : solidAirTables(air)))
-      ;[uniforms.uAirLut.value, uniforms.uAirGround.value] = lease.textures as [THREE.Data3DTexture, THREE.DataTexture]
-      return lease.textures
+      adopt(acquireAirTextures(shown.key, () => (data.air && data.airKey === shown.key ? data.air : solidAirTables(shown.air))))
+      return lease!.textures
     },
+    /** Shows `next` once its tables arrive from a worker; until then the previous air stays whole. */
+    restyle(next: PlanetAir) {
+      wanted = kind(next)
+      settle()
+    },
+    cancel,
     release() {
+      cancel()
       lease?.release()
       lease = undefined
     },

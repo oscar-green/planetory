@@ -9,10 +9,10 @@ import { acquireSurfaceNoise } from './detailNoise.js'
 
 import { acquireSurfaceGeometry } from './geometry.js'
 import { CELESTIAL_OCCLUDER_LAYER } from '../layers.js'
-import { atmosphereUniforms, createAtmosphere, gasAir } from './atmosphere.js'
+import { atmosphereUniforms, createAtmosphere, gasAir, updateAtmosphere } from './atmosphere.js'
 import { nightTime, nightUniforms } from './nightSide.js'
 import { gasLookUniforms, lookUniforms } from './worldLooks.js'
-import { biomeDetailUniforms } from './biomeDetail.js'
+import { biomeDetailUniforms, createBiomeRecolour, landPaletteChanged, setBiomePalette } from './biomeDetail.js'
 import { solidSurfaceDefines } from './surfaceFeatures.js'
 import { atmosphereTableFragment, createSurfaceAirTables } from './airScattering.js'
 import { planetGradeUniforms } from './planetGrade.js'
@@ -24,6 +24,9 @@ import { createLandDetail, landDetailDefines } from './landDetail.js'
 import { planetFeature } from './features.js'
 import { colourUniforms, type PlanetStyle } from './style.js'
 import { defaultPlanetStyle } from '../kinds.js'
+import { compileForTarget } from '../shaderPreparation.js'
+
+const SAND = new THREE.Color('#e6d3a3')
 
 /** The three renderer tiers: low, medium and high. Canonical geography is identical on every tier. */
 export type SurfaceQuality = 'low' | 'medium' | 'high'
@@ -31,9 +34,19 @@ export type SurfaceQuality = 'low' | 'medium' | 'high'
 /** Written out so the declarations do not depend on one three.js typings release. */
 export type SurfaceView = {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
-  prepare: ((renderer: THREE.WebGLRenderer, time?: number) => Promise<void>) | undefined
+  /** Compiles and bakes; may start before install, and settles once installed data is prepared too. */
+  prepare(renderer: THREE.WebGLRenderer, time?: number): Promise<void>
   cancelPreparation: (() => void) | undefined
   install(data: PlanetPixels): THREE.Texture[]
+  upload(renderer: THREE.WebGLRenderer): void
+  /**
+   * Show a body and style that differ from the built ones only in
+   * presentation: geography must be identical. The one place live colour edits
+   * reach the surface after construction; works before or after `install`.
+   * A new kind of air shows a moment later, once a worker has built its
+   * scattering tables; until then the previous air stays on screen whole.
+   */
+  restyle(body: PlanetBody, style: PlanetStyle): void
   /** `sun` is a world-space direction toward the sun; the mesh's world matrix must be current. */
   update(sun: THREE.Vector3, camera: THREE.Camera, time: number): void
   dispose(): Promise<void> | undefined
@@ -71,9 +84,11 @@ export function createSurfaceView(
     air = gas ? gasAir(body.palette) : style.air,
     airUniforms = { ...atmosphereUniforms(air), ...nightUniforms(style.night) }
   // Solid worlds' air from scattering tables, shared by the surface and its limb ring.
-  const airTables = createSurfaceAirTables(body, air)
+  const airTables = createSurfaceAirTables(body, air, next => updateAtmosphere(airUniforms, next))
   Object.assign(airUniforms, airTables?.uniforms)
   const landDetail = gas ? undefined : createLandDetail()
+  const biomeDetail = gas ? undefined : biomeDetailUniforms(body)
+  const colours = colourUniforms(style)
   const uniforms = {
     ...shadows.uniforms,
     ...airUniforms,
@@ -81,9 +96,9 @@ export function createSurfaceView(
     ...(gas ? gasLookUniforms(style.gas) : {}),
     ...(gas ? gasAppearanceUniforms(body) : {}),
     ...(flow && gas ? gasFlowUniforms(body) : {}),
-    ...(isGasBody(body) ? {} : biomeDetailUniforms(body)),
+    ...biomeDetail,
     ...(gas ? {} : planetGradeUniforms(style.grade)),
-    ...(gas ? {} : colourUniforms(style)),
+    ...(gas ? { uSunTint: colours.uSunTint } : colours),
     ...landDetail?.uniforms,
     uSun: { value: new THREE.Vector3(0, 0, 1) },
     /** Multiplies the night-side fill light; 0 is black. */
@@ -110,8 +125,12 @@ export function createSurfaceView(
     uOcean: { value: new THREE.Color(gas ? '#102735' : body.palette.ocean) },
     uSnow: { value: new THREE.Color(gas ? '#ffffff' : body.palette.snow) },
     uRock: { value: new THREE.Color(gas ? '#8b8378' : body.palette.rock) },
-    uSand: { value: new THREE.Color(gas ? '#d8c08a' : body.palette.desert).lerp(new THREE.Color('#e6d3a3'), 0.45) },
+    uSand: { value: new THREE.Color(gas ? '#d8c08a' : body.palette.desert).lerp(SAND, 0.45) },
   }
+  // Live land palette edits recolour the baked biome map on the GPU; untouched worlds show the baked map.
+  const recolour = biomeDetail && createBiomeRecolour(biomeDetail.uBiomePalette.value)
+  let baked: THREE.Texture | null = null,
+    recoloured = false
   // Clouds come from a simulated weather texture that is a pure function of shared time.
   const weatherSim =
     !gas && planetFeature('weather')
@@ -153,7 +172,12 @@ export function createSurfaceView(
         },
   })
   const mesh = new THREE.Mesh(geometry, material)
-  if (weatherSim) mesh.onBeforeRender = renderer => weatherSim.render(renderer)
+  if (weatherSim || recolour)
+    mesh.onBeforeRender = renderer => {
+      weatherSim?.render(renderer)
+      if (recoloured) uniforms.uBiomes.value = recolour!.render(renderer) ?? baked
+    }
+  if (sim) mesh.onBeforeRender = renderer => sim.render(renderer)
   mesh.name = gas ? 'gas-planet' : 'solid-planet'
   mesh.visible = false
   // Canonical radius is world identity; presentation is deliberately bounded.
@@ -166,8 +190,10 @@ export function createSurfaceView(
     airTables && atmosphereTableFragment,
   )
   mesh.add(atmosphere.mesh)
-  const ownedMaterials: THREE.Material[] = [material]
-  let disposed = false
+  let landTextures: THREE.Texture[] = []
+  let disposed = false,
+    /** The surface's own compilation while it is in flight. */
+    compiling: Promise<unknown> | undefined
   const inverse = new THREE.Quaternion(),
     viewer = new THREE.Vector3()
   function texture(pixels: PlanetPixels['field'], width: number, height: number, weather = false) {
@@ -185,28 +211,67 @@ export function createSurfaceView(
   }
   return {
     mesh,
-    prepare: preparation
-      ? (renderer: THREE.WebGLRenderer, time?: number) => {
-          if (time !== undefined) {
-            weatherSim?.setTime(time)
-            sim?.update(time)
-          }
-          return preparation.prepare(renderer)
-        }
-      : undefined,
+    prepare(renderer: THREE.WebGLRenderer, time?: number) {
+      if (disposed) return Promise.reject(new Error('Surface disposed'))
+      if (time !== undefined) {
+        weatherSim?.setTime(time)
+        sim?.update(time)
+      }
+      // The surface and its air, as the canvas or the system's canvas sky buffer draws them.
+      const compiled = (compiling = compileForTarget(renderer, null, mesh, new THREE.OrthographicCamera()).finally(() => {
+        if (compiling === compiled) compiling = undefined
+      }))
+      return Promise.allSettled([compiled, preparation?.prepare(renderer)]).then(results => {
+        for (const result of results) if (result.status === 'rejected') throw result.reason
+      })
+    },
     cancelPreparation: preparation?.cancel,
     install(data: PlanetPixels) {
       const field = texture(data.field, data.width, data.height, gas)
       uniforms.uField.value = uniforms.uGasWeather.value = field
-      if (data.biomes) uniforms.uBiomes.value = texture(data.biomes, data.width, data.height)
-      // Include the shared lattice in staged destination uploads too.
-      return [
+      sim?.fieldInstalled()
+      if (data.biomes) uniforms.uBiomes.value = baked = texture(data.biomes, data.width, data.height)
+      if (baked && data.biomeWeights) recolour?.install(baked, data.biomeWeights, data.width, data.height)
+      const airTextures = airTables?.install(data) ?? []
+      landTextures = landDetail?.install(data) ?? []
+      return [...textures, noise.texture, ...(noiseCorners ? [noiseCorners.texture] : []), ...airTextures, ...landTextures]
+    },
+    upload(renderer: THREE.WebGLRenderer) {
+      for (const texture of [
         ...textures,
+        ...landTextures,
         noise.texture,
-        ...(noiseCorners ? [noiseCorners.texture] : []),
-        ...(airTables?.install(data) ?? []),
-        ...(landDetail?.install(data) ?? []),
-      ]
+        noiseCorners?.texture,
+        airTables?.uniforms.uAirLut.value,
+        airTables?.uniforms.uAirGround.value,
+      ])
+        if (texture) renderer.initTexture(texture)
+    },
+    restyle(next: PlanetBody, style: PlanetStyle) {
+      // One line per presentation input, each setting what construction sets from the same body and style.
+      if (!isGasBody(next)) {
+        if (isGasBody(body)) return
+        uniforms.uOcean.value.set(next.palette.ocean)
+        setBiomePalette(biomeDetail!.uBiomePalette.value, next)
+        uniforms.uSnow.value.set(next.palette.snow)
+        uniforms.uRock.value.set(next.palette.rock)
+        uniforms.uSand.value.set(next.palette.desert).lerp(SAND, 0.45)
+        // Back to the built palette: the baked map, exactly as built.
+        recoloured = landPaletteChanged(next, body)
+        if (recoloured) recolour!.invalidate()
+        else uniforms.uBiomes.value = baked
+        // New scattering tables come from a worker; the analytic air follows them, so it changes with them.
+        if (airTables) airTables.restyle(style.air)
+        else updateAtmosphere(airUniforms, style.air)
+      } else {
+        const appearance = gasAppearanceUniforms(next)
+        uniforms.uGasPalette!.value = appearance.uGasPalette.value
+        uniforms.uGasSettings!.value = appearance.uGasSettings.value
+        if (uniforms.uGasFlowLab) uniforms.uGasFlowLab.value = gasFlowUniforms(next).uGasFlowLab.value
+        uniforms.uAirScatter.value.set(...gasAir(next.palette).scatter)
+        // The baked colour reads these and the live gas look.
+        sim?.restyle()
+      }
     },
     update(sun: THREE.Vector3, camera: THREE.Camera, time: number) {
       mesh.getWorldQuaternion(inverse).invert()
@@ -230,19 +295,22 @@ export function createSurfaceView(
     dispose() {
       if (disposed) return
       disposed = true
+      airTables?.cancel()
       const releaseInputs = () => {
+        material.dispose()
+        atmosphere.dispose()
+        shape.release()
+        airTables?.release()
         textures.forEach(t => t.dispose())
         landDetail?.dispose()
+        recolour?.dispose()
         noise.release()
         noiseCorners?.release()
       }
-      const settling = preparation?.dispose(releaseInputs)
-      if (!preparation) releaseInputs()
-      ownedMaterials.forEach(m => m.dispose())
-      atmosphere.dispose()
-      airTables?.release()
-
-      shape.release()
+      // Cancel now; inputs outlive every compilation still in flight.
+      const simulating = preparation?.dispose()
+      const settling = simulating || compiling ? Promise.allSettled([simulating, compiling]).then(releaseInputs) : undefined
+      if (!settling) releaseInputs()
       return settling
     },
   }

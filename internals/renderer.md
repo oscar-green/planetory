@@ -57,10 +57,37 @@ with the available cosmetic detail. Ring detail preserves the coarse profile and
 seeded identity. Gas programs do not multiply for solid-only settings.
 
 Gas preparation runs before `ready` resolves, in yielded
-slices with bounded pass counts. Temporary advection targets release after resolve;
-each surface owns its retained mipmapped colour texture. Context loss invalidates
-the texture immediately. Rebuilding waits for interrupted compilation to settle;
+slices with bounded pass counts. After resolve the wind and two of the three
+origin maps are released; each surface keeps its mipmapped colour texture and the
+final origin map (1024×512 RGBA32F, 8 MiB on every tier). That map is all the
+resolve pass needs beyond uniforms and the weather field, so a palette, contrast,
+streaks or haze edit re-runs only resolve (about 1 ms on the GPU, drawn from the
+mesh's `onBeforeRender`) instead of the ~500 ms bake, and matches a fresh build
+exactly. A bake still running reads the new uniforms itself. Context loss
+invalidates the texture immediately. Rebuilding waits for interrupted compilation to settle;
 disposal keeps shader inputs alive until pending compilation settles.
+
+Live edits reach a built surface through one seam, `SurfaceView.restyle(body,
+style)`: it takes a body and style that differ from the built ones only in
+presentation and sets the uniforms construction would set from them, so a live
+edit matches a rebuild. It only touches uniforms, so it works before `install`.
+A colour can be live only if nothing baked (worker maps, field bytes, GPU
+preparation) reads it, or the bake can be redone from what it retains; the deep
+sea colour reaches only `uOcean`, and gas colours redo the gas resolve pass.
+
+Land colours are live through the biome weights. Beside the baked biome colours
+the generator writes the seven weights that mixed them (`Field.biomeWeights`,
+eight bytes a texel, rounded to sum to 255 so a remix stays within a byte of the
+bake). A freshly built surface shows the baked map, so untouched worlds are
+unchanged. After a land palette edit, `restyle` sets the palette uniforms and the
+surface's onBeforeRender draws one full-screen pass mixing the weights with the
+new palette into a render target shaped like the baked map (ice copied from it);
+the weights upload then, and a restored context redraws. Back on the built
+palette it shows the baked map again. Mixing in the main shader instead would add
+bicubic taps to every pixel of every frame; remixing on the CPU costs ~25 ms and
+an upload per edit, which stutters while dragging. Nothing baked reads the land
+colours any more: drainage, lava and sea glow read only ice, and settlements
+read the weights (below).
 
 Solid weather is simulated into a cube texture
 ([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,
@@ -105,6 +132,13 @@ builds a 3D table and a ground-light table per kind of air, and install uploads
 them as half floats shared by every view with the same optics. The limb shell,
 the disc haze, reddened sunlight and skylight all read these tables. Gas giants
 keep the analytic air in [atmosphere.ts](../src/surface/atmosphere.ts).
+Air colour and density are live: `restyle` asks a worker for the new kind's
+tables alone (about 150 ms of pure JS, too long for the main thread) and, when
+they arrive, swaps the lease, the table uniforms and the analytic air uniforms
+in one step. Analytic air still lights clouds, seas and night fill, so it must
+never change ahead of the tables. One request is in flight at a time and only
+the newest air is asked for, so a drag never queues stale builds; the worker
+keeps a few recent tables, not every colour it was shown.
 Fine relief fades out near the limb, where it can no longer be resolved.
 
 Land detail on solid worlds is cosmetic and reads one terrain
@@ -145,7 +179,10 @@ clusters and point lights that keep the baked mean; seen close, metro cores are
 held below white so their fabric shows. `low` draws no point lights. The
 `cityLights` strength stays live, and `cityClustering` reshapes the baked
 light in the shader (packed into cities, or spread into towns, countryside and
-roadsides) without moving a settlement or rebuilding the map.
+roadsides) without moving a settlement or rebuilding the map. Barren ground
+(snow, tundra, rock, desert) is judged from the biome weights, never colours, so
+recolouring the land cannot move a city; `smoothstep(0.6, 1, weight)` per biome
+keeps cities about where the colour test it replaced put them (land maps v5).
 
 Lava is one volcanic system drawn from a lava map baked beside the settlements
 ([lava.ts](../src/surface/lava.ts)). A seeded handful of vents on high ground
@@ -217,7 +254,12 @@ canonical land, water or biomes.
 ## Preparation and ownership
 
 A loader reuses one idle surface worker. Nested helpers split terrain and horizon
-rows and join them byte for byte; failure falls back to one worker. Cache storage
+rows and join them byte for byte; failure falls back to one worker. A new kind of
+air's tables cost about as much as the field, so one helper builds them while the
+rest generate it. After drainage, which every other land map reads, helpers build
+lava, sea glow and horizon bands while the owner settles the world and measures
+relief. Each helper takes one request at a time, posted at once when it is idle:
+a request queued behind a microtask would wait for the owner's own long share. Cache storage
 is optional and bounded, validates full identity and dimensions, and stores copies
 without detaching response buffers. Cancellation settles promises, terminates
 abandoned work and ignores late replies. Invalid generation fails visibly.
@@ -225,12 +267,42 @@ abandoned work and ignores late replies. Invalid generation fails visibly.
 Views own textures and materials while leasing immutable sphere geometry and noise.
 Independent scenes share buffers, never mutable transforms or shadow state. The
 last lease releases shared GPU resources. Preparation yields between
-frames, warms actual targets and retains inputs until compilation settles.
-Context restoration rebuilds GPU readiness. Disposal rejects unfinished readiness.
+frames, warms actual targets and restores the host's target, viewport and
+scissor after each job. Disposal rejects unfinished readiness and retains
+shader inputs until compilation settles or context loss interrupts it.
+
+Preparation starts with the system, not when the worker replies: the surface and
+air programs (as the canvas draws them), the weather bake and the gas wind and
+traces read no worker pixels. Only the gas resolve waits for the installed field.
+The system waits for restoration if the context is lost during preparation and
+repeats the interrupted GPU work. It uploads the installed surface textures
+before `ready`, even if the host has never drawn a frame. While the context is
+available, asynchronous compilation flushes the queued commands. Polling a
+program's parallel-compile status leaves them queued until the next draw or the
+browser's idle flush, about a second later in Chrome.
+
+The first draw must not wait on the GPU. Before `ready` resolves the system
+compiles every scene program asynchronously
+([shaderPreparation.ts](../src/shaderPreparation.ts)), then draws the scene once
+into a small canvas-like buffer and polls a fence until the GPU has finished.
+Linking alone is not enough: the driver builds the pipeline on a program's first
+draw (about 0.4 s for the surface on Metal), and three reads a program's uniforms
+synchronously on its first use, which would wait behind that draw. A shader text
+the driver has never seen still costs that GPU time, during which the browser
+presents no frames, but no script waits for it.
 
 `configurePlanetory` supplies the worker factory. It is read at construction;
 changing it does not affect an existing system. The system owns its scene and disposes every view,
 companion and glow compositor it created.
+
+The lab hosts each planet in an iframe whose address holds only construction
+settings (quality, sky, features off, look parameters). A world edit that needs
+preparing rebuilds inside the visible frame, on the same renderer: a new page,
+context and workers cost about a second and, in dev, hundreds of requests. The
+old system stays drawn and untouched until the next one's `ready`; a newer build
+number cancels it; failure keeps the old one. Changing construction settings
+still prepares a new frame behind the visible one. Edits wait 120 ms after the
+last input, so a moving slider starts one build, not one per event.
 
 ## Blueprint authoring
 

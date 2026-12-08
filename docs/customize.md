@@ -70,7 +70,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `desert` | solid | 0 to 1 | yes | Dry land as canyons, sand seas and salt flats. |
 | `vegetation` | solid | 0 to 1 | yes | How much of the biome map shows plant cover. |
 | `dust` | solid | 0 to 1 | yes | Drifting dust over dry land. |
-| `airDensity` | solid | 0 to 2.5 |  | Thickness of the atmosphere; 1 is Earth-like. |
+| `airDensity` | solid | 0 to 2.5 | yes | Thickness of the atmosphere; 1 is Earth-like. |
 | `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
 | `cityClustering` | solid | 0 to 1 | yes | Low spreads city light across towns and countryside; high packs it into dense cities. |
 | `lava` | solid | 0 to 1 | yes | Volcanoes feeding lava rivers and crusted molten seas; black basalt by day. |
@@ -78,7 +78,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `shallowGlow` | solid | 0 to 1 | yes | Bioluminescent seas fed by the rivers; the shallows colour tints them. |
 | `bands` | gas | 4 to 32, whole |  | Number of cloud bands. |
 | `turbulence` | gas | 0 to 1 |  | How much the bands fold and mix. |
-| `contrast` | gas | 0.5 to 1.5 |  | Contrast between neighbouring bands. |
+| `contrast` | gas | 0.5 to 1.5 | yes | Contrast between neighbouring bands. |
 | `stormCount` | gas | 0 to 10, whole |  | Number of long-lived storms; the seed decides where they sit. |
 | `streaks` | gas | 0 to 1 | yes | Thin streaks and curls along the bands. |
 | `haze` | gas | 0 to 1 | yes | Ice-giant haze that softens the bands. |
@@ -103,8 +103,8 @@ Colours go in `colors` as six-digit sRGB hex, such as `'#13677e'`. Do not conver
 <!-- table: colors -->
 | Body | Live | Rebuild |
 | --- | --- | --- |
-| solid | `shallows`, `tar`, `clouds`, `cities`, `lava` | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle`, `ocean`, `air` |
-| gas |  | `band1`, `band2`, `band3`, `band4`, `storm` |
+| solid | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle`, `ocean`, `shallows`, `tar`, `air`, `clouds`, `cities`, `lava` |  |
+| gas | `band1`, `band2`, `band3`, `band4`, `storm` |  |
 | any | `sun`, `moons` |  |
 <!-- /table -->
 

@@ -25,10 +25,17 @@ function continent(moisture: number) {
   return { field, biomes }
 }
 
-function settle(moisture: number) {
-  const { field, biomes } = continent(moisture)
+/** Biome weights of one biome everywhere (`BIOMES` order), or none. */
+function weightsOf(biome?: number) {
+  const weights = new Uint8Array(WIDTH * HEIGHT * 8)
+  if (biome !== undefined) for (let i = biome; i < weights.length; i += 8) weights[i] = 255
+  return weights
+}
+
+function settle(moisture: number, weights = weightsOf(), biomes = continent(moisture).biomes) {
+  const { field } = continent(moisture)
   const { rivers, smooth } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 3)
-  return { field, ...buildSettlements({ field, biomes, rivers, smooth, width: WIDTH, height: HEIGHT, sea: SEA, seed: 3 }) }
+  return { field, ...buildSettlements({ field, biomes, weights, rivers, smooth, width: WIDTH, height: HEIGHT, sea: SEA, seed: 3 }) }
 }
 
 test('settlements light wet land with towns and roads, and are deterministic', () => {
@@ -55,6 +62,14 @@ test('deserts stay dark', () => {
     return sum
   }
   assert.ok(total(settle(0.05).map) < total(settle(0.6).map) * 0.05)
+  // Barren biomes come from the weights: wet snowfields (0) stay dark, wet grassland (4) does not.
+  assert.ok(total(settle(0.6, weightsOf(4)).map) > total(settle(0.6).map) * 0.9)
+  assert.equal(total(settle(0.6, weightsOf(0)).map), 0)
+})
+
+test('biome colours do not move settlements', () => {
+  const recoloured = new Uint8Array(WIDTH * HEIGHT * 4).map((_, i) => (i % 4 === 3 ? 0 : (i * 37) & 255))
+  assert.deepEqual(settle(0.6, weightsOf(4), recoloured).map, settle(0.6, weightsOf(4)).map)
 })
 
 test('small islands are not left dark by regional development', () => {
@@ -76,7 +91,7 @@ test('small islands are not left dark by regional development', () => {
       field[i + 1] = Math.round(0.6 * 255)
     }
   const { rivers, smooth } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 5)
-  const { map } = buildSettlements({ field, biomes, rivers, smooth, width: WIDTH, height: HEIGHT, sea: SEA, seed: 5 })
+  const { map } = buildSettlements({ field, biomes, weights: weightsOf(), rivers, smooth, width: WIDTH, height: HEIGHT, sea: SEA, seed: 5 })
   for (const island of islands) {
     const cx = Math.floor((island.lon / (Math.PI * 2) + 0.5) * WIDTH),
       cy = Math.floor((island.lat / Math.PI + 0.5) * HEIGHT)

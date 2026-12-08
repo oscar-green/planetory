@@ -322,7 +322,7 @@ export async function run({ browser, origin, artifacts }) {
     expect(inset.right).toBeGreaterThanOrEqual(5)
     expect(inset.bottom).toBeGreaterThanOrEqual(12)
     await expect(page.locator('.wz-next')).toBeInViewport({ ratio: 1 })
-    await expect(page.getByRole('tab')).toHaveCount(0)
+    await expect(page.locator('#wizard').getByRole('tab')).toHaveCount(0)
     await page.locator('.wz-tech-toggle').click()
     await expect(page.locator('.wz-tech-toggle')).toHaveAttribute('aria-expanded', 'false')
     await expect(tech.locator('dt').first()).toBeHidden()

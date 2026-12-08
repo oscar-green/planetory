@@ -3,7 +3,7 @@ import { seedFor } from '../generator/noise.js'
 import { CYCLONE_SLOTS, cyclones } from './clouds.js'
 import { surfaceNoiseLookup } from './detailNoise.js'
 import { createFramePreparation } from '../framePreparation.js'
-import { compileForTarget } from '../shaderPreparation.js'
+import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
 
 /*
  * Simulated weather: clouds are rendered into a cube map by a few GPU passes
@@ -449,15 +449,13 @@ export function createWeatherSim(options: {
       if (disposed || renderer.getContext().isContextLost()) return
       bind(renderer)
       const index = Math.floor(time / SNAPSHOT_SECONDS)
-      const previous = renderer.getRenderTarget(),
-        previousFace = renderer.getActiveCubeFace(),
-        previousLevel = renderer.getActiveMipmapLevel(),
-        autoClear = renderer.autoClear
       const complete = (i: number) => {
         const slot = slots[modulo(i, slots.length)]
         return slot.index === i && slot.faces === 6
       }
       if (velocityFaces < 6 || ![index, index + 1, index + 2].every(complete)) {
+        const restore = preserveRenderTarget(renderer)
+        const autoClear = renderer.autoClear
         renderer.autoClear = false
         try {
           for (const end = Math.min(6, velocityFaces + faces); velocityFaces < end; velocityFaces++)
@@ -468,7 +466,7 @@ export function createWeatherSim(options: {
           advance(renderer, index + 2, 1)
         } finally {
           renderer.autoClear = autoClear
-          renderer.setRenderTarget(previous, previousFace, previousLevel)
+          restore()
         }
       }
       const mix = time / SNAPSHOT_SECONDS - index

@@ -165,11 +165,14 @@ function columns(table: ColumnTable, top: number, r: number, mu: number, out: nu
     j0 = Math.min(table.mu - 2, Math.floor(y)),
     fx = x - i0,
     fy = y - j0
+  const data = table.data,
+    near = (i0 * table.mu + j0) * 3,
+    far = near + table.mu * 3
   for (let c = 0; c < 3; c++) {
-    const a = table.data[(i0 * table.mu + j0) * 3 + c],
-      b = table.data[(i0 * table.mu + j0 + 1) * 3 + c],
-      d = table.data[((i0 + 1) * table.mu + j0) * 3 + c],
-      e = table.data[((i0 + 1) * table.mu + j0 + 1) * 3 + c]
+    const a = data[near + c],
+      b = data[near + 3 + c],
+      d = data[far + c],
+      e = data[far + 3 + c]
     out[c] = (a * (1 - fy) + b * fy) * (1 - fx) + (d * (1 - fy) + e * fy) * fx
   }
 }
@@ -194,6 +197,7 @@ export function buildAirTables(o: AirOptics): AirTables {
     HM = H * o.mieHeight,
     ozoneCentre = 3.1 * H,
     ozoneWidth = 1.4 * H,
+    ozoneNorm = ozoneWidth * Math.sqrt(Math.PI),
     top = p.top
   const sun = [0, 0, 0],
     result = [0, 0, 0, 0]
@@ -237,7 +241,7 @@ export function buildAirTables(o: AirOptics): AirTables {
       const h = Math.sqrt(x * x + y * y + z * z) - 1
       const dr = Math.exp(-h / H) / H,
         dm = Math.exp(-h / HM) / HM,
-        dOz = Math.exp(-(((h - ozoneCentre) / ozoneWidth) ** 2)) / (ozoneWidth * Math.sqrt(Math.PI))
+        dOz = Math.exp(-(((h - ozoneCentre) / ozoneWidth) ** 2)) / ozoneNorm
       const glowAt = h > 3 * H && h < 9 * H ? Math.exp(-(((h - 6 * H) / (0.5 * H)) ** 2)) * glow : 0
       // Transmittance to the viewer up to the middle of this step.
       const m = mieExt * dm * dt,

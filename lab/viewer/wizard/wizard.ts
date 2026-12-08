@@ -333,6 +333,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     raf = 0,
     isOpen = false
   let reveal: { start: number; ready?: number; left?: boolean } | undefined
+  let editorError: string | undefined
   /** Smoothed globe radius on the plate (it shrinks to fit orbits). */
   let radius = 0
   /** The layer button under the pointer or keyboard focus, highlighted on the canvas. */
@@ -993,7 +994,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     const world = address.world
     layersButton.hidden = step.id === 'layers'
     controls.classList.toggle('first', step.id === 'seed')
-    card.hidden = step.id === 'reveal'
+    card.hidden = step.id === 'reveal' && !editorError
     const tech = techFor(step.id, worldKind(world.kind)!.body)
     const phone = phoneLayout.matches
     root.classList.toggle('wz-phone', phone)
@@ -1005,6 +1006,28 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     }
     if (step.id === 'reveal') {
       card.replaceChildren()
+      if (editorError) {
+        card.append(
+          el('h2', { text: 'Planet preparation failed' }),
+          el('p', { class: 'wz-body', role: 'alert', text: editorError }),
+          el(
+            'div',
+            { class: 'wz-nav' },
+            button(
+              'Retry',
+              'next',
+              () => {
+                editorError = undefined
+                editor.prepare(world)
+                renderCard()
+                invalidate()
+              },
+              { class: 'primary wz-next' },
+            ),
+          ),
+        )
+        sizeCard()
+      }
       return
     }
     fillCard(card, steps, k, world, phone, phone && techTab)
@@ -1848,6 +1871,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
 
   /* ------------------------------------------------------------- reveal --- */
   function startReveal() {
+    editorError = undefined
     reveal = { start: performance.now() }
     metrics.curl = []
     metrics.curlDraw = []
@@ -1929,6 +1953,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       }
     }
     if (T < 1) return true
+    if (editorError) return false
     // Hold on the globe until the editor shows the planet, then cross-fade to it.
     const ready = editor.ready(address.world)
     if (ready && !reveal.left) {
@@ -2003,6 +2028,12 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       if (push) history.pushState(null, '', url(next))
       enter(previous, left)
       if (reveal && previous === 'reveal') reveal = { start: performance.now() }
+    },
+    preparationFailed(error: string) {
+      if (!isOpen || address?.step !== 'reveal') return
+      editorError = error
+      renderCard()
+      invalidate()
     },
     hide() {
       if (styleDialog.open) styleDialog.close()

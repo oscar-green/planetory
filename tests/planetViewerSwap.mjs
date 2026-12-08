@@ -15,30 +15,111 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&view=wide', origin))
     await settled()
     // Another kind leaves the visible planet untouched until the new one is ready: no moons, rings, colours or light first.
-    let open
-    const held = new Promise(resolve => {
-      open = resolve
-    })
-    await page.route('**/lab/planet-viewer-frame.html?**', async route => {
-      await held
-      await route.continue().catch(() => {})
-    })
-    await page.locator('details[data-section="world"] summary').click()
+    // Only the world changes, so the visible frame builds it in place; hold each finished build there before it swaps.
+    const shown = await page.locator('iframe').elementHandle()
+    const inside = await shown.contentFrame()
+    const hold = fail =>
+      inside.evaluate(fail => {
+        window.held = []
+        window.holdSwap = { then: (resolve, reject) => window.held.push(fail ? () => reject(new Error(fail)) : resolve) }
+      }, fail)
+    const heldCount = count => inside.waitForFunction(count => window.held.length === count, count, { timeout: 120000 })
+    await hold()
+    await page.locator('#tab-world').click()
     // After the first planet's fade-in, without the badge and caption over the stage.
     await page.waitForTimeout(600)
-    const picture = () => page.locator('#frames').screenshot({ style: '#preparing, .caption { visibility: hidden !important }' })
+    const picture = () =>
+      page.locator('#frames').screenshot({ style: '#preparing, .caption, .transport { visibility: hidden !important }' })
     const still = await picture()
+    const builds = Number(await page.locator('body').getAttribute('data-build'))
     await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
     await expect(page.locator('#preparing')).toBeVisible()
-    await page.waitForTimeout(600)
+    await heldCount(1)
     expect(await imageDifference(page, still, await picture())).toBeLessThan(0.002)
-    open()
+    // A newer world supersedes the held one, which must never swap in, even when it is let go last.
+    await page.getByRole('radio', { name: 'Ice giant', exact: true }).click()
+    await heldCount(2)
+    expect(await imageDifference(page, still, await picture())).toBeLessThan(0.002)
+    await inside.evaluate(() => window.held[1]())
     await settled()
-    await page.unroute('**/lab/planet-viewer-frame.html?**')
-    expect(await imageDifference(page, still, await picture())).toBeGreaterThan(0.5)
+    const iceGiant = await picture()
+    expect(await imageDifference(page, still, iceGiant)).toBeGreaterThan(0.5)
+    await inside.evaluate(() => window.held[0]())
+    await page.waitForTimeout(600)
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+    expect(Number(await page.locator('body').getAttribute('data-build'))).toBe(builds + 2)
+    expect(await shown.evaluate(el => el.isConnected)).toBe(true)
+    // A build that fails in place keeps the planet on screen and reports why.
+    await hold('Injected in-place failure')
+    await page.getByRole('radio', { name: 'Continents', exact: true }).click()
+    await heldCount(1)
+    await inside.evaluate(() => window.held[0]())
+    await expect(page.locator('#status')).toContainText('Injected in-place failure')
+    await settled()
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+    expect(await shown.evaluate(el => el.isConnected)).toBe(true)
+    // A render failure after ready still reports the error and keeps the previous system.
+    await hold()
+    await page.getByRole('radio', { name: 'Hot desert', exact: true }).click()
+    await heldCount(1)
+    await inside.evaluate(async () => {
+      const { inspectFrame } = await import('/lab/viewer/frame.ts')
+      const { renderer } = inspectFrame()
+      const render = renderer.render
+      renderer.render = function (scene, camera) {
+        if (scene.getObjectByName('solid-planet')) {
+          renderer.render = render
+          throw new Error('Injected first draw failure')
+        }
+        return render.call(this, scene, camera)
+      }
+      window.held[0]()
+    })
+    await expect(page.locator('#status')).toContainText('Injected first draw failure')
+    await settled()
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+
+    // Cancel and release the candidate in the same JavaScript task. A queued
+    // controls message alone cannot cancel the ready continuation in time.
+    await hold()
+    await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
+    await heldCount(1)
+    const staleReady = await page.evaluate(async () => {
+      const frame = document.querySelector('#frames iframe')
+      const module = await frame.contentWindow.eval("import('/lab/viewer/frame.ts')")
+      const prior = module.inspectFrame().system
+      const continents = Array.from(document.querySelectorAll('[role=radio]')).find(button => button.textContent.trim() === 'Continents')
+      continents.click()
+      frame.contentWindow.held[0]()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      return module.inspectFrame().system !== prior
+    })
+    expect(staleReady).toBe(false)
+    await heldCount(2)
+    await inside.evaluate(() => window.held[1]())
+    await settled()
+    // A renderer setting can supersede an in-frame build without letting it draw.
+    await hold()
+    await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
+    await heldCount(1)
+    const switchedEarly = await page.evaluate(async () => {
+      const frame = document.querySelector('#frames iframe')
+      const module = await frame.contentWindow.eval("import('/lab/viewer/frame.ts')")
+      const old = module.inspectFrame().system
+      const quality = document.querySelector('[aria-label="Quality"]')
+      const medium = Array.from(quality.querySelectorAll('button')).find(button => button.textContent.trim() === 'Medium')
+      medium.click()
+      frame.contentWindow.held[0]()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      return module.inspectFrame().system !== old
+    })
+    expect(switchedEarly).toBe(false)
+    await settled()
+    expect(await shown.evaluate(el => el.isConnected)).toBe(false)
+    expect(await page.locator('#frames iframe').getAttribute('src')).toContain('quality=medium')
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&zoom=2.4', origin))
     await settled()
-    await page.locator('details[data-section="features"] summary').click()
+    await page.locator('#tab-land').click()
     // Sample actual visible canvas pixels every paint, not just iframe presence.
     await page.evaluate(() => {
       window.swapSamples = []
@@ -80,10 +161,6 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 10, { steps: 4 })
     await page.mouse.up()
     await page.mouse.wheel(0, -20)
-    await page.locator('#time').evaluate(input => {
-      input.value = '10010'
-      input.dispatchEvent(new Event('input'))
-    })
     await page.waitForTimeout(300)
     expect(
       await imageDifference(page, before.toString('base64'), (await page.locator('#frames').screenshot()).toString('base64')),
@@ -104,7 +181,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     })
     await expect(page.locator('#speed').locator('xpath=ancestor::div[contains(@class,"control")]').locator('output')).toHaveText('1×')
     await page.getByRole('button', { name: 'Play', exact: true }).click()
-    await expect.poll(async () => Number(await page.locator('#time').inputValue())).toBeGreaterThan(10010)
+    await expect.poll(() => Number(new URL(page.url()).searchParams.get('time'))).toBeGreaterThan(10000)
     release()
     await settled()
     await page.getByRole('button', { name: 'Pause', exact: true }).click()

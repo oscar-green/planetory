@@ -22,8 +22,10 @@ export async function change(host, next) {
 
 ## Live or rebuild
 
-- Live: spin, tilt, sun position, moons, rings, the strength fields, and the cloud, lava, tar, shallows, city and sunlight colours. The [field tables](customize.md#number-fields) mark each one.
-- Rebuild: seed, kind, style, liquid, climate, plates, air and terrain colours. Also `quality` and `sky`, which are options, not world fields.
+- Live: spin, tilt, sun position, moons, rings, the strength fields, air density, gas band contrast, and every colour. The [field tables](customize.md#number-fields) mark each one.
+- Rebuild: seed, kind, style, liquid, climate and plates. Also `quality` and `sky`, which are options, not world fields.
+
+A new atmosphere colour or air density shows a moment later (about 0.2 s), once a worker has built its scattering tables. The old air stays on screen until then. If the request fails, the old air stays visible and a subsequent edit can retry.
 
 `canApply(next)` is conservative. It can ask for a rebuild when an override equals the default. It returns false after disposal.
 

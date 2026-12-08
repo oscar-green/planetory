@@ -37,6 +37,15 @@ export function atmosphereUniforms(air: PlanetAir) {
   }
 }
 
+/** Writes `air` into uniforms made by `atmosphereUniforms`, which the surface and its limb share. */
+export function updateAtmosphere(uniforms: ReturnType<typeof atmosphereUniforms>, air: PlanetAir) {
+  uniforms.uAirScatter.value.set(...air.scatter)
+  uniforms.uAirTwilight.value.set(...air.twilight)
+  uniforms.uAirDensity.value = air.density
+  uniforms.uAirHeight.value = air.height
+  uniforms.uShellScale.value = atmosphereShellScale(air)
+}
+
 /*
  * In planet radii, a view ray's closest approach to the centre fixes its
  * optical depth analytically: an exponential profile for rays that miss the

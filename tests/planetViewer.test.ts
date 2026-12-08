@@ -61,15 +61,26 @@ test('live edits keep the prepared frame; generator edits and compare need a new
     'c.sun=ffd0a0',
     'rings=1.3:2:0.6:c8b89a',
     'c.clouds=ff0000',
+    'c.air=ff0000&airDensity=1.5',
+    'c.forest=ff0000&c.snow=00ff00',
   ])
     assert.equal(preparationKey(readSettings(`?kind=continents&seed=5&${live}`)), key, live)
-  for (const rebuilt of ['seed=6', 'seaLevel=0.6', 'c.forest=ff0000', 'c.air=ff0000', 'quality=low', 'off=weather', 'p.snow=0.5', 'sky=0'])
+  for (const rebuilt of ['seed=6', 'seaLevel=0.6', 'warmth=0.6', 'quality=low', 'off=weather', 'p.snow=0.5', 'sky=0'])
     assert.notEqual(preparationKey(readSettings(`?kind=continents&${rebuilt.startsWith('seed') ? '' : 'seed=5&'}${rebuilt}`)), key, rebuilt)
   assert.notEqual(preparationKey(base, true), key)
   const compare = new URLSearchParams(frameQuery({ ...base, parameters: { snow: 0.5 } }, true))
   assert.equal(compare.get('planetOff'), PLANET_FEATURES.map(f => f.id).join(','))
   assert.equal(compare.has('p.snow'), false)
   assert.equal(preparationKey({ ...base, time: 9999, zoom: 3, orientation: [0, 1, 0, 0] }), key)
+})
+
+test('preparation keys survive history navigation after editing fields out of schema order', () => {
+  const base = defaults()
+  base.world.moisture = 0.6
+  base.world.warmth = 0.8
+  const replay = readSettings(settingsQuery(base).toString())
+  assert.deepEqual(replay.world, base.world)
+  assert.equal(preparationKey(replay), preparationKey(base))
 })
 
 test('orientation sharing normalizes valid quaternions and rejects degenerate inputs', () => {

@@ -2,8 +2,8 @@ import { configuredSurfaceWorker } from '../runtime.js'
 import { crossOriginWorker } from '../crossOrigin.js'
 import { planetBodyKey, type PlanetBody } from '../generator/body.js'
 import { validPlanetReply, type PlanetPixels } from './data.js'
-import type { SurfaceRequest, SurfaceTiming } from './workerRuntime.js'
-import { validAirTables, type PlanetAir } from './airTables.js'
+import type { AirReply, AirRequest, SurfaceRequest, SurfaceTiming } from './workerRuntime.js'
+import { airOptics, airOpticsKey, validAirTables, type PlanetAir } from './airTables.js'
 
 // Reuse the warmed worker from one planet to the next. Keep only one idle worker.
 let idle: Worker | undefined
@@ -99,8 +99,12 @@ export function requestPlanetPixelsTimed(body: PlanetBody, air?: PlanetAir) {
   )
   return { ...request, timing: () => timing }
 }
-
-/** Additional air optics for a shared field; never regenerates geography or land maps. */
-export function requestPlanetAir(air: PlanetAir) {
-  return requestPixels({ kind: 'air', air }, validAirTables)
+/** Only the scattering tables of `air`, for a live air edit on a built surface. */
+export function requestAirTables(air: PlanetAir) {
+  const key = airOpticsKey(airOptics(air)),
+    input: AirRequest = { kind: 'air', air }
+  return requestPixels<AirReply>(input, (value): value is AirReply => {
+    const reply = value as AirReply | undefined
+    return reply?.key === key && validAirTables(reply.tables)
+  })
 }
