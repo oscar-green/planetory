@@ -3,6 +3,7 @@ import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createServer } from 'vite'
+import { run as land } from './planetLandRecolour.mjs'
 import { run as editor } from './planetViewer.mjs'
 import { run as wizard } from './planetWizard.mjs'
 
@@ -11,7 +12,7 @@ const option = name => args[args.indexOf(name) + 1]
 const only = args.includes('--only') ? option('--only') : undefined
 const gpu = args.includes('--gpu')
 const repeat = args.includes('--repeat') ? Number(option('--repeat')) : 1
-const checks = { wizard, editor, zoom: checkViewerZoom }
+const checks = { wizard, editor, land, zoom: checkViewerZoom }
 if (only && !(only in checks)) throw new Error(`Unknown browser check: ${only}`)
 if (!Number.isInteger(repeat) || repeat < 1) throw new Error('Repeat must be a positive integer')
 const server = await createServer({ server: { port: 5354, strictPort: true, open: false } })
