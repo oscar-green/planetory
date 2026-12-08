@@ -449,10 +449,6 @@ export function createWeatherSim(options: {
       if (disposed || renderer.getContext().isContextLost()) return
       bind(renderer)
       const index = Math.floor(time / SNAPSHOT_SECONDS)
-      const previous = renderer.getRenderTarget(),
-        previousFace = renderer.getActiveCubeFace(),
-        previousLevel = renderer.getActiveMipmapLevel(),
-        autoClear = renderer.autoClear
       const complete = (i: number) => {
         const slot = slots[modulo(i, slots.length)]
         return slot.index === i && slot.faces === 6

@@ -8,11 +8,15 @@ export function preserveRenderTarget(renderer: THREE.WebGLRenderer) {
   const gl = renderer.getContext()
   // The canvas restores the renderer's settings itself. With a target bound,
   // setViewport/setScissor can override that target's defaults for this binding.
-  if (!target) return () => renderer.setRenderTarget(null, face, level)
+  if (!target)
+    return () => {
+      if (!gl.isContextLost()) renderer.setRenderTarget(null, face, level)
+    }
   const viewport = renderer.getCurrentViewport(new THREE.Vector4())
   const scissor = new THREE.Vector4().fromArray(gl.getParameter(gl.SCISSOR_BOX))
   const scissorTest = gl.isEnabled(gl.SCISSOR_TEST)
   return () => {
+    if (gl.isContextLost()) return
     if (viewport.equals(target.viewport) && scissor.equals(target.scissor) && scissorTest === target.scissorTest) {
       renderer.setRenderTarget(target, face, level)
       return
@@ -56,8 +60,16 @@ export function compileForTarget(
       return Promise.resolve(object)
     }
     const compiled = renderer.compileAsync(object, camera, scene)
+    // Three polls the program until it is ready or its material is disposed.
+    // A lost context cannot finish compiling. Let the owner release its inputs.
+    let lost!: () => void
+    const interrupted = new Promise<never>((_, reject) => {
+      lost = () => reject(new Error('Shader preparation context lost'))
+      renderer.domElement.addEventListener('webglcontextlost', lost, { once: true })
+      if (gl.isContextLost()) lost()
+    })
     if (!gl.isContextLost()) gl.flush()
-    return compiled
+    return Promise.race([compiled, interrupted]).finally(() => renderer.domElement.removeEventListener('webglcontextlost', lost))
   } finally {
     restore()
   }

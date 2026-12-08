@@ -267,8 +267,9 @@ abandoned work and ignores late replies. Invalid generation fails visibly.
 Views own textures and materials while leasing immutable sphere geometry and noise.
 Independent scenes share buffers, never mutable transforms or shadow state. The
 last lease releases shared GPU resources. Preparation yields between
-frames, warms actual targets and retains inputs until compilation settles.
-Context restoration rebuilds GPU readiness. Disposal rejects unfinished readiness.
+frames, warms actual targets and restores the host's target, viewport and
+scissor after each job. Disposal rejects unfinished readiness and retains
+shader inputs until compilation settles or context loss interrupts it.
 
 Preparation starts with the system, not when the worker replies: the surface and
 air programs (as the canvas draws them), the weather bake and the gas wind and
