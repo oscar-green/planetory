@@ -33,6 +33,7 @@
     "lint": "eslint src lab tests scripts examples docs/.vitepress *.mjs --max-warnings 0 && prettier --check \"{src,lab,tests,scripts,examples,docs/.vitepress,theme}/**/*.{ts,js,mjs,css}\" \"*.mjs\"",
     "format": "prettier --write \"{src,lab,tests}/**/*.{ts,mjs,css}\" \"*.mjs\"",
     "test": "vitest run",
+    "bench:lab": "node tests/labEditBench.mjs",
     "test:browser": "node tests/browser.mjs && node tests/docs-browser.mjs && node tests/hosting.mjs",
     "prepack": "npm run build",
     "docs:generate": "node scripts/docs.mjs",
