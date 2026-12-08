@@ -242,10 +242,15 @@ export function createPlanetSystem(
 
   let disposal: Promise<void> | undefined
   const request = requestPlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
+  // Programs, targets and bakes that need no worker pixels run while the worker works.
+  const preparing = Promise.resolve().then(() => view.prepare(renderer, 0))
+  preparing.catch(() => {})
   const ready = request.data.then(async data => {
     if (disposal) throw new Error('Planet preparation cancelled')
     view.install(data)
-    if (view.prepare) await view.prepare(renderer, 0)
+    // Again once installed: a no-op unless a context lost meanwhile cancelled or reset that work.
+    await preparing.catch(() => {})
+    await view.prepare(renderer)
     await prepareLookMaps(planet, body)
     if (disposal) throw new Error('Planet preparation cancelled')
     planet.visible = true

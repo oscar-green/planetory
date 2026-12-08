@@ -228,6 +228,14 @@ last lease releases shared GPU resources. Preparation yields between
 frames, warms actual targets and retains inputs until compilation settles.
 Context restoration rebuilds GPU readiness. Disposal rejects unfinished readiness.
 
+Preparation starts with the system, not when the worker replies: the surface and
+air programs (as the canvas draws them), the weather bake and the gas wind and
+traces read no worker pixels. Only the gas resolve waits for the installed field.
+Once installed, the system prepares again; that is free unless a lost context reset
+the work meanwhile. Every compile flushes: polling a program's parallel-compile
+status does not, and a context that has drawn nothing can otherwise leave the
+commands unsent until the browser's idle flush, about a second later in Chrome.
+
 `configurePlanetory` supplies the worker factory. It is read at construction;
 changing it does not affect an existing system. The system owns its scene and disposes every view,
 companion and glow compositor it created.
