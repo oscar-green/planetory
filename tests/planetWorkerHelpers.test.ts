@@ -5,8 +5,20 @@ import { parsePlanetBody } from '../src/generator/body.js'
 import type { PlanetDefinition } from '../src/generator/definition.js'
 import { generatePlanetPixels } from '../src/generator/surfaceField.js'
 import { buildLandMaps, LIGHT_TILE_HEIGHT, LIGHT_WIDTH, type LandMaps } from '../src/surface/landMaps.js'
-import { solidAirTables } from '../src/surface/airTables.js'
+import { airOptics, airOpticsKey, solidAirTables } from '../src/surface/airTables.js'
+import type { AirReply } from '../src/surface/workerRuntime.js'
 vi.mock('../src/surface/cache.js', () => ({ readSurfaceCache: async () => undefined, writeSurfaceCache: async () => {} }))
+const airBuild = vi.hoisted(() => ({ fail: false }))
+vi.mock('../src/surface/airTables.js', async original => {
+  const air = await original<typeof import('../src/surface/airTables.js')>()
+  return {
+    ...air,
+    solidAirTables: (input: Parameters<typeof solidAirTables>[0]) => {
+      if (airBuild.fail) throw new Error('Air table build failed')
+      return air.solidAirTables(input)
+    },
+  }
+})
 
 /**
  * A nested helper: its own instance of the worker runtime, answering on a later task with
@@ -15,6 +27,7 @@ vi.mock('../src/surface/cache.js', () => ({ readSurfaceCache: async () => undefi
 const made: Helper[] = []
 let instances = 0
 let failOn: string | undefined
+let truncateHorizons = false
 class Helper {
   onmessage: ((event: { data: unknown }) => void) | null = null
   onerror: (() => void) | null = null
@@ -47,6 +60,8 @@ class Helper {
   postMessage(message: { kind: string }, options?: StructuredSerializeOptions) {
     // A helper that crashes on one kind of request.
     if (message.kind === failOn) return void setTimeout(() => this.onerror?.())
+    if (message.kind === 'horizons' && truncateHorizons)
+      return void setTimeout(() => this.onmessage?.({ data: { band: new Uint8Array(4) } }))
     const data = structuredClone(message, options)
     void this.inbox.then(deliver => setTimeout(() => deliver(data)))
   }
@@ -60,26 +75,33 @@ beforeEach(() => {
   vi.resetModules()
   made.length = 0
   failOn = undefined
+  truncateHorizons = false
+  airBuild.fail = false
 })
 afterEach(() => vi.unstubAllGlobals())
 
 const body = getPlanetBody('arid')
 const air = planetStyle(body).air!
 /** Two requests to a fresh worker on nine cores: the first takes one helper for the new air. */
-async function requestTwice() {
+async function requestTwice(makeHelper = () => new Helper()) {
+  const { owner, replies } = await installOwner(makeHelper)
+  await owner.onmessage({ data: { kind: 'surface', body, air } })
+  await owner.onmessage({ data: { kind: 'surface', body, air } })
+  return replies
+}
+
+async function installOwner(makeHelper = () => new Helper()) {
   const replies: Reply[] = []
   const owner = {
     onmessage: async (_event: { data: unknown }) => {},
-    postMessage: (reply: Reply) => replies.push(reply),
+    postMessage: (reply: Reply, options?: StructuredSerializeOptions) => replies.push(structuredClone(reply, options)),
     navigator: { hardwareConcurrency: 9 },
   }
   vi.stubGlobal('self', owner)
   vi.stubGlobal('Worker', Helper)
   const runtime = await import('../src/surface/workerRuntime.js')
-  runtime.installPlanetSurfaceWorker(() => new Helper() as unknown as Worker)
-  await owner.onmessage({ data: { kind: 'surface', body, air } })
-  await owner.onmessage({ data: { kind: 'surface', body, air } })
-  return replies
+  runtime.installPlanetSurfaceWorker(() => makeHelper() as unknown as Worker)
+  return { owner, replies }
 }
 /** Field, land maps and air on one thread. */
 function reference() {
@@ -124,3 +146,46 @@ test.each(['tables', 'lava'])(
     assertSame(replies, reference())
   },
 )
+
+test('a factory that fails after starting a helper releases it and falls back', { timeout: 60_000 }, async () => {
+  const replies = await requestTwice(() => {
+    if (made.length) throw new Error('Second helper could not start')
+    return new Helper()
+  })
+  expect(made.map(helper => helper.terminate.mock.calls.length)).toEqual([1])
+  expect(replies.map(reply => reply.timing.helpers)).toEqual([0, 0])
+  assertSame(replies, reference())
+})
+
+test('a truncated horizon reply falls back instead of caching an incomplete map', { timeout: 60_000 }, async () => {
+  truncateHorizons = true
+  const replies = await requestTwice()
+  expect(Buffer.compare(replies[0].data.land.light, reference().land.light)).toBe(0)
+  expect(made.map(helper => helper.terminate.mock.calls.length)).toEqual(Array(8).fill(1))
+  expect(replies.map(reply => reply.timing.helpers)).toEqual([7, 0])
+})
+
+test('a failed air build can be retried on the same owner', { timeout: 60_000 }, async () => {
+  const { owner, replies } = await installOwner()
+  airBuild.fail = true
+  failOn = 'tables'
+  await owner.onmessage({ data: { kind: 'surface', body, air } })
+  expect(replies[0]).toEqual({ error: 'Air table build failed' })
+  airBuild.fail = false
+  await owner.onmessage({ data: { kind: 'air', air } })
+  const live = (replies[1] as unknown as { data?: AirReply }).data
+  expect(live?.key).toBe(airOpticsKey(airOptics(air)))
+  assert.deepEqual(live?.tables, solidAirTables(air))
+})
+
+test('a live air edit can reply while a surface is building on the same owner', { timeout: 60_000 }, async () => {
+  const { owner, replies } = await installOwner()
+  const surface = owner.onmessage({ data: { kind: 'surface', body, air } })
+  const edit = { ...air, scatter: [1, 0.5, 0.25] as const }
+  await owner.onmessage({ data: { kind: 'air', air: edit } })
+  const live = (replies[0] as unknown as { data?: AirReply }).data
+  expect(live?.key).toBe(airOpticsKey(airOptics(edit)))
+  assert.deepEqual(live?.tables, solidAirTables(edit))
+  await surface
+  assertSame([replies[1]], reference())
+})

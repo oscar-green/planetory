@@ -2,10 +2,10 @@
 import { crossOriginWorker } from '../crossOrigin.js'
 import { isGasBody, parsePlanetBody, type PlanetBody } from '../generator/body.js'
 import type { PlanetDefinition } from '../generator/definition.js'
-import { assembleBands, FIELD_HEIGHT, generateBand, generatePlanetPixels, type FieldBand } from '../generator/surfaceField.js'
+import { assembleBands, FIELD_HEIGHT, FIELD_WIDTH, generateBand, generatePlanetPixels, type FieldBand } from '../generator/surfaceField.js'
 import { terrainPlan, type TerrainPlan } from '../generator/tectonic.js'
 import type { PlanetPixels } from './data.js'
-import { airOptics, airOpticsKey, solidAirTables, type PlanetAir } from './airTables.js'
+import { airOptics, airOpticsKey, solidAirTables, validAirTables, type PlanetAir } from './airTables.js'
 import { readSurfaceCache, writeSurfaceCache } from './cache.js'
 import {
   assembleLight,
@@ -72,7 +72,7 @@ function startHelpers(count: number) {
             new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }),
         )
     } catch {
-      helpersFailed = true
+      dropHelpers()
     }
   return helpersFailed ? [] : helpers.slice(0, count)
 }
@@ -88,6 +88,29 @@ let bandTime = 0
 // One request at a time per helper: a request for a busy helper waits for the one before
 // it; an idle helper gets it at once, before this worker carries on with its own share.
 const queues = new WeakMap<Worker, Promise<unknown>>()
+const bytes = (value: unknown, length: number) => value instanceof Uint8Array && value.length === length
+
+function validBand(request: HelperRequest, value: unknown) {
+  switch (request.kind) {
+    case 'tables':
+      return validAirTables(value)
+    case 'lava':
+      return bytes(value, request.input.width * request.input.height * 3)
+    case 'glow':
+      return bytes(value, request.input.tileWidth * request.input.tileHeight * 4)
+    case 'horizons':
+      return bytes(value, (request.end - request.first) * LIGHT_WIDTH * 4 * 2)
+    case 'band': {
+      const band = value as FieldBand | undefined
+      if (band?.first !== request.first || band.end !== request.end) return false
+      const size = (request.end - request.first) * FIELD_WIDTH * 4
+      return isGasBody(request.body)
+        ? band.field instanceof Uint16Array && band.field.length === size
+        : bytes(band.field, size) && bytes(band.biomes, size) && bytes(band.biomeWeights, size * 2)
+    }
+  }
+}
+
 function band<T>(worker: Worker, request: HelperRequest) {
   const before = queues.get(worker)
   const result = before ? before.then(() => post<T>(worker, request)) : post<T>(worker, request)
@@ -105,9 +128,11 @@ function post<T>(worker: Worker, request: HelperRequest) {
   const reply = new Promise<T>((resolve, reject) => {
     fail = reject
     worker.onmessage = (event: MessageEvent<{ band?: T; error?: string; time?: number }>) => {
-      bandTime = Math.max(bandTime, event.data.time ?? 0)
-      if (event.data.band) resolve(event.data.band)
-      else reject(new Error(event.data.error ?? 'Band failed'))
+      const { band, error, time } = event.data ?? {}
+      if (band && validBand(request, band)) {
+        bandTime = Math.max(bandTime, time ?? 0)
+        resolve(band)
+      } else reject(new Error(error ?? 'Band failed'))
     }
     worker.onerror = worker.onmessageerror = () => reject(new Error('Band worker failed'))
     worker.postMessage(request)
@@ -244,9 +269,13 @@ function airFor(air: PlanetAir, pool: Worker[] = []): Promise<AirReply> {
   let tables = airTables.get(key)
   if (!tables) {
     const helper = pool.length > 2 ? pool.pop() : undefined
-    tables = helper
+    const build = helper
       ? band<Uint16Array<ArrayBuffer>>(helper, { kind: 'tables', air }).catch(() => (dropHelpers(), solidAirTables(air)))
       : Promise.resolve(solidAirTables(air))
+    void build.catch(() => {
+      if (airTables.get(key) === build) airTables.delete(key)
+    })
+    tables = build
   }
   airTables.delete(key)
   airTables.set(key, tables)
@@ -309,6 +338,8 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       const pool = cached || helpersFailed ? [] : startHelpers(helperCount())
       // Air first: when it takes a helper, that helper starts on it before the field's plan is measured.
       const airing = isGasBody(body) || !request.air ? undefined : airFor(request.air, pool)
+      // The tables can fail while field or land work is still in flight.
+      void airing?.catch(() => {})
       const pending: ReturnType<typeof generate> = cached ? Promise.resolve({ data: cached, helpers: 0 }) : generate(body, pool)
       const result = await pending
       const data = result.data,
