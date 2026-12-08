@@ -3,6 +3,7 @@ import { configurePlanetory, createPlanetSystem, newWorld } from 'planetory'
 import { AIR_TABLE_LENGTH, airOptics, airOpticsKey } from '../dist/surface/airTables.js'
 import { airTextureKeys } from '../dist/surface/airScattering.js'
 import { planetBodyKey } from '../dist/generator/body.js'
+import { EMPTY_RING_TEXTURE } from '../dist/companions.js'
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 const event = (target, type) => new Promise(resolve => target.addEventListener(type, resolve, { once: true }))
@@ -103,6 +104,38 @@ async function contextLoss(kind) {
 
 export const contextLossSolid = () => contextLoss('continents')
 export const contextLossGas = () => contextLoss('giant')
+
+export async function contextLossDuringSceneCompile() {
+  const host = setup('continents')
+  const { gl, renderer } = host
+  const system = host.build()
+  const outcome = system.ready.then(
+    () => 'ready',
+    error => error.message,
+  )
+  const extension = gl.getExtension('WEBGL_lose_context')
+  const compileAsync = renderer.compileAsync.bind(renderer)
+  let sceneCompiles = 0
+  renderer.compileAsync = (object, ...args) => {
+    const compiled = compileAsync(object, ...args)
+    if (object === system.scene && ++sceneCompiles === 1) extension.loseContext()
+    return compiled
+  }
+  const lost = event(renderer.domElement, 'webglcontextlost')
+  while (!host.requests.length) await pause(1)
+  host.reply()
+  await lost
+  await pause(50)
+  const restored = event(renderer.domElement, 'webglcontextrestored')
+  extension.restoreContext()
+  await restored
+  const status = await Promise.race([outcome, pause(5000).then(() => 'timeout')])
+  const field = system.planet.material.uniforms.uField.value
+  const uploaded = !!renderer.properties.get(field).__webglTexture
+  await system.dispose()
+  host.finish()
+  return { passed: status === 'ready' && sceneCompiles === 2 && uploaded, status, sceneCompiles, uploaded }
+}
 
 export async function upload() {
   const host = setup('continents')
@@ -374,7 +407,9 @@ export async function airEdits() {
   await Promise.resolve()
   const worker = host.requests.at(-1).worker
   await system.dispose()
-  const released = airTextureKeys().length === 0 && worker.onmessage === null && host.renderer.info.memory.textures === 0
+  // The draw before ready uploads the ringless worlds' shared 1×1 placeholder; it belongs to no system.
+  const shared = host.renderer.properties.get(EMPTY_RING_TEXTURE).__webglTexture ? 1 : 0
+  const released = airTextureKeys().length === 0 && worker.onmessage === null && host.renderer.info.memory.textures === shared
   host.finish()
   return {
     passed: oneInFlight && staleDropped && latest && maxLeases === 1 && failureKeptAir && released,

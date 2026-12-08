@@ -25,10 +25,11 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
       }, fail)
     const heldCount = count => inside.waitForFunction(count => window.held.length === count, count, { timeout: 120000 })
     await hold()
-    await page.locator('details[data-section="world"] summary').click()
+    await page.locator('#tab-world').click()
     // After the first planet's fade-in, without the badge and caption over the stage.
     await page.waitForTimeout(600)
-    const picture = () => page.locator('#frames').screenshot({ style: '#preparing, .caption { visibility: hidden !important }' })
+    const picture = () =>
+      page.locator('#frames').screenshot({ style: '#preparing, .caption, .transport { visibility: hidden !important }' })
     const still = await picture()
     const builds = Number(await page.locator('body').getAttribute('data-build'))
     await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
@@ -118,7 +119,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     expect(await page.locator('#frames iframe').getAttribute('src')).toContain('quality=medium')
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&zoom=2.4', origin))
     await settled()
-    await page.locator('details[data-section="features"] summary').click()
+    await page.locator('#tab-land').click()
     // Sample actual visible canvas pixels every paint, not just iframe presence.
     await page.evaluate(() => {
       window.swapSamples = []
@@ -160,10 +161,6 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 10, { steps: 4 })
     await page.mouse.up()
     await page.mouse.wheel(0, -20)
-    await page.locator('#time').evaluate(input => {
-      input.value = '10010'
-      input.dispatchEvent(new Event('input'))
-    })
     await page.waitForTimeout(300)
     expect(
       await imageDifference(page, before.toString('base64'), (await page.locator('#frames').screenshot()).toString('base64')),
@@ -184,7 +181,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     })
     await expect(page.locator('#speed').locator('xpath=ancestor::div[contains(@class,"control")]').locator('output')).toHaveText('1×')
     await page.getByRole('button', { name: 'Play', exact: true }).click()
-    await expect.poll(async () => Number(await page.locator('#time').inputValue())).toBeGreaterThan(10010)
+    await expect.poll(() => Number(new URL(page.url()).searchParams.get('time'))).toBeGreaterThan(10000)
     release()
     await settled()
     await page.getByRole('button', { name: 'Pause', exact: true }).click()

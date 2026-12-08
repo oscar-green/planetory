@@ -113,7 +113,11 @@ function timeEdit(input, { colour, fraction, live, timeout }) {
     const observer = new MutationObserver(records => {
       sawPreparing ||= preparing() || records.some(record => record.oldValue === 'true')
       newIframe ||= records.some(record => [...record.addedNodes].some(node => node.nodeName === 'IFRAME'))
-      if (!live && sawPreparing && body.dataset.preparing === 'false' && frames() === 1) finish()
+      if (!live && elapsed === undefined && sawPreparing && body.dataset.preparing === 'false' && frames() === 1) {
+        elapsed = performance.now() - started
+        // The observer can run before the benchmark sees the viewer's ready message.
+        setTimeout(() => finish(), 0)
+      }
       if (live && sawPreparing) finish(`Live edit started preparing: ${input.id}`)
     })
     observer.observe(body, { attributes: true, attributeFilter: ['data-preparing'], attributeOldValue: true })
@@ -155,8 +159,12 @@ async function benchmark(page, cdp, { kind, id, type, live }) {
     { timeout },
   )
   await pause(1500)
-  await input.evaluate(input => {
-    input.closest('details').open = true
+  // The panel holds one subject at a time: open the one with this control.
+  for (const tab of await page.locator('#rail [role=tab]').all()) {
+    await tab.click()
+    if (await input.count()) break
+  }
+  await page.evaluate(() => {
     window.labEditChecks = []
   })
 
@@ -256,7 +264,6 @@ try {
       '--mute-audio',
       '--use-angle=metal',
       '--disable-gpu-vsync',
-      '--disable-frame-rate-limit',
     ],
   })
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })

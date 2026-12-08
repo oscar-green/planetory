@@ -4,7 +4,6 @@ import {
   appliesTo,
   changeKind,
   COLOR_FIELDS,
-  DAY_SECONDS,
   MAX_RING_BANDS,
   newWorld,
   NUMBER_FIELDS,
@@ -21,7 +20,7 @@ import {
   type ResolvedWorld,
   type WorldDescription,
 } from 'planetory'
-import { LOOK_PARAMETERS, PLANET_FEATURES, type PlanetGrade } from './dev.js'
+import { LOOK_PARAMETERS, PLANET_FEATURES, type PlanetFeature, type PlanetGrade } from './dev.js'
 import { icon, type IconName } from './icons.js'
 import { identityOrientation, turnOrientation } from './orientation.js'
 import {
@@ -101,9 +100,14 @@ let state: Settings = readSettings(location.search),
   buildTimer = 0,
   urlTimer = 0
 const controls = element('controls'),
+  rail = element('rail'),
+  transport = element('transport'),
+  find = element<HTMLInputElement>('find'),
   status = element('status'),
-  stage = element('frames'),
-  openSections = new Set(['view'])
+  stage = element('frames')
+/** The open tab of the panel, and the search that replaces it with matches from every tab. */
+let subject = 'world',
+  query = ''
 const startupProblem = (readSettings(location.search) as { problem?: string }).problem
 
 function persist() {
@@ -199,6 +203,7 @@ function changed(source?: HTMLElement) {
   persist()
   resolved = resolveWorld(state.world)
   showWorldName()
+  showChanges()
   const key = preparationKey(state, comparing)
   if (key !== wantedKey()) {
     clearTimeout(buildTimer)
@@ -237,22 +242,188 @@ function showWorldName() {
 const SPEED_DEFAULT = defaults().speed
 /** Two significant figures: 0.13, 1.3, 13, 130, 1300. */
 const roundSpeed = (speed: number) => Number(speed.toPrecision(2))
-
-function section(id: string, title: string, iconName: IconName) {
-  const details = el('details', { class: 'section', 'data-section': id, open: openSections.has(id) })
-  details.ontoggle = () => (details.open ? openSections.add(id) : openSections.delete(id))
-  const body = el('div', { class: 'section-body' })
-  details.append(el('summary', {}, icon(iconName), el('span', { text: title }), icon('chevron', 'icon chevron')), body)
-  controls.append(details)
-  return body
+/** Clock seconds as h:mm:ss. */
+const clockText = (seconds: number) => {
+  const s = Math.floor(seconds)
+  return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
-function subheading(text: string) {
-  return el('h3', { text })
-}
-const format = (value: number, step: number) =>
-  step >= 1 ? String(Math.round(value)) : value.toFixed(step < 0.05 ? 2 : 2).replace(/\.?0+$/, '')
 
-/** A labelled range with its value, the default and a reset. */
+/**
+ * One tab of the panel: everything about one part of the planet. Its world
+ * fields, its colours and the renderer features that draw it sit together.
+ */
+type Subject = Readonly<{
+  id: string
+  title: string
+  icon: IconName
+  numbers: readonly NumberKey[]
+  colours: readonly ColorKey[]
+  features: readonly PlanetFeature[]
+  /** Multipliers shown without their feature's switch. */
+  parameters?: readonly string[]
+}>
+const MOONS: Subject = { id: 'moons', title: 'Moons', icon: 'moons', numbers: ['moons', 'moonSize'], colours: ['moons'], features: [] }
+const SOLID_SUBJECTS: readonly Subject[] = [
+  { id: 'world', title: 'World', icon: 'world', numbers: ['spin', 'axisTilt'], colours: [], features: ['cost'] },
+  { id: 'climate', title: 'Climate', icon: 'climate', numbers: ['warmth', 'moisture', 'ice'], colours: ['snow'], features: [] },
+  {
+    id: 'land',
+    title: 'Land',
+    icon: 'land',
+    numbers: ['plates', 'desert', 'vegetation'],
+    colours: ['desert', 'tundra', 'rock', 'grass', 'forest', 'jungle'],
+    features: ['erosion', 'rivers', 'shadows'],
+  },
+  { id: 'sea', title: 'Sea', icon: 'sea', numbers: ['seaLevel'], colours: ['ocean', 'shallows', 'tar'], features: ['ocean'] },
+  {
+    id: 'sky',
+    title: 'Sky',
+    icon: 'sky',
+    numbers: ['cloudCover', 'storms', 'airDensity', 'dust'],
+    colours: ['air', 'clouds'],
+    features: ['air', 'limbfix', 'weather', 'cloudlight'],
+  },
+  {
+    id: 'night',
+    title: 'Night',
+    icon: 'night',
+    numbers: ['cityLights', 'cityClustering', 'lava', 'lightning', 'shallowGlow'],
+    colours: ['cities', 'lava'],
+    features: ['night'],
+  },
+  MOONS,
+  {
+    id: 'light',
+    title: 'Light',
+    icon: 'light',
+    numbers: ['sunAzimuth', 'sunElevation', 'ambient'],
+    colours: ['sun'],
+    features: ['lookdev'],
+  },
+]
+const GAS_SUBJECTS: readonly Subject[] = [
+  { id: 'world', title: 'World', icon: 'world', numbers: ['spin', 'axisTilt'], colours: [], features: [] },
+  {
+    id: 'bands',
+    title: 'Bands',
+    icon: 'giant',
+    numbers: ['bands', 'turbulence', 'contrast', 'stormCount', 'streaks', 'haze', 'glow'],
+    colours: ['band1', 'band2', 'band3', 'band4', 'storm'],
+    features: ['gassim', 'gasflow', 'night'],
+  },
+  MOONS,
+  {
+    id: 'light',
+    title: 'Light',
+    icon: 'light',
+    numbers: ['sunAzimuth', 'sunElevation', 'ambient'],
+    colours: ['sun'],
+    features: [],
+    parameters: ['exposure'],
+  },
+]
+const subjects = () => (worldKind(state.world.kind)!.body === 'solid' ? SOLID_SUBJECTS : GAS_SUBJECTS)
+const subjectParameters = (s: Subject) =>
+  LOOK_PARAMETERS.filter(p => (s.features as readonly string[]).includes(p.feature) || s.parameters?.includes(p.id))
+
+/** How many of a subject's settings differ from the kind's own. */
+function changes(s: Subject) {
+  const world = state.world
+  return (
+    s.numbers.filter(key => world[key] !== undefined).length +
+    s.colours.filter(key => world.colors?.[key] !== undefined).length +
+    s.features.filter(feature => state.off.includes(feature)).length +
+    subjectParameters(s).filter(p => state.parameters[p.id] !== undefined).length +
+    (s.id === 'sea' && world.liquid ? 1 : 0) +
+    (s.id === 'moons' && world.rings?.length ? 1 : 0)
+  )
+}
+function resetSubject(s: Subject) {
+  state.off = state.off.filter(feature => !s.features.includes(feature))
+  for (const p of subjectParameters(s)) delete state.parameters[p.id]
+  edit(
+    world => {
+      for (const key of s.numbers) delete world[key]
+      for (const key of s.colours) delete (world.colors as Record<string, string> | undefined)?.[key]
+      if (s.id === 'sea') delete world.liquid
+      if (s.id === 'moons') delete world.rings
+    },
+    undefined,
+    true,
+  )
+}
+/** The changed counts, on the rail and beside each subject's title. */
+function showChanges() {
+  for (const s of subjects()) {
+    const count = changes(s)
+    for (const node of document.querySelectorAll<HTMLElement>(`[data-changes="${s.id}"]`)) {
+      node.hidden = count === 0
+      if (node.classList.contains('badge')) node.textContent = String(count)
+      else {
+        node.querySelector('span')!.textContent = `${count} changed`
+        node.setAttribute('aria-label', `Reset ${s.title.toLowerCase()}: ${count} changed`)
+      }
+    }
+  }
+}
+
+/**
+ * A small (i) at the right of a row, heading or card: its text shows while the
+ * pointer is on the icon, while it has focus, or after a click (a tap on a phone).
+ */
+function info(id: string, about: string, ...text: (Node | string)[]) {
+  const note = el('span', { class: 'info-text', id, role: 'tooltip' }, ...text)
+  const mark = button('', 'info', () => holder.classList.toggle('open'), { class: 'info-button', title: `About ${about.toLowerCase()}` })
+  mark.removeAttribute('title')
+  mark.setAttribute('aria-describedby', id)
+  const holder = el('span', { class: 'info' }, mark, note)
+  return holder
+}
+window.addEventListener('pointerdown', event => {
+  for (const open of document.querySelectorAll('.info.open')) if (!open.contains(event.target as Node)) open.classList.remove('open')
+})
+const slug = (text: string) => text.toLowerCase().replaceAll(' ', '-')
+function subheading(text: string, note?: string) {
+  return el('h3', {}, text, note ? info(`about-${slug(text)}`, text, note) : undefined)
+}
+const format = (value: number, step: number) => (step >= 1 ? String(Math.round(value)) : value.toFixed(2).replace(/\.?0+$/, ''))
+const findText = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' ').toLowerCase()
+
+/** Where a range's thumb stands, for the fill drawn from the default to it. */
+function syncRange(input: HTMLInputElement) {
+  const min = Number(input.min),
+    max = Number(input.max)
+  input.parentElement?.style.setProperty('--pos', String((Number(input.value) - min) / (max - min || 1)))
+}
+/** A range on a thin track, with the default marked. */
+function range(options: {
+  id: string
+  min: number
+  max: number
+  step: number
+  value: number
+  defaultValue: number
+  label?: string
+  help?: string
+}) {
+  const input = el('input', {
+    type: 'range',
+    id: options.id,
+    min: options.min,
+    max: options.max,
+    step: options.step,
+    value: options.value,
+    'aria-label': options.label,
+    'aria-describedby': options.help,
+  })
+  const track = el('div', { class: 'track' }, el('span', { class: 'fill' }), el('span', { class: 'default-mark' }), input)
+  track.style.setProperty('--def', String((options.defaultValue - options.min) / (options.max - options.min)))
+  syncRange(input)
+  input.addEventListener('input', () => syncRange(input))
+  return { track, input }
+}
+
+/** A one-line range: label, track, value, a reset and, where there is something to say, an (i). */
 function slider(options: {
   id: string
   label: string
@@ -264,43 +435,40 @@ function slider(options: {
   defaultValue: number
   modified: boolean
   unit?: string
+  /** Label above the track, for narrow columns. */
+  stacked?: boolean
   /** Shows a value; defaults to the number and its unit. */
   display?: (value: number) => string
   onInput: (value: number, row: HTMLElement) => void
   onReset: (row: HTMLElement) => void
 }) {
   const show = options.display ?? ((value: number) => `${format(value, options.step)}${options.unit ?? ''}`)
-  const row = el('div', { class: `control slider${options.modified ? ' modified' : ''}` })
-  const input = el('input', {
-    type: 'range',
-    id: options.id,
-    min: options.min,
-    max: options.max,
-    step: options.step,
-    value: options.value,
-    'aria-describedby': options.help ? `${options.id}-help` : undefined,
+  const row = el('div', {
+    class: `control slider${options.stacked ? ' stacked' : ''}${options.modified ? ' modified' : ''}`,
+    'data-find': findText(options.label, options.help),
   })
+  const { track, input } = range({ ...options, label: undefined, help: options.help ? `${options.id}-help` : undefined })
   const output = el('output', { for: options.id, text: show(options.value) })
-  const reset = button('', 'reset', () => options.onReset(row), {
-    title: `Reset ${options.label.toLowerCase()} to ${show(options.defaultValue)}`,
-    class: 'reset',
-  })
-  input.oninput = () => {
+  input.addEventListener('input', () => {
     const value = Number(input.value)
     output.textContent = show(value)
     row.classList.add('modified')
     options.onInput(value, row)
-  }
-  // Mark the default on the track.
-  const mark = el('span', { class: 'default-mark', title: `Default ${show(options.defaultValue)}` })
-  mark.style.left = `${((options.defaultValue - options.min) / (options.max - options.min)) * 100}%`
+  })
   row.append(
-    el('div', { class: 'control-head' }, el('label', { for: options.id, text: options.label }), output, reset),
-    el('div', { class: 'track' }, input, mark),
+    el('label', { for: options.id, text: options.label }),
+    track,
+    output,
+    button('', 'reset', () => options.onReset(row), {
+      title: `Reset ${options.label.toLowerCase()} to ${show(options.defaultValue)}`,
+      class: 'reset',
+    }),
   )
-  if (options.help) row.append(el('p', { class: 'help', id: `${options.id}-help`, text: options.help }))
+  if (options.help)
+    row.append(info(`${options.id}-help`, options.label, options.help, ' ', el('span', { text: `Default ${show(options.defaultValue)}.` })))
   return row
 }
+/** A colour chip: the swatch opens the picker. */
 function colourRow(options: {
   id: string
   label: string
@@ -309,31 +477,38 @@ function colourRow(options: {
   onInput: (hex: string, row: HTMLElement) => void
   onReset: (row: HTMLElement) => void
 }) {
-  const row = el('div', { class: `control colour${options.modified ? ' modified' : ''}` })
+  const row = el('div', {
+    class: `control colour${options.modified ? ' modified' : ''}`,
+    title: options.value,
+    'data-find': findText(options.label, 'colour'),
+  })
   const input = el('input', { type: 'color', id: options.id, value: options.value })
-  const hex = el('code', { text: options.value })
   input.oninput = () => {
-    hex.textContent = input.value
+    row.title = input.value
     row.classList.add('modified')
     options.onInput(input.value, row)
   }
   row.append(
     input,
     el('label', { for: options.id, text: options.label }),
-    hex,
     button('', 'reset', () => options.onReset(row), { title: `Reset ${options.label.toLowerCase()} colour`, class: 'reset' }),
   )
   return row
 }
 function segmented<T extends string>(
   label: string,
-  values: readonly { id: T; label: string; icon?: IconName }[],
+  values: readonly { id: T; label: string; icon?: IconName; title?: string }[],
   value: T,
   action: (value: T, source: HTMLElement) => void,
 ) {
   const group = el('div', { class: 'segmented', role: 'radiogroup', 'aria-label': label })
   for (const v of values) {
-    const b = button(v.label, v.icon, () => action(v.id, b), { role: 'radio', 'aria-checked': String(v.id === value) })
+    const b = button(v.label, v.icon, () => action(v.id, b), {
+      role: 'radio',
+      'aria-checked': String(v.id === value),
+      id: `${label.toLowerCase().replaceAll(' ', '-')}-${v.id}`,
+      ...(v.title ? { title: v.title } : {}),
+    })
     if (v.id === value) b.classList.add('selected')
     group.append(b)
   }
@@ -381,139 +556,87 @@ function colourControl(key: ColorKey, label?: string) {
       ),
   })
 }
-
-function renderControls() {
-  const scroll = controls.parentElement?.scrollTop ?? 0
-  controls.replaceChildren()
-  resolved = resolveWorld(state.world)
-  const kind = worldKind(state.world.kind)!,
-    solid = kind.body === 'solid'
-
-  // View
-  const view = section('view', 'View', 'view')
-  view.append(
-    subheading('Motion'),
-    numberControl(NUMBER_FIELDS.find(f => f.key === 'spin')!),
-    slider({
-      id: 'time',
-      label: 'Clock',
-      help: 'Clock time in seconds: spin, clouds, moons and night lights follow it.',
-      min: 0,
-      max: Math.max(DAY_SECONDS * 10, Math.ceil(state.time) + DAY_SECONDS),
-      step: 1,
-      value: state.time,
-      defaultValue: 0,
-      modified: state.time !== 0,
-      unit: ' s',
-      onInput: value => {
-        state.time = value
-        changed()
-      },
-      onReset: () => {
-        state.time = 0
-        changed()
-        renderControls()
-      },
-    }),
-    // Logarithmic: one notch is the same ratio anywhere from 0.1× to 10000×.
-    slider({
-      id: 'speed',
-      label: 'Animation speed',
-      help: 'Clock seconds per real second while playing.',
-      min: -1,
-      max: 4,
-      step: 0.01,
-      value: Math.log10(state.speed),
-      defaultValue: Math.log10(SPEED_DEFAULT),
-      modified: state.speed !== SPEED_DEFAULT,
-      display: value => `${roundSpeed(10 ** value)}×`,
-      onInput: value => {
-        state.speed = roundSpeed(10 ** value)
-        persist()
-      },
-      onReset: () => {
-        state.speed = SPEED_DEFAULT
-        persist()
-        renderControls()
-      },
-    }),
+/** A multiplier of one of the style's own values; 1× leaves it unchanged. */
+function parameterControl(p: (typeof LOOK_PARAMETERS)[number]) {
+  const base = gradeDefaults[p.id]
+  return slider({
+    id: `parameter-${p.id}`,
+    label: p.label,
+    help: base === undefined ? undefined : `Style value ${base}.`,
+    min: p.min,
+    max: p.max,
+    step: 0.05,
+    value: state.parameters[p.id] ?? 1,
+    defaultValue: 1,
+    modified: state.parameters[p.id] !== undefined,
+    unit: '×',
+    stacked: true,
+    onInput: (value, row) => {
+      if (value === 1) delete state.parameters[p.id]
+      else state.parameters[p.id] = value
+      changed(row)
+    },
+    onReset: row => {
+      delete state.parameters[p.id]
+      changed(row)
+      renderControls()
+    },
+  })
+}
+/** A renderer feature: its switch, what it draws and its multipliers. */
+function featureCard(id: PlanetFeature) {
+  const feature = PLANET_FEATURES.find(f => f.id === id)!
+  const check = el('input', { type: 'checkbox', id: `feature-${id}`, class: 'switch' })
+  check.checked = !state.off.includes(id)
+  const card = el(
+    'div',
+    { class: `card feature${check.checked ? '' : ' off'}`, 'data-find': findText(feature.label, feature.description) },
     el(
       'div',
-      { class: 'row' },
-      button(
-        state.playing ? 'Pause' : 'Play',
-        state.playing ? 'pause' : 'play',
-        () => {
-          state.playing = !state.playing
-          changed()
-          renderControls()
-        },
-        { id: 'play' },
-      ),
+      { class: 'card-head' },
+      check,
+      el('label', { for: check.id, text: feature.label }),
+      info(`feature-${id}-help`, feature.label, feature.description),
     ),
-    subheading('Framing'),
-    el('p', { class: 'help', text: 'Night side puts the sun behind the planet, whatever the light settings say.' }),
-    segmented(
-      'Framing',
-      (Object.keys(FRAMINGS) as Framing[]).map(id => ({ id, label: FRAMINGS[id].label })),
-      state.view,
-      id => {
-        state.view = id
-        state.zoom = 1
-        state.orientation = identityOrientation()
-        changed()
-        renderControls()
-      },
-    ),
-    subheading('Quality'),
-    segmented(
-      'Quality',
-      (['low', 'medium', 'high'] as const).map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
-      state.quality,
-      (q, source) => {
-        state.quality = q
-        changed(source)
-        renderControls()
-      },
-    ),
-    slider({
-      id: 'zoom',
-      label: 'Zoom',
-      min: 0.2,
-      max: 8,
-      step: 0.01,
-      value: state.zoom,
-      defaultValue: 1,
-      modified: state.zoom !== 1,
-      unit: '×',
-      onInput: value => {
-        state.zoom = value
-        changed()
-      },
-      onReset: () => {
-        state.zoom = 1
-        changed()
-        renderControls()
-      },
-    }),
   )
-  const sky = el('input', { type: 'checkbox', id: 'sky', class: 'switch' })
-  sky.checked = state.sky
-  const skyRow = el(
-    'div',
-    { class: 'control feature' },
-    sky,
-    el('label', { for: 'sky' }, el('span', { text: 'Star sky' }), el('small', { text: 'A field of background stars.' })),
-  )
-  sky.onchange = () => {
-    state.sky = sky.checked
-    changed(skyRow)
+  // The night feature's one multiplier scales city lights, which a giant has none of.
+  const list = LOOK_PARAMETERS.filter(p => p.feature === id && (id !== 'night' || worldKind(state.world.kind)!.body === 'solid'))
+  if (list.length) card.append(el('div', { class: 'pair' }, ...list.map(parameterControl)))
+  check.onchange = () => {
+    state.off = check.checked ? state.off.filter(f => f !== id) : [...state.off, id]
+    card.classList.toggle('off', !check.checked)
+    changed(card)
   }
-  view.append(skyRow, el('div', { class: 'row' }, button('Reset orientation', 'reset', resetOrientation)))
+  return card
+}
 
-  // World
-  const world = section('world', 'World', 'world')
-  const kinds = el('div', { class: 'kinds', role: 'radiogroup', 'aria-label': 'Kind of world' })
+const numberRows = (keys: readonly NumberKey[]) =>
+  keys
+    .map(key => NUMBER_FIELDS.find(f => f.key === key) as NumberField)
+    .filter(field => appliesTo(field, state.world.kind))
+    .map(numberControl)
+function colourChips(keys: readonly ColorKey[]) {
+  const fields = keys.map(key => COLOR_FIELDS.find(f => f.key === key)!).filter(field => appliesTo(field, state.world.kind))
+  return fields.length ? [subheading('Colours'), el('div', { class: 'colour-grid' }, ...fields.map(f => colourControl(f.key)))] : []
+}
+function detail(s: Subject) {
+  const loose = LOOK_PARAMETERS.filter(p => s.parameters?.includes(p.id))
+  if (!s.features.length && !loose.length) return []
+  return [
+    subheading('Detail', 'Lab-only switches and multipliers; 1× is the style’s own value.'),
+    ...s.features.map(featureCard),
+    ...(loose.length ? [el('div', { class: 'card' }, el('div', { class: 'pair' }, ...loose.map(parameterControl)))] : []),
+  ]
+}
+
+function worldControls(s: Subject) {
+  const kind = worldKind(state.world.kind)!
+  const kinds = el('div', {
+    class: 'kinds',
+    role: 'radiogroup',
+    'aria-label': 'Kind of world',
+    'data-find': findText('kind of world', ...WORLD_KINDS.map(k => k.label)),
+  })
   for (const k of WORLD_KINDS) {
     const b = button(
       k.label,
@@ -522,11 +645,15 @@ function renderControls() {
         if (k.id === state.world.kind) return
         setWorld(changeKind(state.world, k.id as KindId), b, true)
       },
-      { role: 'radio', 'aria-checked': String(k.id === kind.id), title: k.description, class: k.id === kind.id ? 'kind selected' : 'kind' },
+      {
+        role: 'radio',
+        'aria-checked': String(k.id === kind.id),
+        id: `kind-${k.id}`,
+        class: k.id === kind.id ? 'kind selected' : 'kind',
+      },
     )
     kinds.append(b)
   }
-  world.append(kinds, el('p', { class: 'help kind-help', text: kind.description }))
   const seedInput = el('input', {
     type: 'number',
     id: 'seed',
@@ -539,95 +666,96 @@ function renderControls() {
   seedInput.onchange = () => edit(w => (w.seed = Number(seedInput.value) >>> 0), seedInput.parentElement!, true)
   const seedRow = el(
     'div',
-    { class: 'seed-row' },
+    { class: 'seed-row', 'data-find': 'seed random' },
     el('label', { for: 'seed', text: 'Seed' }),
     seedInput,
     button('Random', 'dice', () => edit(w => (w.seed = crypto.getRandomValues(new Uint32Array(1))[0]), seedRow, true), {
+      id: 'random-seed',
       title: 'Random seed',
     }),
   )
-  world.append(seedRow)
-  if (solid) {
-    world.append(
-      el(
-        'div',
-        { class: 'control toggle-row' },
-        el('span', { text: 'Basins hold' }),
-        segmented(
-          'Liquid',
-          [
-            { id: 'water', label: 'Water' },
-            { id: 'tar', label: 'Tar' },
-          ],
-          state.world.liquid ?? resolved.style.look.liquid,
-          (liquid, source) =>
-            edit(
-              w => {
-                if (liquid === resolveWorld({ ...state.world, liquid: undefined }).style.look.liquid) delete w.liquid
-                else w.liquid = liquid
-              },
-              source,
-              true,
-            ),
-        ),
-      ),
-    )
-  }
-
-  // Climate, surface, night or bands
-  const shape = section('climate', solid ? 'Climate and surface' : 'Bands and weather', 'climate')
-  const groups = solid
-    ? ([
-        ['climate', 'Climate'],
-        ['surface', 'Surface'],
-        ['night', 'Night side'],
-      ] as const)
-    : ([['giant', 'Cloud bands']] as const)
-  for (const [group, title] of groups) {
-    shape.append(subheading(title))
-    for (const field of NUMBER_FIELDS as readonly NumberField[])
-      if (field.group === group && appliesTo(field, state.world.kind)) shape.append(numberControl(field))
-  }
-
-  // Colours
-  const colours = section('colours', 'Colours', 'colours')
-  if (solid)
-    colours.append(el('p', { class: 'help', text: 'Atmosphere colour takes a moment while new scattering tables are calculated.' }))
-  const colourGroups = solid
-    ? ([
-        ['land', 'Land'],
-        ['vegetation', 'Vegetation'],
-        ['water', 'Water'],
-        ['sky', 'Sky'],
-        ['night', 'Night'],
-      ] as const)
-    : ([['bands', 'Bands and storms']] as const)
-  for (const [group, title] of colourGroups) {
-    const grid = el('div', { class: 'colour-grid' })
-    for (const field of COLOR_FIELDS) if (field.group === group && appliesTo(field, state.world.kind)) grid.append(colourControl(field.key))
-    colours.append(subheading(title), grid)
-  }
-  colours.append(button('Reset all colours', 'reset', () => edit(w => delete w.colors, undefined, true), { class: 'wide' }))
-
-  // Moons and rings
-  const bodies = section('bodies', 'Moons and rings', 'moons')
-  const moonCount = state.world.moons ?? resolved.defaults.moons
-  bodies.append(
-    subheading('Moons'),
-    segmented(
-      'Number of moons',
-      [0, 1, 2, 3, 4].map(n => ({ id: String(n), label: String(n) })),
-      String(moonCount),
-      (n, source) => edit(w => (Number(n) === resolved.defaults.moons ? delete w.moons : (w.moons = Number(n))), source, true),
+  const switches = el(
+    'div',
+    { class: 'row', 'data-find': 'all on all off features switches' },
+    button(
+      'All on',
+      'on',
+      () => {
+        state.off = []
+        changed(switches)
+        renderControls()
+      },
+      { id: 'all-on' },
     ),
-    el('p', { class: 'help', text: 'Size and orbit follow the seed. The first two moons cast shadows.' }),
-    numberControl(NUMBER_FIELDS.find(f => f.key === 'moonSize')!),
-    colourControl('moons', 'Moon colour'),
-    subheading('Rings'),
+    button(
+      'All off',
+      'off',
+      () => {
+        state.off = PLANET_FEATURES.map(f => f.id)
+        changed(switches)
+        renderControls()
+      },
+      { id: 'all-off' },
+    ),
   )
+  return [
+    kinds,
+    el('p', { class: 'help kind-help', text: kind.description }),
+    seedRow,
+    subheading('Rotation'),
+    ...numberRows(s.numbers),
+    subheading('Renderer', 'Every subject’s Detail switches at once.'),
+    switches,
+    ...s.features.map(featureCard),
+  ]
+}
+function seaControls(s: Subject) {
+  const basins = el(
+    'div',
+    { class: 'control toggle-row', 'data-find': 'basins hold liquid water tar' },
+    el('span', { text: 'Basins hold' }),
+    segmented(
+      'Liquid',
+      [
+        { id: 'water', label: 'Water' },
+        { id: 'tar', label: 'Tar' },
+      ],
+      state.world.liquid ?? resolved.style.look.liquid,
+      (liquid, source) =>
+        edit(
+          w => {
+            if (liquid === resolveWorld({ ...state.world, liquid: undefined }).style.look.liquid) delete w.liquid
+            else w.liquid = liquid
+          },
+          source,
+          true,
+        ),
+    ),
+  )
+  return [basins, ...numberRows(s.numbers), ...colourChips(s.colours), ...detail(s)]
+}
+function moonControls() {
+  const moonCount = state.world.moons ?? resolved.defaults.moons
+  const nodes: HTMLElement[] = [
+    el(
+      'div',
+      { class: 'control toggle-row', 'data-find': 'number of moons' },
+      el('span', { text: 'Moons' }),
+      segmented(
+        'Number of moons',
+        [0, 1, 2, 3, 4].map(n => ({ id: String(n), label: String(n) })),
+        String(moonCount),
+        (n, source) => edit(w => (Number(n) === resolved.defaults.moons ? delete w.moons : (w.moons = Number(n))), source, true),
+      ),
+      info('about-moons', 'Moons', 'Size and orbit follow the seed. The first two moons cast shadows.'),
+    ),
+    numberControl(NUMBER_FIELDS.find(f => f.key === 'moonSize')!),
+    ...colourChips(['moons']),
+    subheading('Rings', 'Edges are in planet radii. Rings lie in the equator and tilt with the axis.'),
+  ]
   const rings = state.world.rings ?? []
   rings.forEach((band, index) => {
-    const card = el('div', { class: 'ring-card' })
+    const card = el('div', { class: 'card ring-card', 'data-find': `rings band ${index + 1}` })
     const setBand = (patch: Partial<typeof band>, source: HTMLElement, render = false) =>
       edit(
         w => {
@@ -671,19 +799,23 @@ function renderControls() {
         }),
       )
     card.append(
-      colourRow({
-        id: `ring-${index}-color`,
-        label: 'Colour',
-        value: band.color,
-        modified: false,
-        onInput: (hex, row) => setBand({ color: hex }, row),
-        onReset: row => setBand({ color: '#c8b89a' }, row, true),
-      }),
+      el(
+        'div',
+        { class: 'colour-grid' },
+        colourRow({
+          id: `ring-${index}-color`,
+          label: 'Colour',
+          value: band.color,
+          modified: false,
+          onInput: (hex, row) => setBand({ color: hex }, row),
+          onReset: row => setBand({ color: '#c8b89a' }, row, true),
+        }),
+      ),
     )
-    bodies.append(card)
+    nodes.push(card)
   })
   if (rings.length < MAX_RING_BANDS)
-    bodies.append(
+    nodes.push(
       button(
         rings.length ? 'Add a band' : 'Add a ring',
         'plus',
@@ -706,110 +838,241 @@ function renderControls() {
             true,
           )
         },
-        { class: 'wide' },
+        { id: 'add-ring', class: 'wide', 'data-find': 'rings add a ring band' },
       ),
     )
-  bodies.append(el('p', { class: 'help', text: 'Edges are in planet radii. Rings lie in the equator and tilt with the axis.' }))
-
-  // Light
-  const light = section('light', 'Light', 'light')
-  for (const key of ['sunAzimuth', 'sunElevation', 'ambient', 'axisTilt'] as const)
-    light.append(numberControl(NUMBER_FIELDS.find(f => f.key === key)!))
-  light.append(colourControl('sun', 'Sunlight colour'))
-
-  // Features
-  const features = section('features', 'Features', 'features')
-  features.append(
-    el(
-      'div',
-      { class: 'row' },
-      button('All on', 'on', () => {
-        state.off = []
-        changed(features)
-        renderControls()
-      }),
-      button('All off', 'off', () => {
-        state.off = PLANET_FEATURES.map(f => f.id)
-        changed(features)
-        renderControls()
-      }),
-    ),
-  )
-  for (const feature of PLANET_FEATURES) {
-    const id = `feature-${feature.id}`
-    const check = el('input', { type: 'checkbox', id, class: 'switch' })
-    check.checked = !state.off.includes(feature.id)
-    const row = el(
-      'div',
-      { class: 'control feature' },
-      check,
-      el('label', { for: id }, el('span', { text: feature.label }), el('small', { text: feature.description })),
-    )
-    check.onchange = () => {
-      state.off = check.checked ? state.off.filter(f => f !== feature.id) : [...state.off, feature.id]
-      changed(row)
-    }
-    features.append(row)
-  }
-
-  // Parameters
-  const parameters = section('parameters', 'Parameters', 'parameters')
-  parameters.append(
-    el('p', {
-      class: 'help',
-      text: 'Multipliers of the style’s own values; 1× leaves it unchanged. A switched-off feature ignores its sliders.',
-    }),
-  )
-  for (const feature of PLANET_FEATURES) {
-    const list = LOOK_PARAMETERS.filter(p => p.feature === feature.id)
-    if (!list.length) continue
-    parameters.append(subheading(feature.label))
-    for (const p of list) {
-      const base = gradeDefaults[p.id]
-      parameters.append(
-        slider({
-          id: `parameter-${p.id}`,
-          label: p.label,
-          help: base === undefined ? undefined : `Style value ${base}`,
-          min: p.min,
-          max: p.max,
-          step: 0.05,
-          value: state.parameters[p.id] ?? 1,
-          defaultValue: 1,
-          modified: state.parameters[p.id] !== undefined,
-          unit: '×',
-          onInput: (value, row) => {
-            if (value === 1) delete state.parameters[p.id]
-            else state.parameters[p.id] = value
-            changed(row)
-          },
-          onReset: row => {
-            delete state.parameters[p.id]
-            changed(row)
-            renderControls()
-          },
-        }),
-      )
-    }
-  }
-
-  // Share
-  const share = section('share', 'Share', 'share')
-  share.append(
-    el('div', { class: 'row' }, button('Copy settings', 'copy', copyText), button('Copy link', 'link', copyLink)),
-    el(
-      'div',
-      { class: 'row' },
-      button('Export world', 'download', exportWorld),
-      button('Import world', 'upload', () => element<HTMLDialogElement>('import').showModal()),
-    ),
-    el('p', {
-      class: 'help',
-      text: 'A world file holds the world description: kind, seed and every change you made. It does not hold the view.',
-    }),
-  )
-  if (controls.parentElement) controls.parentElement.scrollTop = scroll
+  return nodes
 }
+
+function subjectPanel(s: Subject) {
+  const body = el('div', { class: 'subject-body' })
+  if (s.id === 'world') body.append(...worldControls(s))
+  else if (s.id === 'sea') body.append(...seaControls(s))
+  else if (s.id === 'moons') body.append(...moonControls())
+  else body.append(...numberRows(s.numbers), ...colourChips(s.colours), ...detail(s))
+  return el(
+    'section',
+    { class: 'subject', 'aria-labelledby': `subject-${s.id}`, 'data-find': s.title.toLowerCase() },
+    el(
+      'div',
+      { class: 'subject-head' },
+      icon(s.icon),
+      el('h2', { id: `subject-${s.id}`, text: s.title }),
+      button('changed', 'reset', () => resetSubject(s), {
+        id: `reset-${s.id}`,
+        class: 'chip',
+        title: `Reset ${s.title.toLowerCase()}`,
+        'data-changes': s.id,
+      }),
+    ),
+    body,
+  )
+}
+function openSubject(id: string) {
+  subject = id
+  query = find.value = ''
+  renderControls()
+  controls.scrollTop = 0
+}
+function railTab(s: Subject) {
+  const tab = el(
+    'button',
+    {
+      type: 'button',
+      role: 'tab',
+      id: `tab-${s.id}`,
+      'aria-selected': String(!query && s.id === subject),
+      'aria-controls': 'controls',
+      tabindex: s.id === subject ? 0 : -1,
+    },
+    icon(s.icon),
+    el('span', { text: s.title }),
+    el('em', { class: 'badge', 'data-changes': s.id, title: 'Changed settings' }),
+  )
+  tab.onclick = () => openSubject(s.id)
+  tab.onkeydown = event => {
+    const step = ['ArrowDown', 'ArrowRight'].includes(event.key) ? 1 : ['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 0
+    if (!step) return
+    event.preventDefault()
+    const list = subjects()
+    openSubject(list[(list.indexOf(s) + step + list.length) % list.length].id)
+    document.getElementById(`tab-${subject}`)?.focus()
+  }
+  return tab
+}
+/** With a search, only the rows that match stay, under the subjects that hold them. */
+function filterControls() {
+  const words = query.toLowerCase().split(/\s+/)
+  const hit = (node: Element | null | undefined) => Boolean(node && words.every(word => node.getAttribute('data-find')!.includes(word)))
+  let found = false
+  for (const section of controls.querySelectorAll<HTMLElement>('.subject')) {
+    let shown = hit(section)
+    if (!shown) {
+      section.classList.add('filtered')
+      for (const node of section.querySelectorAll<HTMLElement>('[data-find]')) {
+        const show =
+          hit(node) || hit(node.parentElement?.closest('.card[data-find]')) || [...node.querySelectorAll('[data-find]')].some(hit)
+        node.hidden = !show
+        shown ||= show
+      }
+    }
+    section.hidden = !shown
+    found ||= shown
+  }
+  if (!found) controls.append(el('p', { class: 'help empty', text: `No setting matches “${query}”.` }))
+}
+
+/** Hang a popover menu beside its button, inside the window: under it, or over it for the transport at the stage's foot. */
+function placeMenu(menu: HTMLElement, anchor: HTMLElement, above = false) {
+  const box = anchor.getBoundingClientRect()
+  menu.style.top = `${above ? box.top - menu.offsetHeight - 8 : box.bottom + 6}px`
+  menu.style.left = `${Math.max(8, Math.min(box.left + box.width / 2 - menu.offsetWidth / 2, innerWidth - menu.offsetWidth - 8))}px`
+}
+/** An icon button that pops up one choice among a few. */
+function choiceMenu<T extends string>(
+  id: string,
+  iconName: IconName,
+  label: string,
+  values: readonly { id: T; label: string; note?: string }[],
+  value: T,
+  action: (value: T) => void,
+) {
+  const menu = el('div', { class: 'menu', id: `${id}-menu`, popover: true, role: 'radiogroup', 'aria-label': label })
+  for (const v of values) {
+    const option = button(v.label, undefined, () => action(v.id), {
+      role: 'radio',
+      'aria-checked': String(v.id === value),
+      id: `${id}-${v.id}`,
+    })
+    if (v.note) option.append(el('small', { text: v.note }))
+    menu.append(option)
+  }
+  const opener = button('', iconName, () => {}, {
+    id,
+    class: 'tool',
+    title: `${label}: ${values.find(v => v.id === value)?.label}`,
+    popovertarget: menu.id,
+  })
+  menu.addEventListener('toggle', () => placeMenu(menu, opener, true))
+  return [opener, menu]
+}
+
+/** Play, speed, camera and quality: the view, on the stage and out of the planet's settings. */
+function renderTransport() {
+  const speed = range({
+    id: 'speed',
+    min: -1,
+    max: 4,
+    step: 0.01,
+    value: Math.log10(state.speed),
+    defaultValue: Math.log10(SPEED_DEFAULT),
+    help: 'speed-help',
+  })
+  const speedText = el('output', { for: 'speed', text: `${roundSpeed(state.speed)}×` })
+  const speedRow = el(
+    'div',
+    { class: `control speed${state.speed === SPEED_DEFAULT ? '' : ' modified'}` },
+    el('label', { for: 'speed', text: 'Speed' }),
+    speed.track,
+    speedText,
+    button(
+      '',
+      'reset',
+      () => {
+        state.speed = SPEED_DEFAULT
+        persist()
+        renderControls()
+      },
+      { id: 'reset-speed', class: 'reset', title: `Reset speed to ${SPEED_DEFAULT}×` },
+    ),
+    info('speed-help', 'Speed', 'Clock seconds per real second while playing. Spin, clouds, moons and night lights follow the clock.'),
+  )
+  // Logarithmic: one notch is the same ratio anywhere from 0.1× to 10000×.
+  speed.input.addEventListener('input', () => {
+    state.speed = roundSpeed(10 ** Number(speed.input.value))
+    speedText.textContent = `${state.speed}×`
+    speedRow.classList.toggle('modified', state.speed !== SPEED_DEFAULT)
+    persist()
+  })
+  transport.replaceChildren(
+    button(
+      '',
+      state.playing ? 'pause' : 'play',
+      () => {
+        state.playing = !state.playing
+        changed()
+        renderControls()
+      },
+      { id: 'play', class: 'tool primary', title: state.playing ? 'Pause' : 'Play' },
+    ),
+    el('output', { id: 'time', 'aria-label': 'Clock', text: clockText(state.time) }),
+    speedRow,
+    el('span', { class: 'divider' }),
+    ...choiceMenu(
+      'camera',
+      'camera',
+      'Camera',
+      (Object.keys(FRAMINGS) as Framing[]).map(id => ({
+        id,
+        label: FRAMINGS[id].label,
+        note: id === 'night' ? 'The sun goes behind the planet, whatever the light settings say.' : undefined,
+      })),
+      state.view,
+      id => {
+        state.view = id
+        state.zoom = 1
+        state.orientation = identityOrientation()
+        changed()
+        renderControls()
+      },
+    ),
+    ...choiceMenu(
+      'quality',
+      'cog',
+      'Quality',
+      (['low', 'medium', 'high'] as const).map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
+      state.quality,
+      q => {
+        state.quality = q
+        changed(document.getElementById('quality') ?? undefined)
+        renderControls()
+      },
+    ),
+    button('', 'reset', resetOrientation, { id: 'reset-orientation', class: 'tool', title: 'Reset orientation' }),
+  )
+}
+
+function renderControls() {
+  const scroll = controls.scrollTop,
+    focused = document.activeElement?.id
+  resolved = resolveWorld(state.world)
+  const list = subjects()
+  if (!list.some(s => s.id === subject)) subject = 'world'
+  rail.replaceChildren(...list.map(railTab))
+  controls.replaceChildren(...(query ? list : list.filter(s => s.id === subject)).map(subjectPanel))
+  controls.setAttribute('aria-labelledby', `tab-${subject}`)
+  if (query) filterControls()
+  renderTransport()
+  showChanges()
+  controls.scrollTop = scroll
+  if (focused && document.activeElement === document.body) document.getElementById(focused)?.focus()
+}
+find.oninput = () => {
+  query = find.value.trim()
+  renderControls()
+  controls.scrollTop = 0
+}
+find.onkeydown = event => {
+  if (event.key !== 'Escape') return
+  query = find.value = ''
+  renderControls()
+}
+window.addEventListener('keydown', event => {
+  if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || wizard.open) return
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+  event.preventDefault()
+  find.focus()
+})
 
 /* --------------------------------------------------------------- share --- */
 
@@ -827,6 +1090,7 @@ async function writeClipboard(text: string, done: string) {
     status.textContent = 'Copy the selected text.'
   }
 }
+const shareMenu = element('share-menu')
 const copyText = () => writeClipboard(copySettings(state), 'Settings copied.')
 const copyLink = () => writeClipboard(location.href, 'Link copied.')
 function exportWorld() {
@@ -856,6 +1120,28 @@ element<HTMLInputElement>('import-file').onchange = async event => {
   if (file) element<HTMLTextAreaElement>('import-text').value = await file.text()
 }
 element('import-cancel').onclick = () => element<HTMLDialogElement>('import').close()
+const shareButton = element('share')
+shareButton.prepend(icon('share'))
+shareMenu.append(
+  ...(
+    [
+      ['Copy settings', 'copy', copyText],
+      ['Copy link', 'link', copyLink],
+      ['Export world', 'download', exportWorld],
+      ['Import world', 'upload', () => element<HTMLDialogElement>('import').showModal()],
+    ] as const
+  ).map(([label, iconName, action]) =>
+    button(label, iconName, () => {
+      shareMenu.hidePopover()
+      action()
+    }),
+  ),
+  el('p', {
+    class: 'help',
+    text: 'A world file holds the world description: kind, seed and every change you made. It does not hold the view.',
+  }),
+)
+shareMenu.addEventListener('toggle', () => placeMenu(shareMenu, shareButton))
 
 /* ----------------------------------------------------- header and stage --- */
 
@@ -952,7 +1238,26 @@ window.addEventListener('message', event => {
     visible.element.dataset.visible = 'true'
     disc = visible.disc
     dispose(old)
-    shown()
+    const g = visible.grade
+    const before = JSON.stringify(gradeDefaults)
+    gradeDefaults = g
+      ? {
+          exposure: g.exposure,
+          saturation: g.chroma,
+          landContrast: g.contrast,
+          olive: g.olive,
+          oceanLightness: g.ocean[0],
+          oceanSaturation: g.ocean[1],
+          coldShadow: g.coldShadow,
+        }
+      : {}
+    ready = true
+    document.body.dataset.ready = 'true'
+    showPreparing(false)
+    if (JSON.stringify(gradeDefaults) !== before && (query || subject === 'light')) renderControls()
+    element('compare-label').hidden = !comparing
+    element('metrics').textContent = 'Measuring…'
+    status.textContent = comparing ? 'Every feature off · release to restore' : 'Ready'
   }
   if (event.data.error && (preview === preparing || event.data.build === preview.next?.build)) {
     status.textContent = `Preparation failed: ${event.data.error}`
@@ -991,7 +1296,7 @@ function shown() {
   ready = true
   document.body.dataset.ready = 'true'
   showPreparing(false)
-  if (JSON.stringify(gradeDefaults) !== before && openSections.has('parameters')) renderControls()
+  if (JSON.stringify(gradeDefaults) !== before && (query || subject === 'light')) renderControls()
   element('compare-label').hidden = !comparing
   element('metrics').textContent = 'Measuring…'
   status.textContent = comparing ? 'Every feature off · release to restore' : 'Ready'
@@ -1045,13 +1350,8 @@ function tick(now: number) {
   if (ready && state.playing && !wizard.open) {
     state.time += Math.min(0.1, (now - previous) / 1000) * state.speed
     send()
-    const clock = document.getElementById('time') as HTMLInputElement | null
-    if (clock) {
-      if (state.time > Number(clock.max)) clock.max = String(Math.ceil(state.time))
-      clock.value = String(state.time)
-      const output = clock.closest('.control')?.querySelector('output')
-      if (output) output.textContent = `${Math.round(state.time)} s`
-    }
+    const clock = document.getElementById('time')
+    if (clock) clock.textContent = clockText(state.time)
     if (now - lastSaved > 500) {
       persist()
       lastSaved = now

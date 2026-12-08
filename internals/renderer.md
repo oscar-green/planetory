@@ -281,6 +281,16 @@ available, asynchronous compilation flushes the queued commands. Polling a
 program's parallel-compile status leaves them queued until the next draw or the
 browser's idle flush, about a second later in Chrome.
 
+The first draw must not wait on the GPU. Before `ready` resolves the system
+compiles every scene program asynchronously
+([shaderPreparation.ts](../src/shaderPreparation.ts)), then draws the scene once
+into a small canvas-like buffer and polls a fence until the GPU has finished.
+Linking alone is not enough: the driver builds the pipeline on a program's first
+draw (about 0.4 s for the surface on Metal), and three reads a program's uniforms
+synchronously on its first use, which would wait behind that draw. A shader text
+the driver has never seen still costs that GPU time, during which the browser
+presents no frames, but no script waits for it.
+
 `configurePlanetory` supplies the worker factory. It is read at construction;
 changing it does not affect an existing system. The system owns its scene and disposes every view,
 companion and glow compositor it created.

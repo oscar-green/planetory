@@ -7,6 +7,7 @@ export async function checkPlanetPreparation({ browser, origin, artifacts }) {
   for (const check of [
     'contextLossSolid',
     'contextLossGas',
+    'contextLossDuringSceneCompile',
     'upload',
     'workerFailure',
     'disposeWhileCompiling',

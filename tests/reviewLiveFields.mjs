@@ -16,13 +16,7 @@ try {
   browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
-    args: [
-      '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding',
-      '--use-angle=metal',
-      '--disable-gpu-vsync',
-      '--disable-frame-rate-limit',
-    ],
+    args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--use-angle=metal', '--disable-gpu-vsync'],
   })
   const page = await browser.newPage({ viewport: { width: 240, height: 240 } })
   const errors = watchPage(page)

@@ -46,9 +46,8 @@ try {
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
       '--mute-audio',
-      ...(gpu
-        ? ['--disable-backgrounding-occluded-windows', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit']
-        : []),
+      // Disabling Chrome's frame limiter can leave parallel shader compiles pending on Metal.
+      ...(gpu ? ['--disable-backgrounding-occluded-windows', '--use-angle=metal', '--disable-gpu-vsync'] : []),
     ],
   })
   for (let iteration = 1; iteration <= repeat; iteration++) {

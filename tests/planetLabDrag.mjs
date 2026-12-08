@@ -33,6 +33,7 @@ export async function checkLabDrag({ browser, origin, artifacts }) {
     await settled()
     const frames = page.locator('#frames iframe')
     const frame = await (await frames.elementHandle()).contentFrame()
+    await page.locator('#tab-sea').click()
     const slider = page.locator('#field-seaLevel')
     const input = (element, value) => {
       element.value = String(value)
