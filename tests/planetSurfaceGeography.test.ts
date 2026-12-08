@@ -57,7 +57,7 @@ test('all quality choices produce byte-identical geography, biomes, cache keys a
     for (let i = 0; i < 2048; i++) assert.equal(sampleField(other, direction(i)), sampleField(field, direction(i)))
   }
   assert.equal(surfaceFieldKey(recipe), surfaceFieldKey({ ...recipe }))
-  assert.equal(fieldTransfers(field).length, 2)
+  assert.equal(fieldTransfers(field).length, 3)
 })
 
 test('legacy canonical geography remains at its historical placement resolution', () => {

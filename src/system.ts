@@ -246,7 +246,7 @@ export function createPlanetSystem(
     if (disposal) throw new Error('Planet preparation cancelled')
     view.install(data)
     if (view.prepare) await view.prepare(renderer, 0)
-    await prepareLookMaps(planet, body)
+    await prepareLookMaps(planet, body, data)
     if (disposal) throw new Error('Planet preparation cancelled')
     planet.visible = true
   })

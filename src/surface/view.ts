@@ -12,7 +12,7 @@ import { CELESTIAL_OCCLUDER_LAYER } from '../layers.js'
 import { atmosphereUniforms, createAtmosphere, gasAir } from './atmosphere.js'
 import { nightTime, nightUniforms } from './nightSide.js'
 import { gasLookUniforms, lookUniforms } from './worldLooks.js'
-import { biomeDetailUniforms } from './biomeDetail.js'
+import { biomeDetailUniforms, createBiomeRecolour, landPaletteChanged, setBiomePalette } from './biomeDetail.js'
 import { solidSurfaceDefines } from './surfaceFeatures.js'
 import { atmosphereTableFragment, createSurfaceAirTables } from './airScattering.js'
 import { planetGradeUniforms } from './planetGrade.js'
@@ -24,6 +24,8 @@ import { createLandDetail, landDetailDefines } from './landDetail.js'
 import { planetFeature } from './features.js'
 import { colourUniforms, type PlanetStyle } from './style.js'
 import { defaultPlanetStyle } from '../kinds.js'
+
+const SAND = new THREE.Color('#e6d3a3')
 
 /** The three renderer tiers: low, medium and high. Canonical geography is identical on every tier. */
 export type SurfaceQuality = 'low' | 'medium' | 'high'
@@ -80,6 +82,7 @@ export function createSurfaceView(
   const airTables = createSurfaceAirTables(body, air)
   Object.assign(airUniforms, airTables?.uniforms)
   const landDetail = gas ? undefined : createLandDetail()
+  const biomeDetail = gas ? undefined : biomeDetailUniforms(body)
   const uniforms = {
     ...shadows.uniforms,
     ...airUniforms,
@@ -87,7 +90,7 @@ export function createSurfaceView(
     ...(gas ? gasLookUniforms(style.gas) : {}),
     ...(gas ? gasAppearanceUniforms(body) : {}),
     ...(flow && gas ? gasFlowUniforms(body) : {}),
-    ...(isGasBody(body) ? {} : biomeDetailUniforms(body)),
+    ...biomeDetail,
     ...(gas ? {} : planetGradeUniforms(style.grade)),
     ...(gas ? {} : colourUniforms(style)),
     ...landDetail?.uniforms,
@@ -116,8 +119,12 @@ export function createSurfaceView(
     uOcean: { value: new THREE.Color(gas ? '#102735' : body.palette.ocean) },
     uSnow: { value: new THREE.Color(gas ? '#ffffff' : body.palette.snow) },
     uRock: { value: new THREE.Color(gas ? '#8b8378' : body.palette.rock) },
-    uSand: { value: new THREE.Color(gas ? '#d8c08a' : body.palette.desert).lerp(new THREE.Color('#e6d3a3'), 0.45) },
+    uSand: { value: new THREE.Color(gas ? '#d8c08a' : body.palette.desert).lerp(SAND, 0.45) },
   }
+  // Live land palette edits recolour the baked biome map on the GPU; untouched worlds show the baked map.
+  const recolour = biomeDetail && createBiomeRecolour(biomeDetail.uBiomePalette.value)
+  let baked: THREE.Texture | null = null,
+    recoloured = false
   // Clouds come from a simulated weather texture that is a pure function of shared time.
   const weatherSim =
     !gas && planetFeature('weather')
@@ -159,7 +166,11 @@ export function createSurfaceView(
         },
   })
   const mesh = new THREE.Mesh(geometry, material)
-  if (weatherSim) mesh.onBeforeRender = renderer => weatherSim.render(renderer)
+  if (weatherSim || recolour)
+    mesh.onBeforeRender = renderer => {
+      weatherSim?.render(renderer)
+      if (recoloured) uniforms.uBiomes.value = recolour!.render(renderer) ?? baked
+    }
   mesh.name = gas ? 'gas-planet' : 'solid-planet'
   mesh.visible = false
   // Canonical radius is world identity; presentation is deliberately bounded.
@@ -201,7 +212,8 @@ export function createSurfaceView(
     install(data: PlanetPixels) {
       const field = texture(data.field, data.width, data.height, gas)
       uniforms.uField.value = uniforms.uGasWeather.value = field
-      if (data.biomes) uniforms.uBiomes.value = texture(data.biomes, data.width, data.height)
+      if (data.biomes) uniforms.uBiomes.value = baked = texture(data.biomes, data.width, data.height)
+      if (baked && data.biomeWeights) recolour?.install(baked, data.biomeWeights, data.width, data.height)
       // Include the shared lattice in staged destination uploads too.
       return [
         ...textures,
@@ -213,7 +225,16 @@ export function createSurfaceView(
     },
     restyle(next: PlanetBody, _style: PlanetStyle) {
       // One line per presentation input, each setting what construction sets from the same body and style.
-      if (!isGasBody(next)) uniforms.uOcean.value.set(next.palette.ocean)
+      if (isGasBody(next) || isGasBody(body)) return
+      uniforms.uOcean.value.set(next.palette.ocean)
+      setBiomePalette(biomeDetail!.uBiomePalette.value, next)
+      uniforms.uSnow.value.set(next.palette.snow)
+      uniforms.uRock.value.set(next.palette.rock)
+      uniforms.uSand.value.set(next.palette.desert).lerp(SAND, 0.45)
+      // Back to the built palette: the baked map, exactly as built.
+      recoloured = landPaletteChanged(next, body)
+      if (recoloured) recolour!.invalidate()
+      else uniforms.uBiomes.value = baked
     },
     update(sun: THREE.Vector3, camera: THREE.Camera, time: number) {
       mesh.getWorldQuaternion(inverse).invert()
@@ -240,6 +261,7 @@ export function createSurfaceView(
       const releaseInputs = () => {
         textures.forEach(t => t.dispose())
         landDetail?.dispose()
+        recolour?.dispose()
         noise.release()
         noiseCorners?.release()
       }

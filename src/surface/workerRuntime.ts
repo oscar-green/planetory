@@ -21,7 +21,7 @@ import {
   type LandTiming,
 } from './landMaps.js'
 import { buildSeaGlow } from './seaGlow.js'
-import { buildSettlements, settlementPalette } from './settlements.js'
+import { buildSettlements } from './settlements.js'
 import { buildLava } from './lava.js'
 
 /** A band of field rows for a helper worker; solid bands carry the world's plan. */
@@ -120,9 +120,9 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
           }),
         )
   void helped?.catch(() => {})
-  const palette = settlementPalette(body.palette)
   const { width, height } = data
-  const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed: body.terrain.seed, palette }).map
+  const weights = data.biomeWeights!
+  const lights = buildSettlements({ field, biomes, weights, rivers, smooth, width, height, sea, seed: body.terrain.seed }).map
   const glow = buildSeaGlow({
     smooth,
     outflow,
@@ -187,7 +187,12 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       const request = event.data
       if ('kind' in request && request.kind === 'band') {
         const result = generateBand(request.body, request.first, request.end, request.plan)
-        self.postMessage({ band: result }, { transfer: [result.field.buffer, ...(result.biomes ? [result.biomes.buffer] : [])] })
+        const transfer = [
+          result.field.buffer,
+          ...(result.biomes ? [result.biomes.buffer] : []),
+          ...(result.biomeWeights ? [result.biomeWeights.buffer] : []),
+        ]
+        self.postMessage({ band: result }, { transfer })
         return
       }
       if ('kind' in request && request.kind === 'horizons') {
@@ -218,6 +223,7 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
           ...data,
           field: data.field.slice(),
           ...(data.biomes ? { biomes: data.biomes.slice() } : {}),
+          ...(data.biomeWeights ? { biomeWeights: data.biomeWeights.slice() } : {}),
           ...(data.land
             ? {
                 land: {
@@ -247,7 +253,13 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       self.postMessage(
         { data, timing },
         {
-          transfer: [data.field.buffer, ...(data.biomes ? [data.biomes.buffer] : []), ...(air ? [air.tables.buffer] : []), ...landBuffers],
+          transfer: [
+            data.field.buffer,
+            ...(data.biomes ? [data.biomes.buffer] : []),
+            ...(data.biomeWeights ? [data.biomeWeights.buffer] : []),
+            ...(air ? [air.tables.buffer] : []),
+            ...landBuffers,
+          ],
         },
       )
     } catch (error) {

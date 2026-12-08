@@ -23,7 +23,23 @@ const liveNumbers = new Set([
   'moons',
   'moonSize',
 ])
-const liveColors = new Set(['ocean', 'shallows', 'tar', 'clouds', 'cities', 'lava', 'sun', 'moons'])
+const liveColors = new Set([
+  'desert',
+  'tundra',
+  'rock',
+  'snow',
+  'grass',
+  'forest',
+  'jungle',
+  'ocean',
+  'shallows',
+  'tar',
+  'clouds',
+  'cities',
+  'lava',
+  'sun',
+  'moons',
+])
 const renderer = { extensions: { has: () => false }, getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer
 function build(world: WorldDescription) {
   const system = createPlanetSystem(renderer, world, { quality: 'low', sky: false })
@@ -126,6 +142,28 @@ test('a live deep sea colour matches a rebuild and follows in the resolved body,
     expect(system.resolved.body).toMatchObject({ palette: { ocean: '#123456' } })
     system.apply(world)
     expect(ocean(system)).toBe(built)
+  } finally {
+    await system.dispose()
+    await fresh.dispose()
+  }
+})
+
+test('live land colours set what a rebuild sets, and return to the built palette', async () => {
+  const world = { ...newWorld('desert', 7), moons: 0 },
+    next = { ...world, colors: { desert: '#ff0000', rock: '#00ff00', snow: '#0000ff', jungle: '#123456' } }
+  const system = build(world),
+    fresh = build(next)
+  const land = (s: typeof system) => {
+    const u = s.planet.material.uniforms
+    return [...(u.uBiomePalette.value as THREE.Color[]), u.uSnow.value, u.uRock.value, u.uSand.value].map((c: THREE.Color) => c.toArray())
+  }
+  try {
+    const built = land(system)
+    system.apply(next)
+    expect(land(system)).toEqual(land(fresh))
+    expect(land(system)).not.toEqual(built)
+    system.apply(world)
+    expect(land(system)).toEqual(built)
   } finally {
     await system.dispose()
     await fresh.dispose()

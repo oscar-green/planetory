@@ -574,7 +574,7 @@ function renderControls() {
 
   // Colours
   const colours = section('colours', 'Colours', 'colours')
-  colours.append(el('p', { class: 'help', text: 'Colours go through the generator; surface colours prepare the planet again.' }))
+  colours.append(el('p', { class: 'help', text: 'Colours apply at once where they can; the others prepare the planet again.' }))
   const colourGroups = solid
     ? ([
         ['land', 'Land'],

@@ -1,5 +1,4 @@
 import { fbm } from '../generator/noise.js'
-import { linearColour } from '../generator/tectonic.js'
 import { blur, MinHeap } from './grid.js'
 
 /*
@@ -28,19 +27,11 @@ export const ROAD_RANGE = 1.6
 /** Light density at full scale in the R channel, which is stored as sqrt(light / LIGHT_SCALE). */
 export const LIGHT_SCALE = 3
 
-type Rgb = readonly [number, number, number]
-/** Linear biome colours that keep settlements away. */
-export type SettlementPalette = Readonly<{ snow: Rgb; tundra: Rgb; rock: Rgb; desert: Rgb }>
-export const settlementPalette = (palette: Readonly<Record<'snow' | 'tundra' | 'rock' | 'desert', string>>): SettlementPalette => ({
-  snow: linearColour(palette.snow),
-  tundra: linearColour(palette.tundra),
-  rock: linearColour(palette.rock),
-  desert: linearColour(palette.desert),
-})
-
 export type SettlementInput = {
   field: Uint8Array
   biomes: Uint8Array
+  /** The field's biome weights, eight bytes per texel (`Field.biomeWeights`). */
+  weights: Uint8Array
   /** The drainage's rivers map and reconstructed height (landMaps.ts). */
   rivers: Uint8Array
   smooth: Float32Array
@@ -48,7 +39,6 @@ export type SettlementInput = {
   height: number
   sea: number
   seed: number
-  palette?: SettlementPalette
 }
 
 type Vec = [number, number, number]
@@ -81,7 +71,7 @@ const ROAD_DISCOUNT = 0.3
 /** Ferries cross at most this many half-resolution cells from land. */
 const FERRY_REACH = 6
 
-export function buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed, palette }: SettlementInput) {
+export function buildSettlements({ field, biomes, weights, rivers, smooth, width, height, sea, seed }: SettlementInput) {
   const count = width * height
   const rand = random(seed ^ 0x5e771e)
   const normal = () => Math.sqrt(-2 * Math.log(rand() + 1e-9)) * Math.cos(Math.PI * 2 * rand())
@@ -112,11 +102,12 @@ export function buildSettlements({ field, biomes, rivers, smooth, width, height,
     gdiagonal[y] = Math.sqrt(gcos[y] * gcos[y] + 1)
   }
   const cell = (x: number, y: number) => Math.min(gh - 1, y >> 1) * gw + Math.min(gw - 1, x >> 1)
-  // Cell means of height, moisture, ice and biome colour; the largest river; land if half its texels are.
+  // Cell means of height, moisture, ice and the barren biomes' weights (snow, tundra, rock, desert);
+  // the largest river; land if half its texels are.
   const ground = new Float32Array(gcount),
     wet = new Float32Array(gcount),
     frozen = new Float32Array(gcount),
-    colour = new Float32Array(gcount * 3),
+    barren = new Float32Array(gcount * 4),
     river = new Float32Array(gcount),
     landCell = new Uint8Array(gcount)
   for (let y = 0; y < gh; y++)
@@ -130,9 +121,7 @@ export function buildSettlements({ field, biomes, rivers, smooth, width, height,
         ground[c] += smooth[i] * 0.25
         wet[c] += field[o + 1] / 1020
         frozen[c] += biomes[o + 3] / 1020
-        colour[c * 3] += biomes[o] / 1020
-        colour[c * 3 + 1] += biomes[o + 1] / 1020
-        colour[c * 3 + 2] += biomes[o + 2] / 1020
+        for (let b = 0; b < 4; b++) barren[c * 4 + b] += weights[i * 8 + b] / 1020
         if (rivers[o] & 16) river[c] = Math.max(river[c], rivers[o + 1] / 255)
       }
       landCell[c] = landCount >= 2 ? 1 : 0
@@ -197,12 +186,6 @@ export function buildSettlements({ field, biomes, rivers, smooth, width, height,
   }
 
   // Habitability: 0 on water, ice, snow, desert and mountains.
-  const tone = (c: number, target: Rgb) => {
-    const r = colour[c * 3] - target[0],
-      g = colour[c * 3 + 1] - target[1],
-      b = colour[c * 3 + 2] - target[2]
-    return Math.exp(-(r * r + g * g + b * b) / 0.004)
-  }
   const habitable = new Float32Array(gcount),
     slope = new Float32Array(gcount)
   for (let y = 1; y < gh - 1; y++) {
@@ -217,10 +200,10 @@ export function buildSettlements({ field, biomes, rivers, smooth, width, height,
       if (gcos[y] < 0.2) continue
       let climate = (1 - frozen[i]) * smoothstep(0.1, 0.38, wet[i]) * (1 - 0.35 * smoothstep(0.82, 1, wet[i]))
       if (climate <= 0) continue
-      if (palette)
-        climate *=
-          1 -
-          Math.min(1, tone(i, palette.snow) + 0.8 * tone(i, palette.tundra) + 0.7 * tone(i, palette.rock) + 0.9 * tone(i, palette.desert))
+      // Barren biomes keep settlements away. From the biome weights, never the colours, so a
+      // recolour cannot move a city; the steps match the colour test this replaced (land maps v5).
+      const bare = (b: number) => smoothstep(0.6, 1, barren[i * 4 + b])
+      climate *= 1 - Math.min(1, bare(0) + 0.8 * bare(1) + 0.7 * bare(2) + 0.9 * bare(3))
       const altitude = (ground[i] - sea) / (1 - sea)
       const lowland = Math.exp(-altitude / 0.16) * (1 - smoothstep(0.004, 0.02, slope[i]) * 0.85)
       // Cell centres sit about a texel inland of the coast.

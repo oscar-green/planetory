@@ -415,13 +415,13 @@ export type ColorField = Readonly<{
 }>
 /** Colour names, applicable bodies and whether edits can apply without generation. */
 export const COLOR_FIELDS = [
-  { key: 'desert', label: 'Desert', group: 'land', applies: 'solid', live: false },
-  { key: 'tundra', label: 'Tundra', group: 'land', applies: 'solid', live: false },
-  { key: 'rock', label: 'Rock', group: 'land', applies: 'solid', live: false },
-  { key: 'snow', label: 'Snow and ice', group: 'land', applies: 'solid', live: false },
-  { key: 'grass', label: 'Grassland', group: 'vegetation', applies: 'solid', live: false },
-  { key: 'forest', label: 'Forest', group: 'vegetation', applies: 'solid', live: false },
-  { key: 'jungle', label: 'Jungle', group: 'vegetation', applies: 'solid', live: false },
+  { key: 'desert', label: 'Desert', group: 'land', applies: 'solid', live: true },
+  { key: 'tundra', label: 'Tundra', group: 'land', applies: 'solid', live: true },
+  { key: 'rock', label: 'Rock', group: 'land', applies: 'solid', live: true },
+  { key: 'snow', label: 'Snow and ice', group: 'land', applies: 'solid', live: true },
+  { key: 'grass', label: 'Grassland', group: 'vegetation', applies: 'solid', live: true },
+  { key: 'forest', label: 'Forest', group: 'vegetation', applies: 'solid', live: true },
+  { key: 'jungle', label: 'Jungle', group: 'vegetation', applies: 'solid', live: true },
   { key: 'ocean', label: 'Deep sea', group: 'water', applies: 'solid', live: true },
   { key: 'shallows', label: 'Shallow sea', group: 'water', applies: 'solid', live: true },
   { key: 'tar', label: 'Tar', group: 'water', applies: 'solid', live: true },

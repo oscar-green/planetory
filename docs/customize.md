@@ -103,7 +103,7 @@ Colours go in `colors` as six-digit sRGB hex, such as `'#13677e'`. Do not conver
 <!-- table: colors -->
 | Body | Live | Rebuild |
 | --- | --- | --- |
-| solid | `ocean`, `shallows`, `tar`, `clouds`, `cities`, `lava` | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle`, `air` |
+| solid | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle`, `ocean`, `shallows`, `tar`, `clouds`, `cities`, `lava` | `air` |
 | gas |  | `band1`, `band2`, `band3`, `band4`, `storm` |
 | any | `sun`, `moons` |  |
 <!-- /table -->

@@ -69,6 +69,20 @@ edit matches a rebuild. It only touches uniforms, so it works before `install`.
 A colour can be live only if nothing baked (worker maps, field bytes, GPU
 preparation) reads it; the deep sea colour reaches only `uOcean`.
 
+Land colours are live through the biome weights. Beside the baked biome colours
+the generator writes the seven weights that mixed them (`Field.biomeWeights`,
+eight bytes a texel, rounded to sum to 255 so a remix stays within a byte of the
+bake). A freshly built surface shows the baked map, so untouched worlds are
+unchanged. After a land palette edit, `restyle` sets the palette uniforms and the
+surface's onBeforeRender draws one full-screen pass mixing the weights with the
+new palette into a render target shaped like the baked map (ice copied from it);
+the weights upload then, and a restored context redraws. Back on the built
+palette it shows the baked map again. Mixing in the main shader instead would add
+bicubic taps to every pixel of every frame; remixing on the CPU costs ~25 ms and
+an upload per edit, which stutters while dragging. Nothing baked reads the land
+colours any more: drainage, lava and sea glow read only ice, and settlements
+read the weights (below).
+
 Solid weather is simulated into a cube texture
 ([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,
 divergence-free wind of jets, eddies, cyclones and travelling lows advects a
@@ -152,7 +166,10 @@ clusters and point lights that keep the baked mean; seen close, metro cores are
 held below white so their fabric shows. `low` draws no point lights. The
 `cityLights` strength stays live, and `cityClustering` reshapes the baked
 light in the shader (packed into cities, or spread into towns, countryside and
-roadsides) without moving a settlement or rebuilding the map.
+roadsides) without moving a settlement or rebuilding the map. Barren ground
+(snow, tundra, rock, desert) is judged from the biome weights, never colours, so
+recolouring the land cannot move a city; `smoothstep(0.6, 1, weight)` per biome
+keeps cities about where the colour test it replaced put them (land maps v5).
 
 Lava is one volcanic system drawn from a lava map baked beside the settlements
 ([lava.ts](../src/surface/lava.ts)). A seeded handful of vents on high ground

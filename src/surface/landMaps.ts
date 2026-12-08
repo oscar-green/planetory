@@ -1,7 +1,7 @@
 import { fbm } from '../generator/noise.js'
 import { blur, MinHeap } from './grid.js'
 import { buildSeaGlow } from './seaGlow.js'
-import { buildSettlements, type SettlementPalette } from './settlements.js'
+import { buildSettlements } from './settlements.js'
 import { buildLava } from './lava.js'
 
 /*
@@ -28,7 +28,7 @@ import { buildLava } from './lava.js'
  * so gullies, valleys and shadows describe one terrain.
  */
 
-export const LAND_MAPS_VERSION = 4
+export const LAND_MAPS_VERSION = 5
 /** Height of the canonical field in planet radii, as the shader's bump uses it. */
 export const LAND_RELIEF = 0.034
 export const HORIZON_DIRECTIONS = 8
@@ -534,15 +534,15 @@ export function assembleLight(bands: { first: number; end: number; rows: Uint8Ar
 export function buildLandMaps(
   field: Uint8Array,
   biomes: Uint8Array,
+  weights: Uint8Array,
   width: number,
   height: number,
   sea: number,
   seed: number,
   valleyStrength = 1,
-  palette?: SettlementPalette,
 ) {
   const { rivers, water, shading, smooth, filled, outflow } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
-  const lights = buildSettlements({ field, biomes, rivers, smooth, width, height, sea, seed, palette }).map
+  const lights = buildSettlements({ field, biomes, weights, rivers, smooth, width, height, sea, seed }).map
   const lava = buildLava({ field, biomes, smooth, filled, width, height, sea, seed }).map
   const glow = buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWidth: LIGHT_WIDTH, tileHeight: LIGHT_TILE_HEIGHT })
   const rows = bakeHorizonRows(shadingRelief(shading, sea), width, height, 0, LIGHT_TILE_HEIGHT)
