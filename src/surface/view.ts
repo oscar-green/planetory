@@ -24,6 +24,7 @@ import { createLandDetail, landDetailDefines } from './landDetail.js'
 import { planetFeature } from './features.js'
 import { colourUniforms, type PlanetStyle } from './style.js'
 import { defaultPlanetStyle } from '../kinds.js'
+import { compileForTarget } from '../shaderPreparation.js'
 
 /** The three renderer tiers: low, medium and high. Canonical geography is identical on every tier. */
 export type SurfaceQuality = 'low' | 'medium' | 'high'
@@ -31,7 +32,8 @@ export type SurfaceQuality = 'low' | 'medium' | 'high'
 /** Written out so the declarations do not depend on one three.js typings release. */
 export type SurfaceView = {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
-  prepare: ((renderer: THREE.WebGLRenderer, time?: number) => Promise<void>) | undefined
+  /** Compiles and bakes; may start before install, and settles once installed data is prepared too. */
+  prepare(renderer: THREE.WebGLRenderer, time?: number): Promise<void>
   cancelPreparation: (() => void) | undefined
   install(data: PlanetPixels): THREE.Texture[]
   /**
@@ -176,7 +178,9 @@ export function createSurfaceView(
   )
   mesh.add(atmosphere.mesh)
   const ownedMaterials: THREE.Material[] = [material]
-  let disposed = false
+  let disposed = false,
+    /** The surface's own compilation while it is in flight. */
+    compiling: Promise<unknown> | undefined
   const inverse = new THREE.Quaternion(),
     viewer = new THREE.Vector3()
   function texture(pixels: PlanetPixels['field'], width: number, height: number, weather = false) {
@@ -194,12 +198,15 @@ export function createSurfaceView(
   }
   return {
     mesh,
-    prepare: preparation
-      ? (renderer: THREE.WebGLRenderer, time?: number) => {
-          if (time !== undefined) weatherSim?.setTime(time)
-          return preparation.prepare(renderer)
-        }
-      : undefined,
+    prepare(renderer: THREE.WebGLRenderer, time?: number) {
+      if (disposed) return Promise.reject(new Error('Surface disposed'))
+      if (time !== undefined) weatherSim?.setTime(time)
+      // The surface and its air, as the canvas or the system's canvas sky buffer draws them.
+      const compiled = (compiling = compileForTarget(renderer, null, mesh, new THREE.OrthographicCamera()).finally(() => {
+        if (compiling === compiled) compiling = undefined
+      }))
+      return Promise.all([compiled, preparation?.prepare(renderer)]).then(() => {})
+    },
     cancelPreparation: preparation?.cancel,
     install(data: PlanetPixels) {
       const field = texture(data.field, data.width, data.height, gas)
@@ -259,8 +266,10 @@ export function createSurfaceView(
         noise.release()
         noiseCorners?.release()
       }
-      const settling = preparation?.dispose(releaseInputs)
-      if (!preparation) releaseInputs()
+      // Cancel now; inputs outlive every compilation still in flight.
+      const simulating = preparation?.dispose()
+      const settling = simulating || compiling ? Promise.allSettled([simulating, compiling]).then(releaseInputs) : undefined
+      if (!settling) releaseInputs()
       ownedMaterials.forEach(m => m.dispose())
       atmosphere.dispose()
       airTables?.release()

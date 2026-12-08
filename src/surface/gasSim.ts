@@ -214,8 +214,10 @@ function seedOffset(seed: number) {
 
 /**
  * Bakes in yielded preparation slices before the surface becomes visible.
- * The owning view cancels pending slices on disposal; asynchronous shader
- * compilation settles before its resources are released.
+ * Preparation may start before the worker's weather field is installed: the
+ * final resolve waits for it a frame at a time. The owning view cancels pending
+ * slices on disposal; asynchronous shader compilation settles before its
+ * resources are released.
  */
 export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, tier: SurfaceQuality, flow: boolean) {
   const config = settings(tier)
@@ -434,6 +436,8 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
           const start = performance.now()
           try {
             for (let i = 0; i < sliceBudget && pass < plan.length; i++) {
+              // Only the resolve reads the worker's weather field: the wind and its traces bake before it arrives.
+              if (plan[pass].kind === 'resolve' && !shared.uGasWeather?.value) break
               step(renderer)
               if (performance.now() - start >= 3) break
             }
