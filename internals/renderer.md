@@ -112,6 +112,13 @@ builds a 3D table and a ground-light table per kind of air, and install uploads
 them as half floats shared by every view with the same optics. The limb shell,
 the disc haze, reddened sunlight and skylight all read these tables. Gas giants
 keep the analytic air in [atmosphere.ts](../src/surface/atmosphere.ts).
+Air colour and density are live: `restyle` asks a worker for the new kind's
+tables alone (about 150 ms of pure JS, too long for the main thread) and, when
+they arrive, swaps the lease, the table uniforms and the analytic air uniforms
+in one step. Analytic air still lights clouds, seas and night fill, so it must
+never change ahead of the tables. One request is in flight at a time and only
+the newest air is asked for, so a drag never queues stale builds; the worker
+keeps a few recent tables, not every colour it was shown.
 Fine relief fades out near the limb, where it can no longer be resolved.
 
 Land detail on solid worlds is cosmetic and reads one terrain

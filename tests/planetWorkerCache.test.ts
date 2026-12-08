@@ -112,3 +112,16 @@ test('helpers that fail fall back to generating on the surface worker, and are n
   expect(created).toHaveLength(3)
   expect(state.generate).toHaveBeenCalledTimes(2)
 })
+test('an air request returns only the tables, keyed by their optics, without touching geography', async () => {
+  const worker = { onmessage: async (_event: unknown) => {}, postMessage: vi.fn() }
+  vi.stubGlobal('self', worker)
+  await import('../src/surface/worker.js')
+  const { airOptics, airOpticsKey, solidAirTables } = await import('../src/surface/airTables.js')
+  const air = { ...request.air, scatter: [1, 0.5, 0.25] as const }
+  await worker.onmessage({ data: { kind: 'air', air } })
+  const [reply, options] = worker.postMessage.mock.lastCall!
+  expect(reply.data.key).toBe(airOpticsKey(airOptics(air)))
+  expect(reply.data.tables).toEqual(solidAirTables(air))
+  expect(options).toEqual({ transfer: [reply.data.tables.buffer] })
+  expect(state.generate).not.toHaveBeenCalled()
+})

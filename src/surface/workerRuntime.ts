@@ -30,7 +30,11 @@ type BandRequest = { kind: 'band'; body: PlanetBody; first: number; end: number;
 type HorizonRequest = { kind: 'horizons'; relief: Float32Array; width: number; height: number; first: number; end: number }
 /** A world's surface; solid worlds also get the scattering tables of the air they are dressed in. */
 export type SurfaceRequest = { kind: 'surface'; body: PlanetBody; air?: PlanetAir }
-type Request = SurfaceRequest | BandRequest | HorizonRequest
+/** Only the scattering tables of one kind of air, for a live air edit. */
+export type AirRequest = { kind: 'air'; air: PlanetAir }
+/** The reply to an `AirRequest`: packed tables and their optics key. */
+export type AirReply = { key: string; tables: Uint16Array<ArrayBuffer> }
+type Request = SurfaceRequest | AirRequest | BandRequest | HorizonRequest
 /** Per-phase worker timing, sent with every surface reply for preparation benches. */
 export type SurfaceTiming = {
   cacheRead: number
@@ -164,13 +168,16 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   return { maps, timing }
 }
 
-// A reused worker builds each kind of air once.
+// A reused worker builds each kind of air once. A colour drag passes through
+// many kinds at about 0.5 MB each, so only the most recent few are kept.
 const airTables = new Map<string, Uint16Array<ArrayBuffer>>()
 
-function airFor(air: PlanetAir) {
+function airFor(air: PlanetAir): AirReply {
   const key = airOpticsKey(airOptics(air))
-  let tables = airTables.get(key)
-  if (!tables) airTables.set(key, (tables = solidAirTables(air)))
+  const tables = airTables.get(key) ?? solidAirTables(air)
+  airTables.delete(key)
+  airTables.set(key, tables)
+  if (airTables.size > 4) airTables.delete(airTables.keys().next().value!)
   return { key, tables: tables.slice() }
 }
 
@@ -193,6 +200,11 @@ export function installPlanetSurfaceWorker(helperFactory?: () => Worker) {
       if ('kind' in request && request.kind === 'horizons') {
         const rows = bakeHorizonRows(request.relief, request.width, request.height, request.first, request.end)
         self.postMessage({ band: rows }, { transfer: [rows.buffer] })
+        return
+      }
+      if (request.kind === 'air') {
+        const reply = airFor(request.air)
+        self.postMessage({ data: reply }, { transfer: [reply.tables.buffer] })
         return
       }
       if (request.kind !== 'surface') throw new Error('Unknown planet worker request')

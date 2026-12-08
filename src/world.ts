@@ -181,7 +181,7 @@ export const NUMBER_FIELDS = [
     min: 0,
     max: 2.5,
     step: 0.05,
-    live: false,
+    live: true,
   },
   {
     key: 'cityLights',
@@ -425,7 +425,7 @@ export const COLOR_FIELDS = [
   { key: 'ocean', label: 'Deep sea', group: 'water', applies: 'solid', live: true },
   { key: 'shallows', label: 'Shallow sea', group: 'water', applies: 'solid', live: true },
   { key: 'tar', label: 'Tar', group: 'water', applies: 'solid', live: true },
-  { key: 'air', label: 'Atmosphere', group: 'sky', applies: 'solid', live: false },
+  { key: 'air', label: 'Atmosphere', group: 'sky', applies: 'solid', live: true },
   { key: 'clouds', label: 'Clouds', group: 'sky', applies: 'solid', live: true },
   { key: 'cities', label: 'City lights', group: 'night', applies: 'solid', live: true },
   { key: 'lava', label: 'Lava', group: 'night', applies: 'solid', live: true },

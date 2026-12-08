@@ -9,7 +9,7 @@ import { acquireSurfaceNoise } from './detailNoise.js'
 
 import { acquireSurfaceGeometry } from './geometry.js'
 import { CELESTIAL_OCCLUDER_LAYER } from '../layers.js'
-import { atmosphereUniforms, createAtmosphere, gasAir } from './atmosphere.js'
+import { atmosphereUniforms, createAtmosphere, gasAir, updateAtmosphere } from './atmosphere.js'
 import { nightTime, nightUniforms } from './nightSide.js'
 import { gasLookUniforms, lookUniforms } from './worldLooks.js'
 import { biomeDetailUniforms } from './biomeDetail.js'
@@ -38,6 +38,8 @@ export type SurfaceView = {
    * Show a body and style that differ from the built ones only in
    * presentation: geography must be identical. The one place live colour edits
    * reach the surface after construction; works before or after `install`.
+   * A new kind of air shows a moment later, once a worker has built its
+   * scattering tables; until then the previous air stays on screen whole.
    */
   restyle(body: PlanetBody, style: PlanetStyle): void
   /** `sun` is a world-space direction toward the sun; the mesh's world matrix must be current. */
@@ -77,7 +79,7 @@ export function createSurfaceView(
     air = gas ? gasAir(body.palette) : style.air,
     airUniforms = { ...atmosphereUniforms(air), ...nightUniforms(style.night) }
   // Solid worlds' air from scattering tables, shared by the surface and its limb ring.
-  const airTables = createSurfaceAirTables(body, air)
+  const airTables = createSurfaceAirTables(body, air, next => updateAtmosphere(airUniforms, next))
   Object.assign(airUniforms, airTables?.uniforms)
   const landDetail = gas ? undefined : createLandDetail()
   const uniforms = {
@@ -211,9 +213,14 @@ export function createSurfaceView(
         ...(landDetail?.install(data) ?? []),
       ]
     },
-    restyle(next: PlanetBody, _style: PlanetStyle) {
+    restyle(next: PlanetBody, style: PlanetStyle) {
       // One line per presentation input, each setting what construction sets from the same body and style.
       if (!isGasBody(next)) uniforms.uOcean.value.set(next.palette.ocean)
+      // New scattering tables come from a worker; the analytic air follows them, so it changes with them.
+      if (!isGasBody(next)) {
+        if (airTables) airTables.restyle(style.air)
+        else updateAtmosphere(airUniforms, style.air)
+      }
     },
     update(sun: THREE.Vector3, camera: THREE.Camera, time: number) {
       mesh.getWorldQuaternion(inverse).invert()

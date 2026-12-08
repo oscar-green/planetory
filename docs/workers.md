@@ -1,6 +1,6 @@
 # Bundlers and workers
 
-Planetory generates terrain in module workers. It creates them the standard way:
+Planetory generates terrain, and the air of live atmosphere edits, in module workers. It creates them the standard way:
 
 ```js
 new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })

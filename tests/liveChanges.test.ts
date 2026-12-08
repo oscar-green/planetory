@@ -12,6 +12,7 @@ const liveNumbers = new Set([
   'lava',
   'lightning',
   'shallowGlow',
+  'airDensity',
   'streaks',
   'haze',
   'glow',
@@ -23,7 +24,7 @@ const liveNumbers = new Set([
   'moons',
   'moonSize',
 ])
-const liveColors = new Set(['ocean', 'shallows', 'tar', 'clouds', 'cities', 'lava', 'sun', 'moons'])
+const liveColors = new Set(['ocean', 'shallows', 'tar', 'air', 'clouds', 'cities', 'lava', 'sun', 'moons'])
 const renderer = { extensions: { has: () => false }, getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer
 function build(world: WorldDescription) {
   const system = createPlanetSystem(renderer, world, { quality: 'low', sky: false })

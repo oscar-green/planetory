@@ -132,6 +132,7 @@ export type PlanetSystem = {
   /**
    * Show a world that canApply accepts: colours, weather, light, moons and rings change in place.
    * A new spin speed keeps the planet's current turn and changes only how fast it turns from here.
+   * A new air colour or density settles a moment later, once a worker has built its scattering tables.
    */
   apply(next: WorldDescription): void
   /** Pose and light the system for a camera and a clock time in seconds. Call before every draw. */
