@@ -7,6 +7,7 @@ import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createServer } from 'vite'
+import { run as land } from './planetLandRecolour.mjs'
 import { run as editor } from './planetViewer.mjs'
 import { run as wizard } from './planetWizard.mjs'
 
@@ -19,6 +20,7 @@ const repeat = args.includes('--repeat') ? Number(option('--repeat')) : 1
 const checks = {
   wizard,
   editor,
+  land,
   zoom: checkViewerZoom,
   preparation: checkPlanetPreparation,
   drag: checkLabDrag,

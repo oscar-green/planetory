@@ -131,6 +131,15 @@ test('a new spin speed keeps the current turn', async () => {
   }
 })
 
+test('a live edit after disposal leaves the system disposed', async () => {
+  const world = { ...newWorld('continents', 7), moons: 0 }
+  const system = build(world)
+  await system.dispose()
+  system.apply({ ...world, moons: 1, colors: { grass: '#123456' } })
+  expect(system.moons).toHaveLength(0)
+  expect(system.resolved.world).toEqual(world)
+})
+
 test('a live deep sea colour matches a rebuild and follows in the resolved body, before ready', async () => {
   const world = { ...newWorld('continents', 7), moons: 0 },
     next = { ...world, colors: { ocean: '#123456' } }

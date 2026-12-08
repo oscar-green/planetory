@@ -167,7 +167,8 @@ export function createBiomeRecolour(palette: THREE.Color[]) {
     },
     /** Recolours if needed; the texture to show, or undefined before the weights are installed. */
     render(renderer: THREE.WebGLRenderer) {
-      if (!source || renderer.getContext().isContextLost()) return undefined
+      const gl = renderer.getContext()
+      if (!source || gl.isContextLost()) return undefined
       if (canvas !== renderer.domElement) {
         canvas?.removeEventListener('webglcontextrestored', lost)
         canvas = renderer.domElement
@@ -196,10 +197,33 @@ export function createBiomeRecolour(palette: THREE.Color[]) {
         const previous = renderer.getRenderTarget(),
           previousFace = renderer.getActiveCubeFace(),
           previousLevel = renderer.getActiveMipmapLevel()
-        renderer.setRenderTarget(target)
-        renderer.render(scene, camera)
-        renderer.setRenderTarget(previous, previousFace, previousLevel)
-        dirty = false
+        // A host can override the viewport and scissor after binding its target.
+        // Rebinding uses the target's stored defaults, so restore the active
+        // values through Three without changing those defaults.
+        const viewport = previous && renderer.getCurrentViewport(new THREE.Vector4())
+        const scissor = previous && new THREE.Vector4().fromArray(gl.getParameter(gl.SCISSOR_BOX))
+        const scissorTest = previous && gl.isEnabled(gl.SCISSOR_TEST)
+        try {
+          renderer.setRenderTarget(target)
+          renderer.render(scene, camera)
+          dirty = false
+        } finally {
+          if (previous && viewport && scissor) {
+            const savedViewport = previous.viewport,
+              savedScissor = previous.scissor,
+              savedScissorTest = previous.scissorTest
+            previous.viewport = viewport
+            previous.scissor = scissor
+            previous.scissorTest = !!scissorTest
+            try {
+              renderer.setRenderTarget(previous, previousFace, previousLevel)
+            } finally {
+              previous.viewport = savedViewport
+              previous.scissor = savedScissor
+              previous.scissorTest = savedScissorTest
+            }
+          } else renderer.setRenderTarget(previous, previousFace, previousLevel)
+        }
       }
       return target.texture
     },
