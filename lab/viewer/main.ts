@@ -142,11 +142,14 @@ function dispose(preview?: Preview) {
   preview?.element.contentWindow?.dispatchEvent(new Event('planet-viewer-dispose'))
   preview?.element.remove()
 }
-/** Drop work for a world that is no longer wanted; the next message tells the visible frame. */
+/** Cancel the old build before its ready continuation can draw. */
 function cancel() {
   dispose(preparing)
   preparing = undefined
-  if (visible) visible.next = undefined
+  if (visible?.next) {
+    visible.element.contentWindow?.dispatchEvent(new CustomEvent('planet-viewer-cancel-build', { detail: visible.next.build }))
+    visible.next = undefined
+  }
 }
 function showPreparing(value: boolean) {
   document.body.dataset.preparing = String(value)
@@ -588,7 +591,8 @@ function renderControls() {
 
   // Colours
   const colours = section('colours', 'Colours', 'colours')
-  colours.append(el('p', { class: 'help', text: 'Colours apply at once where they can; the others prepare the planet again.' }))
+  if (solid)
+    colours.append(el('p', { class: 'help', text: 'Atmosphere colour takes a moment while new scattering tables are calculated.' }))
   const colourGroups = solid
     ? ([
         ['land', 'Land'],
@@ -959,6 +963,7 @@ window.addEventListener('message', event => {
     } else preview.next = undefined
     showPreparing(false)
     if (!visible) document.body.dataset.ready = 'error'
+    wizard.preparationFailed(event.data.error)
   }
   if (event.data.metrics && preview === visible) {
     const m = event.data.metrics

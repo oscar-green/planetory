@@ -57,6 +57,65 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await settled()
     expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
     expect(await shown.evaluate(el => el.isConnected)).toBe(true)
+    // A render failure after ready still reports the error and keeps the previous system.
+    await hold()
+    await page.getByRole('radio', { name: 'Hot desert', exact: true }).click()
+    await heldCount(1)
+    await inside.evaluate(async () => {
+      const { inspectFrame } = await import('/lab/viewer/frame.ts')
+      const { renderer } = inspectFrame()
+      const render = renderer.render
+      renderer.render = function (scene, camera) {
+        if (scene.getObjectByName('solid-planet')) {
+          renderer.render = render
+          throw new Error('Injected first draw failure')
+        }
+        return render.call(this, scene, camera)
+      }
+      window.held[0]()
+    })
+    await expect(page.locator('#status')).toContainText('Injected first draw failure')
+    await settled()
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+
+    // Cancel and release the candidate in the same JavaScript task. A queued
+    // controls message alone cannot cancel the ready continuation in time.
+    await hold()
+    await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
+    await heldCount(1)
+    const staleReady = await page.evaluate(async () => {
+      const frame = document.querySelector('#frames iframe')
+      const module = await frame.contentWindow.eval("import('/lab/viewer/frame.ts')")
+      const prior = module.inspectFrame().system
+      const continents = Array.from(document.querySelectorAll('[role=radio]')).find(button => button.textContent.trim() === 'Continents')
+      continents.click()
+      frame.contentWindow.held[0]()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      return module.inspectFrame().system !== prior
+    })
+    expect(staleReady).toBe(false)
+    await heldCount(2)
+    await inside.evaluate(() => window.held[1]())
+    await settled()
+    // A renderer setting can supersede an in-frame build without letting it draw.
+    await hold()
+    await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
+    await heldCount(1)
+    const switchedEarly = await page.evaluate(async () => {
+      const frame = document.querySelector('#frames iframe')
+      const module = await frame.contentWindow.eval("import('/lab/viewer/frame.ts')")
+      const old = module.inspectFrame().system
+      const quality = document.querySelector('[aria-label="Quality"]')
+      const medium = Array.from(quality.querySelectorAll('button')).find(button => button.textContent.trim() === 'Medium')
+      medium.click()
+      frame.contentWindow.held[0]()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      return module.inspectFrame().system !== old
+    })
+    expect(switchedEarly).toBe(false)
+    await settled()
+    expect(await shown.evaluate(el => el.isConnected)).toBe(false)
+    expect(await page.locator('#frames iframe').getAttribute('src')).toContain('quality=medium')
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&zoom=2.4', origin))
     await settled()
     await page.locator('details[data-section="features"] summary').click()

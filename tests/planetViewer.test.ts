@@ -74,6 +74,15 @@ test('live edits keep the prepared frame; generator edits and compare need a new
   assert.equal(preparationKey({ ...base, time: 9999, zoom: 3, orientation: [0, 1, 0, 0] }), key)
 })
 
+test('preparation keys survive history navigation after editing fields out of schema order', () => {
+  const base = defaults()
+  base.world.moisture = 0.6
+  base.world.warmth = 0.8
+  const replay = readSettings(settingsQuery(base).toString())
+  assert.deepEqual(replay.world, base.world)
+  assert.equal(preparationKey(replay), preparationKey(base))
+})
+
 test('orientation sharing normalizes valid quaternions and rejects degenerate inputs', () => {
   for (const q of ['', '0,0,0,0', 'NaN,0,0,1', 'Infinity,0,0,1', '1,2,3']) assert.deepEqual(readOrientation(q), identityOrientation())
   assert.ok(new Quaternion(...readOrientation('0,-6,0,-8')).angleTo(new Quaternion(0, 0.6, 0, 0.8)) < 1e-7)

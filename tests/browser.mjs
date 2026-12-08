@@ -1,5 +1,7 @@
+import { checkLabDrag } from './planetLabDrag.mjs'
 import { checkPlanetPreparation } from './planetPreparation.mjs'
 import { checkViewerSwap } from './planetViewerSwap.mjs'
+import { checkWizardFailure } from './planetWizardFailure.mjs'
 import { checkViewerZoom } from './planetZoom.mjs'
 import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -14,11 +16,21 @@ const only = args.includes('--only') ? option('--only') : undefined
 const port = args.includes('--port') ? Number(option('--port')) : 5354
 const gpu = args.includes('--gpu')
 const repeat = args.includes('--repeat') ? Number(option('--repeat')) : 1
-const checks = { wizard, editor, zoom: checkViewerZoom, preparation: checkPlanetPreparation }
+const checks = {
+  wizard,
+  editor,
+  zoom: checkViewerZoom,
+  preparation: checkPlanetPreparation,
+  drag: checkLabDrag,
+  'wizard-failure': checkWizardFailure,
+}
 if (only === 'swap') checks.swap = checkViewerSwap
 if (only && !(only in checks)) throw new Error(`Unknown browser check: ${only}`)
 if (!Number.isInteger(repeat) || repeat < 1) throw new Error('Repeat must be a positive integer')
-const server = await createServer({ server: { port, strictPort: true, open: false } })
+const server = await createServer({
+  cacheDir: resolve(`node_modules/.cache/browser-check-${port}`),
+  server: { port, strictPort: true, open: false, watch: null, hmr: false },
+})
 await server.listen()
 let browser
 const results = []
