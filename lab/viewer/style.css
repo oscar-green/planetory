@@ -95,31 +95,44 @@ h1 {
 .find input:not(:placeholder-shown) + kbd {
   display: none;
 }
-#share-menu {
+.menu {
   position: fixed;
   inset: auto;
-  width: 250px;
+  min-width: 150px;
+  max-width: 230px;
   margin: 0;
-  padding: 8px;
+  padding: 6px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
   color: var(--text);
   box-shadow: 0 12px 40px #000c;
 }
-#share-menu:popover-open {
+.menu:popover-open {
   display: grid;
-  gap: 4px;
+  gap: 3px;
 }
-#share-menu button {
+.menu button {
+  flex-wrap: wrap;
   justify-content: flex-start;
+  gap: 0 6px;
   border-color: transparent;
   background: none;
+  text-align: left;
 }
-#share-menu button:hover {
+.menu button:hover {
   background: var(--hover);
 }
-#share-menu .help {
+.menu button[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.menu small {
+  flex-basis: 100%;
+  color: var(--faint);
+  font-size: 11px;
+}
+.menu .help {
   margin: 4px 6px 2px;
 }
 
@@ -346,8 +359,9 @@ button.chip .icon {
   padding: 18px;
 }
 h3 {
+  position: relative;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   margin: 18px 0 6px;
   color: var(--muted);
@@ -355,13 +369,6 @@ h3 {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-h3 small {
-  color: var(--faint);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
 }
 .subject-body > h3:first-child {
   margin-top: 4px;
@@ -504,12 +511,15 @@ input[type='number'] {
   width: 100%;
 }
 .toggle-row {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 6px;
   color: var(--muted);
+}
+.toggle-row > :first-child {
+  margin-right: auto;
 }
 
 /*
@@ -519,9 +529,9 @@ input[type='number'] {
 .slider {
   position: relative;
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr) 44px 20px;
+  grid-template-columns: 120px minmax(0, 1fr) 42px 18px 18px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 28px;
 }
 .slider label {
@@ -548,8 +558,8 @@ output {
   color: var(--accent);
 }
 .slider > button.reset {
-  width: 20px;
-  min-height: 20px;
+  width: 18px;
+  min-height: 18px;
 }
 .track {
   --thumb: 12px;
@@ -631,43 +641,69 @@ output {
 .modified > .track input::-moz-range-thumb {
   background: var(--accent);
 }
-/* Help: under the row the pointer rests on, or the one with focus. It covers the next row instead of pushing it. */
-.slider .help {
+/*
+ * (i): a quiet mark at the right of a row, heading or card. Its text opens under
+ * the row while the pointer is on the mark, while it has focus, or after a click.
+ */
+.info {
+  display: flex;
+}
+h3 .info {
+  margin-left: auto;
+}
+.info-button {
+  width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--faint);
+  opacity: 0.6;
+}
+.info-button .icon {
+  width: 14px;
+  height: 14px;
+}
+.info-button:hover,
+.info.open .info-button {
+  background: none;
+  color: var(--text);
+  opacity: 1;
+}
+.info-text {
   position: absolute;
   z-index: 3;
   top: 100%;
   left: -6px;
   right: -6px;
-  margin: 0;
+  display: none;
   padding: 5px 8px 7px;
   border: 1px solid #45454a;
   border-radius: 6px;
   background: #2a2a2d;
   color: var(--text);
-  font-size: 12px;
+  font: 400 12px/1.4 var(--site-font);
+  letter-spacing: 0;
+  text-transform: none;
   box-shadow: 0 6px 18px #0009;
-  opacity: 0;
-  visibility: hidden;
   pointer-events: none;
-  transition:
-    opacity 0.12s,
-    visibility 0.12s;
 }
-.slider .help span {
+.info-text span {
   color: var(--muted);
 }
-.slider:hover .help {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0.45s;
+.info.open .info-text,
+.info-button:focus-visible + .info-text {
+  display: block;
 }
-.slider:focus-within .help {
-  opacity: 1;
-  visibility: visible;
+@media (hover: hover) {
+  .info:hover .info-text {
+    display: block;
+  }
 }
 /* Narrow columns: the label and value above the track. */
 .slider.stacked {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   grid-template-rows: 18px 16px;
   gap: 0 6px;
   min-height: 40px;
@@ -798,21 +834,15 @@ input[type='color']::-moz-color-swatch {
   box-shadow: 0 0 0 2px #202022;
 }
 .card-head {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: 10px;
 }
 .card-head label {
-  display: grid;
-  cursor: pointer;
-}
-.card-head span {
   font-weight: 550;
-}
-.card-head small {
-  color: var(--faint);
-  font-size: 11px;
+  cursor: pointer;
 }
 .pair {
   display: grid;
@@ -823,7 +853,7 @@ input[type='color']::-moz-color-swatch {
 .pair > :only-child {
   grid-column: 1 / -1;
 }
-.card.off .card-head span {
+.card.off .card-head label {
   color: var(--faint);
 }
 .card.off .pair {
@@ -834,7 +864,7 @@ input[type='color']::-moz-color-swatch {
   position: relative;
   width: 30px;
   height: 18px;
-  margin: 1px 0 0;
+  margin: 0;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--bg);
@@ -913,6 +943,7 @@ input[type='color']::-moz-color-swatch {
   color: var(--accent);
 }
 .transport .control {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -920,46 +951,40 @@ input[type='color']::-moz-color-swatch {
 .transport output {
   color: var(--text);
 }
+#time {
+  min-width: 52px;
+  color: var(--muted);
+  text-align: left;
+}
 .transport .track input::-webkit-slider-thumb {
   box-shadow: none;
 }
 .transport .track input::-moz-range-thumb {
   box-shadow: none;
 }
-.clock .track {
-  width: 150px;
+.speed label {
+  color: var(--muted);
 }
 .speed .track {
-  width: 56px;
+  width: 260px;
 }
 .speed output {
-  min-width: 34px;
+  min-width: 38px;
   text-align: left;
 }
-.transport .segmented {
-  flex-wrap: nowrap;
-  gap: 0;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
+.speed button.reset {
+  width: 18px;
+  min-height: 18px;
 }
-.transport .segmented button {
-  min-height: 24px;
-  padding: 2px 7px;
-  border-color: transparent;
-  background: none;
-  color: var(--muted);
-  font-size: 12px;
+.transport .info-text {
+  top: auto;
+  bottom: calc(100% + 12px);
+  left: 0;
+  right: 0;
 }
-.transport .segmented button.selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
-}
-@container (max-width: 960px) {
-  .clock .track {
-    width: 90px;
+@container (max-width: 700px) {
+  .speed .track {
+    width: 140px;
   }
 }
 
@@ -1069,25 +1094,36 @@ dialog .row {
     grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   }
   .slider {
-    grid-template-columns: 112px minmax(0, 1fr) 40px 20px;
+    grid-template-columns: 108px minmax(0, 1fr) 40px 18px 18px;
   }
-  /* The transport becomes a strip along the stage's foot that scrolls sideways. */
+  /* The transport becomes a strip along the stage's foot; the speed slider takes what is left. */
   .transport {
     left: 0;
     right: 0;
     bottom: 0;
     translate: none;
     flex-wrap: nowrap;
-    justify-content: flex-start;
     width: auto;
     max-width: none;
     padding: 6px 10px;
-    overflow: auto hidden;
     border-width: 1px 0 0;
     border-radius: 0;
-    scrollbar-width: none;
+  }
+  #time {
+    display: none;
   }
   .transport > * {
     flex: none;
+  }
+  .transport .speed {
+    flex: 1;
+  }
+  .speed .track {
+    flex: 1;
+    width: auto;
+    min-width: 60px;
+  }
+  .speed label {
+    display: none;
   }
 }

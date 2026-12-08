@@ -76,7 +76,8 @@ export async function run({ browser, origin, artifacts }) {
   try {
     await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=600', origin))
     await ready()
-    await expect.poll(async () => Number(await page.locator('#time').inputValue())).toBeGreaterThan(600)
+    await expect.poll(() => Number(new URL(page.url()).searchParams.get('time'))).toBeGreaterThan(600)
+    await expect(page.locator('#time')).toHaveText(/^0:1\d:\d\d$/)
     await page.getByRole('button', { name: 'Pause', exact: true }).click()
     await expect(page.locator('#metrics')).toContainText('GPU')
     await expect(page).toHaveTitle('Planetory')
@@ -97,9 +98,18 @@ export async function run({ browser, origin, artifacts }) {
     await openSubject('land')
     await setRange('#field-desert', 0.4)
     await expect(page.locator('#tab-land .badge')).toHaveText('1')
+    // A description opens from its (i) only: on hover, and pinned by a click.
+    const about = page.getByRole('button', { name: 'About desert' })
+    await page.locator('#field-desert').hover()
     await expect(page.locator('#field-desert-help')).toBeHidden()
-    await page.locator('#field-desert').focus()
+    await about.hover()
+    await expect(page.locator('#field-desert-help')).toContainText('Dry land')
+    await about.click()
+    await page.locator('#tab-land').hover()
     await expect(page.locator('#field-desert-help')).toBeVisible()
+    await about.click()
+    await page.locator('#tab-land').hover()
+    await expect(page.locator('#field-desert-help')).toBeHidden()
     await page.getByRole('button', { name: 'Reset land' }).click()
     await expect(page.locator('#tab-land .badge')).toBeHidden()
     await expect.poll(() => new URL(page.url()).searchParams.has('desert')).toBe(false)
@@ -232,9 +242,21 @@ export async function run({ browser, origin, artifacts }) {
     await capture('night-lights')
     const view = page.getByRole('toolbar', { name: 'View' })
     for (const quality of ['Low', 'Medium', 'High']) {
-      await view.getByRole('radio', { name: quality, exact: true }).click()
+      await view.getByRole('button', { name: /^Quality/ }).click()
+      await page.getByRole('radio', { name: quality, exact: true }).click()
       await ready()
+      expect(new URL(page.url()).searchParams.get('quality') ?? 'high').toBe(quality.toLowerCase())
     }
+    // The camera menu opens over its button and picks a framing.
+    await view.getByRole('button', { name: /^Camera/ }).click()
+    const menu = await page.locator('#camera-menu').boundingBox(),
+      opener = await page.locator('#camera').boundingBox()
+    expect(menu.y + menu.height).toBeLessThanOrEqual(opener.y)
+    await capture('camera-menu')
+    await page.getByRole('radio', { name: 'Wide', exact: true }).click()
+    await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('wide')
+    await expect(page.locator('#camera-menu')).toHaveCount(1)
+    await expect(page.locator('#camera-menu')).toBeHidden()
 
     // The transport stays inside the stage, on one line at this width.
     const bar = await view.boundingBox(),

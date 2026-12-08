@@ -4,7 +4,6 @@ import {
   appliesTo,
   changeKind,
   COLOR_FIELDS,
-  DAY_SECONDS,
   MAX_RING_BANDS,
   newWorld,
   NUMBER_FIELDS,
@@ -339,8 +338,24 @@ function showChanges() {
   }
 }
 
+/**
+ * A small (i) at the right of a row, heading or card: its text shows while the
+ * pointer is on the icon, while it has focus, or after a click (a tap on a phone).
+ */
+function info(id: string, about: string, ...text: (Node | string)[]) {
+  const note = el('span', { class: 'info-text', id, role: 'tooltip' }, ...text)
+  const mark = button('', 'info', () => holder.classList.toggle('open'), { class: 'info-button', title: `About ${about.toLowerCase()}` })
+  mark.removeAttribute('title')
+  mark.setAttribute('aria-describedby', id)
+  const holder = el('span', { class: 'info' }, mark, note)
+  return holder
+}
+window.addEventListener('pointerdown', event => {
+  for (const open of document.querySelectorAll('.info.open')) if (!open.contains(event.target as Node)) open.classList.remove('open')
+})
+const slug = (text: string) => text.toLowerCase().replaceAll(' ', '-')
 function subheading(text: string, note?: string) {
-  return el('h3', {}, text, note ? el('small', { text: note }) : undefined)
+  return el('h3', {}, text, note ? info(`about-${slug(text)}`, text, note) : undefined)
 }
 const format = (value: number, step: number) => (step >= 1 ? String(Math.round(value)) : value.toFixed(2).replace(/\.?0+$/, ''))
 const findText = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' ').toLowerCase()
@@ -379,7 +394,7 @@ function range(options: {
   return { track, input }
 }
 
-/** A one-line range: label, track, value and a reset. Its help shows while the pointer or focus is on it. */
+/** A one-line range: label, track, value, a reset and, where there is something to say, an (i). */
 function slider(options: {
   id: string
   label: string
@@ -421,15 +436,7 @@ function slider(options: {
     }),
   )
   if (options.help)
-    row.append(
-      el(
-        'p',
-        { class: 'help', id: `${options.id}-help` },
-        options.help,
-        ' ',
-        el('span', { text: `Default ${show(options.defaultValue)}.` }),
-      ),
-    )
+    row.append(info(`${options.id}-help`, options.label, options.help, ' ', el('span', { text: `Default ${show(options.defaultValue)}.` })))
   return row
 }
 /** A colour chip: the swatch opens the picker. */
@@ -574,7 +581,8 @@ function featureCard(id: PlanetFeature) {
       'div',
       { class: 'card-head' },
       check,
-      el('label', { for: check.id }, el('span', { text: feature.label }), el('small', { text: feature.description })),
+      el('label', { for: check.id, text: feature.label }),
+      info(`feature-${id}-help`, feature.label, feature.description),
     ),
   )
   // The night feature's one multiplier scales city lights, which a giant has none of.
@@ -627,7 +635,6 @@ function worldControls(s: Subject) {
         role: 'radio',
         'aria-checked': String(k.id === kind.id),
         id: `kind-${k.id}`,
-        title: k.description,
         class: k.id === kind.id ? 'kind selected' : 'kind',
       },
     )
@@ -726,11 +733,11 @@ function moonControls() {
         String(moonCount),
         (n, source) => edit(w => (Number(n) === resolved.defaults.moons ? delete w.moons : (w.moons = Number(n))), source, true),
       ),
+      info('about-moons', 'Moons', 'Size and orbit follow the seed. The first two moons cast shadows.'),
     ),
     numberControl(NUMBER_FIELDS.find(f => f.key === 'moonSize')!),
-    el('p', { class: 'help', text: 'Size and orbit follow the seed. The first two moons cast shadows.' }),
     ...colourChips(['moons']),
-    subheading('Rings'),
+    subheading('Rings', 'Edges are in planet radii. Rings lie in the equator and tilt with the axis.'),
   ]
   const rings = state.world.rings ?? []
   rings.forEach((band, index) => {
@@ -820,7 +827,6 @@ function moonControls() {
         { id: 'add-ring', class: 'wide', 'data-find': 'rings add a ring band' },
       ),
     )
-  nodes.push(el('p', { class: 'help', text: 'Edges are in planet radii. Rings lie in the equator and tilt with the axis.' }))
   return nodes
 }
 
@@ -902,28 +908,43 @@ function filterControls() {
   if (!found) controls.append(el('p', { class: 'help empty', text: `No setting matches “${query}”.` }))
 }
 
-/** Play, clock, speed, framing and quality: the view, on the stage and out of the planet's settings. */
-function renderTransport() {
-  const time = range({
-    id: 'time',
-    min: 0,
-    max: Math.max(DAY_SECONDS * 10, Math.ceil(state.time) + DAY_SECONDS),
-    step: 1,
-    value: state.time,
-    defaultValue: 0,
-    label: 'Clock',
-  })
-  const timeText = el('output', { for: 'time', text: clockText(state.time) })
-  time.input.addEventListener('input', () => {
-    state.time = Number(time.input.value)
-    timeText.textContent = clockText(state.time)
-    changed()
-  })
-  time.track.ondblclick = () => {
-    state.time = 0
-    changed()
-    renderControls()
+/** Hang a popover menu beside its button, inside the window: under it, or over it for the transport at the stage's foot. */
+function placeMenu(menu: HTMLElement, anchor: HTMLElement, above = false) {
+  const box = anchor.getBoundingClientRect()
+  menu.style.top = `${above ? box.top - menu.offsetHeight - 8 : box.bottom + 6}px`
+  menu.style.left = `${Math.max(8, Math.min(box.left + box.width / 2 - menu.offsetWidth / 2, innerWidth - menu.offsetWidth - 8))}px`
+}
+/** An icon button that pops up one choice among a few. */
+function choiceMenu<T extends string>(
+  id: string,
+  iconName: IconName,
+  label: string,
+  values: readonly { id: T; label: string; note?: string }[],
+  value: T,
+  action: (value: T) => void,
+) {
+  const menu = el('div', { class: 'menu', id: `${id}-menu`, popover: true, role: 'radiogroup', 'aria-label': label })
+  for (const v of values) {
+    const option = button(v.label, undefined, () => action(v.id), {
+      role: 'radio',
+      'aria-checked': String(v.id === value),
+      id: `${id}-${v.id}`,
+    })
+    if (v.note) option.append(el('small', { text: v.note }))
+    menu.append(option)
   }
+  const opener = button('', iconName, () => {}, {
+    id,
+    class: 'tool',
+    title: `${label}: ${values.find(v => v.id === value)?.label}`,
+    popovertarget: menu.id,
+  })
+  menu.addEventListener('toggle', () => placeMenu(menu, opener, true))
+  return [opener, menu]
+}
+
+/** Play, speed, camera and quality: the view, on the stage and out of the planet's settings. */
+function renderTransport() {
   const speed = range({
     id: 'speed',
     min: -1,
@@ -931,17 +952,26 @@ function renderTransport() {
     step: 0.01,
     value: Math.log10(state.speed),
     defaultValue: Math.log10(SPEED_DEFAULT),
-    label: 'Animation speed',
+    help: 'speed-help',
   })
   const speedText = el('output', { for: 'speed', text: `${roundSpeed(state.speed)}×` })
   const speedRow = el(
     'div',
-    {
-      class: `control speed${state.speed === SPEED_DEFAULT ? '' : ' modified'}`,
-      title: 'Animation speed: clock seconds per real second while playing. Double-click to reset.',
-    },
+    { class: `control speed${state.speed === SPEED_DEFAULT ? '' : ' modified'}` },
+    el('label', { for: 'speed', text: 'Speed' }),
     speed.track,
     speedText,
+    button(
+      '',
+      'reset',
+      () => {
+        state.speed = SPEED_DEFAULT
+        persist()
+        renderControls()
+      },
+      { id: 'reset-speed', class: 'reset', title: `Reset speed to ${SPEED_DEFAULT}×` },
+    ),
+    info('speed-help', 'Speed', 'Clock seconds per real second while playing. Spin, clouds, moons and night lights follow the clock.'),
   )
   // Logarithmic: one notch is the same ratio anywhere from 0.1× to 10000×.
   speed.input.addEventListener('input', () => {
@@ -950,11 +980,6 @@ function renderTransport() {
     speedRow.classList.toggle('modified', state.speed !== SPEED_DEFAULT)
     persist()
   })
-  speed.track.ondblclick = () => {
-    state.speed = SPEED_DEFAULT
-    persist()
-    renderControls()
-  }
   transport.replaceChildren(
     button(
       '',
@@ -966,20 +991,17 @@ function renderTransport() {
       },
       { id: 'play', class: 'tool primary', title: state.playing ? 'Pause' : 'Play' },
     ),
-    el(
-      'div',
-      { class: 'control clock modified', title: 'Clock: spin, clouds, moons and night lights follow it. Double-click to rewind.' },
-      timeText,
-      time.track,
-    ),
+    el('output', { id: 'time', 'aria-label': 'Clock', text: clockText(state.time) }),
     speedRow,
     el('span', { class: 'divider' }),
-    segmented(
-      'Framing',
+    ...choiceMenu(
+      'camera',
+      'camera',
+      'Camera',
       (Object.keys(FRAMINGS) as Framing[]).map(id => ({
         id,
-        label: id === 'night' ? 'Night' : FRAMINGS[id].label,
-        title: id === 'night' ? 'Night side: the sun goes behind the planet, whatever the light settings say.' : undefined,
+        label: FRAMINGS[id].label,
+        note: id === 'night' ? 'The sun goes behind the planet, whatever the light settings say.' : undefined,
       })),
       state.view,
       id => {
@@ -990,27 +1012,17 @@ function renderTransport() {
         renderControls()
       },
     ),
-    el('span', { class: 'divider' }),
-    segmented(
+    ...choiceMenu(
+      'quality',
+      'cog',
       'Quality',
       (['low', 'medium', 'high'] as const).map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
       state.quality,
-      (q, source) => {
+      q => {
         state.quality = q
-        changed(source)
+        changed(document.getElementById('quality') ?? undefined)
         renderControls()
       },
-    ),
-    el('span', { class: 'divider' }),
-    button(
-      '',
-      'star',
-      () => {
-        state.sky = !state.sky
-        changed(document.getElementById('sky') ?? undefined)
-        renderControls()
-      },
-      { id: 'sky', class: `tool${state.sky ? ' selected' : ''}`, title: 'Star sky', 'aria-pressed': String(state.sky) },
     ),
     button('', 'reset', resetOrientation, { id: 'reset-orientation', class: 'tool', title: 'Reset orientation' }),
   )
@@ -1115,12 +1127,7 @@ shareMenu.append(
     text: 'A world file holds the world description: kind, seed and every change you made. It does not hold the view.',
   }),
 )
-// The menu hangs under its button, inside the window.
-shareMenu.addEventListener('toggle', () => {
-  const box = shareButton.getBoundingClientRect()
-  shareMenu.style.top = `${box.bottom + 6}px`
-  shareMenu.style.left = `${Math.max(8, Math.min(box.left, innerWidth - shareMenu.offsetWidth - 8))}px`
-})
+shareMenu.addEventListener('toggle', () => placeMenu(shareMenu, shareButton))
 
 /* ----------------------------------------------------- header and stage --- */
 
@@ -1283,14 +1290,8 @@ function tick(now: number) {
   if (ready && state.playing && !wizard.open) {
     state.time += Math.min(0.1, (now - previous) / 1000) * state.speed
     send()
-    const clock = document.getElementById('time') as HTMLInputElement | null
-    if (clock) {
-      if (state.time > Number(clock.max)) clock.max = String(Math.ceil(state.time))
-      clock.value = String(state.time)
-      syncRange(clock)
-      const output = clock.closest('.control')?.querySelector('output')
-      if (output) output.textContent = clockText(state.time)
-    }
+    const clock = document.getElementById('time')
+    if (clock) clock.textContent = clockText(state.time)
     if (now - lastSaved > 500) {
       persist()
       lastSaved = now

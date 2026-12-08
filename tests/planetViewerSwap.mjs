@@ -81,10 +81,6 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 10, { steps: 4 })
     await page.mouse.up()
     await page.mouse.wheel(0, -20)
-    await page.locator('#time').evaluate(input => {
-      input.value = '10010'
-      input.dispatchEvent(new Event('input'))
-    })
     await page.waitForTimeout(300)
     expect(
       await imageDifference(page, before.toString('base64'), (await page.locator('#frames').screenshot()).toString('base64')),
@@ -105,7 +101,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     })
     await expect(page.locator('#speed').locator('xpath=ancestor::div[contains(@class,"control")]').locator('output')).toHaveText('1×')
     await page.getByRole('button', { name: 'Play', exact: true }).click()
-    await expect.poll(async () => Number(await page.locator('#time').inputValue())).toBeGreaterThan(10010)
+    await expect.poll(() => Number(new URL(page.url()).searchParams.get('time'))).toBeGreaterThan(10000)
     release()
     await settled()
     await page.getByRole('button', { name: 'Pause', exact: true }).click()
