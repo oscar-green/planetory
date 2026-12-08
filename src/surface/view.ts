@@ -160,6 +160,7 @@ export function createSurfaceView(
   })
   const mesh = new THREE.Mesh(geometry, material)
   if (weatherSim) mesh.onBeforeRender = renderer => weatherSim.render(renderer)
+  if (sim) mesh.onBeforeRender = renderer => sim.render(renderer)
   mesh.name = gas ? 'gas-planet' : 'solid-planet'
   mesh.visible = false
   // Canonical radius is world identity; presentation is deliberately bounded.
@@ -214,6 +215,15 @@ export function createSurfaceView(
     restyle(next: PlanetBody, _style: PlanetStyle) {
       // One line per presentation input, each setting what construction sets from the same body and style.
       if (!isGasBody(next)) uniforms.uOcean.value.set(next.palette.ocean)
+      else {
+        const appearance = gasAppearanceUniforms(next)
+        uniforms.uGasPalette!.value = appearance.uGasPalette.value
+        uniforms.uGasSettings!.value = appearance.uGasSettings.value
+        if (uniforms.uGasFlowLab) uniforms.uGasFlowLab.value = gasFlowUniforms(next).uGasFlowLab.value
+        uniforms.uAirScatter.value.set(...gasAir(next.palette).scatter)
+        // The baked colour reads these and the live gas look.
+        sim?.restyle()
+      }
     },
     update(sun: THREE.Vector3, camera: THREE.Camera, time: number) {
       mesh.getWorldQuaternion(inverse).invert()

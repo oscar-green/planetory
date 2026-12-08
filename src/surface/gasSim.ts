@@ -21,8 +21,9 @@ import { compileForTarget } from '../shaderPreparation.js'
  *    its surface curl. Discretization is approximate, not a mass-conserving solver.
  * 2. Origin map: for every texel, where that gas sat a fixed time ago, found by
  *    composing short back-traces (Float32 when renderable).
- * 3. Resolve: the existing gas look evaluated at those origins, once, into a
- *    mipmapped colour texture. Drawing then reads one texture.
+ * 3. Resolve: the existing gas look evaluated at those origins into a mipmapped
+ *    colour texture. Drawing then reads one texture. The final origin map is kept,
+ *    so a palette, contrast or gas look edit re-runs only this pass.
  */
 /** Shared lat/long convention of the gas weather map: x east from +X toward +Z, y north. */
 const equirect = /* glsl */ `
@@ -225,6 +226,8 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     uGasSimTime: { value: 0 },
     uGasSimFlow: { value: new THREE.Vector4(config.flow ? 1 : 0, 240, 0.02, 0) },
     uSimJets: { value: new THREE.Vector4(jetStrength, definition.bands, 0, 0) },
+    // Read only by the resolve pass; on the surface material too so texture accounting sees what is retained.
+    uOrigin: { value: null as THREE.Texture | null },
   }
   const simUniforms = {
     uSimNoise: {
@@ -237,7 +240,6 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     uWind: { value: null as THREE.Texture | null },
     uFirst: { value: null as THREE.Texture | null },
     uThen: { value: null as THREE.Texture | null },
-    uOrigin: { value: null as THREE.Texture | null },
   }
   const all = { ...shared, ...uniforms, ...simUniforms, uSimJets: uniforms.uSimJets }
   const material = (fragmentShader: string) =>
@@ -274,6 +276,18 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
   const releaseWork = () => {
     work.forEach(target => target.dispose())
     work = []
+  }
+  /** Every presentation input the resolve pass reads; a change after the bake means resolving again. */
+  const resolveKey = () => {
+    const { uGasPalette, uGasFlowLab, uGasSettings, uGasLook } = shared
+    return JSON.stringify([uGasPalette.value, uGasFlowLab?.value, uGasSettings.value.z, uGasLook.value.x, uGasLook.value.y])
+  }
+  let resolvedKey = '',
+    stale = false
+  function resolve(renderer: THREE.WebGLRenderer) {
+    resolvedKey = resolveKey()
+    // Three regenerates the colour target's mipmaps after the draw.
+    draw(renderer, materials.resolve, colour!)
   }
 
   function draw(renderer: THREE.WebGLRenderer, which: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget) {
@@ -317,11 +331,13 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
     })
     colour.texture.colorSpace = THREE.NoColorSpace
-    const texels = config.mapWidth * mapHeight
-    stats.memoryBytes = Math.round(config.colourWidth * (config.colourWidth / 2) * 4 * (4 / 3))
-    const transient = (texels * (8 + 3 * (floatMap ? 16 : 8))) / 2 ** 20
+    const texels = config.mapWidth * mapHeight,
+      mapTexel = floatMap ? 16 : 8
+    // The colour and the one origin map are retained; the wind and two maps are freed after the bake.
+    stats.memoryBytes = Math.round(config.colourWidth * (config.colourWidth / 2) * 4 * (4 / 3) + texels * mapTexel)
+    const transient = (texels * (8 + 2 * mapTexel)) / 2 ** 20
     stats.mapFormat = `${floatMap ? 'rgba32f' : 'rgba16f'} ${config.mapWidth}x${mapHeight}, transient ${transient.toFixed(1)} MiB`
-    simUniforms.uThen.value = null
+    simUniforms.uThen.value = uniforms.uOrigin.value = null
   }
   let composed = 0
   function step(renderer: THREE.WebGLRenderer) {
@@ -341,10 +357,13 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       draw(renderer, materials.compose, out)
       simUniforms.uThen.value = out.texture
     } else {
-      simUniforms.uOrigin.value = simUniforms.uThen.value
-      draw(renderer, materials.resolve, colour!)
-      releaseWork()
-      simUniforms.uWind.value = simUniforms.uFirst.value = simUniforms.uThen.value = simUniforms.uOrigin.value = null
+      uniforms.uOrigin.value = simUniforms.uThen.value
+      resolve(renderer)
+      // Keep only the origin map the resolve pass reads.
+      const origin = work.find(target => target.texture === uniforms.uOrigin.value)!
+      work.forEach(target => target !== origin && target.dispose())
+      work = [origin]
+      simUniforms.uWind.value = simUniforms.uFirst.value = simUniforms.uThen.value = null
       uniforms.uGasSimColour.value = colour!.texture
       uniforms.uGasSimReady.value = 1
     }
@@ -361,7 +380,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     contextLost = needsRestart = true
     preparation?.cancel()
     uniforms.uGasSimReady.value = 0
-    uniforms.uGasSimColour.value = null
+    uniforms.uGasSimColour.value = uniforms.uOrigin.value = null
   }
   const restart = () => {
     contextLost = false
@@ -431,7 +450,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       .catch(error => {
         releaseWork()
         uniforms.uGasSimReady.value = 0
-        uniforms.uGasSimColour.value = null
+        uniforms.uGasSimColour.value = uniforms.uOrigin.value = null
         throw error
       })
       .finally(() => {
@@ -449,6 +468,24 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     },
     update(time: number) {
       uniforms.uGasSimTime.value = ((time % 240) + 240) % 240
+    },
+    /** After presentation uniforms change: the next draw resolves the colour again if the resolve pass reads them. */
+    restyle() {
+      stale = true
+    },
+    /** Before each planet draw. A bake still running reads the new uniforms itself. */
+    render(renderer: THREE.WebGLRenderer) {
+      if (!stale || disposed || pending || uniforms.uGasSimReady.value !== 1 || renderer.getContext().isContextLost()) return
+      stale = false
+      if (resolveKey() === resolvedKey) return
+      const previous = renderer.getRenderTarget(),
+        face = renderer.getActiveCubeFace(),
+        mip = renderer.getActiveMipmapLevel()
+      try {
+        resolve(renderer)
+      } finally {
+        renderer.setRenderTarget(previous, face, mip)
+      }
     },
     dispose(afterSettled: () => void = () => {}) {
       disposed = true

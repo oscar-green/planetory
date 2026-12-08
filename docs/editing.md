@@ -22,7 +22,7 @@ export async function change(host, next) {
 
 ## Live or rebuild
 
-- Live: spin, tilt, sun position, moons, rings, the strength fields, and the cloud, lava, deep sea, tar, shallows, city and sunlight colours. The [field tables](customize.md#number-fields) mark each one.
+- Live: spin, tilt, sun position, moons, rings, the strength fields, gas band contrast, and the cloud, lava, deep sea, tar, shallows, city, gas band, storm and sunlight colours. The [field tables](customize.md#number-fields) mark each one.
 - Rebuild: seed, kind, style, liquid, climate, plates, air and land colours. Also `quality` and `sky`, which are options, not world fields.
 
 `canApply(next)` is conservative. It can ask for a rebuild when an override equals the default. It returns false after disposal.
