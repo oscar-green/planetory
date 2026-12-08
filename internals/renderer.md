@@ -62,6 +62,13 @@ each surface owns its retained mipmapped colour texture. Context loss invalidate
 the texture immediately. Rebuilding waits for interrupted compilation to settle;
 disposal keeps shader inputs alive until pending compilation settles.
 
+Live edits reach a built surface through one seam, `SurfaceView.restyle(body,
+style)`: it takes a body and style that differ from the built ones only in
+presentation and sets the uniforms construction would set from them, so a live
+edit matches a rebuild. It only touches uniforms, so it works before `install`.
+A colour can be live only if nothing baked (worker maps, field bytes, GPU
+preparation) reads it; the deep sea colour reaches only `uOcean`.
+
 Solid weather is simulated into a cube texture
 ([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,
 divergence-free wind of jets, eddies, cyclones and travelling lows advects a

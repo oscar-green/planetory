@@ -23,7 +23,7 @@ const liveNumbers = new Set([
   'moons',
   'moonSize',
 ])
-const liveColors = new Set(['shallows', 'tar', 'clouds', 'cities', 'lava', 'sun', 'moons'])
+const liveColors = new Set(['ocean', 'shallows', 'tar', 'clouds', 'cities', 'lava', 'sun', 'moons'])
 const renderer = { extensions: { has: () => false }, getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer
 function build(world: WorldDescription) {
   const system = createPlanetSystem(renderer, world, { quality: 'low', sky: false })
@@ -107,5 +107,27 @@ test('a new spin speed keeps the current turn', async () => {
     expect(system.planet.rotation.y - turn).toBeCloseTo(system.resolved.spinRate, 9)
   } finally {
     await system.dispose()
+  }
+})
+
+test('a live deep sea colour matches a rebuild and follows in the resolved body, before ready', async () => {
+  const world = { ...newWorld('continents', 7), moons: 0 },
+    next = { ...world, colors: { ocean: '#123456' } }
+  // The worker never answers here, so every apply lands before ready; install does not touch colours.
+  const system = build(world),
+    fresh = build(next)
+  const ocean = (s: typeof system) => (s.planet.material.uniforms.uOcean.value as THREE.Color).getHex()
+  try {
+    const built = ocean(system)
+    expect(system.canApply(next)).toBe(true)
+    system.apply(next)
+    expect(ocean(system)).toBe(ocean(fresh))
+    expect(ocean(system)).not.toBe(built)
+    expect(system.resolved.body).toMatchObject({ palette: { ocean: '#123456' } })
+    system.apply(world)
+    expect(ocean(system)).toBe(built)
+  } finally {
+    await system.dispose()
+    await fresh.dispose()
   }
 })

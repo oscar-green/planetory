@@ -277,8 +277,9 @@ export function createPlanetSystem(
       const before = resolved,
         after = tuned(resolveWorld(next))
       // Keep the turn at the last drawn time, so a new spin speed does not jump the surface around.
-      resolved = { ...after, body, spinPhase: before.spinPhase + lastTime * (before.spinRate - after.spinRate) }
+      resolved = { ...after, spinPhase: before.spinPhase + lastTime * (before.spinRate - after.spinRate) }
       liveUniforms(uniforms, resolved.style)
+      view.restyle(after.body, after.style)
       buildCompanions()
     },
     update(camera: THREE.Camera, time: number) {

@@ -422,7 +422,7 @@ export const COLOR_FIELDS = [
   { key: 'grass', label: 'Grassland', group: 'vegetation', applies: 'solid', live: false },
   { key: 'forest', label: 'Forest', group: 'vegetation', applies: 'solid', live: false },
   { key: 'jungle', label: 'Jungle', group: 'vegetation', applies: 'solid', live: false },
-  { key: 'ocean', label: 'Deep sea', group: 'water', applies: 'solid', live: false },
+  { key: 'ocean', label: 'Deep sea', group: 'water', applies: 'solid', live: true },
   { key: 'shallows', label: 'Shallow sea', group: 'water', applies: 'solid', live: true },
   { key: 'tar', label: 'Tar', group: 'water', applies: 'solid', live: true },
   { key: 'air', label: 'Atmosphere', group: 'sky', applies: 'solid', live: false },

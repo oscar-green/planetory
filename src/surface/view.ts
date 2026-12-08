@@ -34,6 +34,12 @@ export type SurfaceView = {
   prepare: ((renderer: THREE.WebGLRenderer, time?: number) => Promise<void>) | undefined
   cancelPreparation: (() => void) | undefined
   install(data: PlanetPixels): THREE.Texture[]
+  /**
+   * Show a body and style that differ from the built ones only in
+   * presentation: geography must be identical. The one place live colour edits
+   * reach the surface after construction; works before or after `install`.
+   */
+  restyle(body: PlanetBody, style: PlanetStyle): void
   /** `sun` is a world-space direction toward the sun; the mesh's world matrix must be current. */
   update(sun: THREE.Vector3, camera: THREE.Camera, time: number): void
   dispose(): Promise<void> | undefined
@@ -204,6 +210,10 @@ export function createSurfaceView(
         ...(airTables?.install(data) ?? []),
         ...(landDetail?.install(data) ?? []),
       ]
+    },
+    restyle(next: PlanetBody, _style: PlanetStyle) {
+      // One line per presentation input, each setting what construction sets from the same body and style.
+      if (!isGasBody(next)) uniforms.uOcean.value.set(next.palette.ocean)
     },
     update(sun: THREE.Vector3, camera: THREE.Camera, time: number) {
       mesh.getWorldQuaternion(inverse).invert()
