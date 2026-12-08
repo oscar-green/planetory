@@ -146,6 +146,9 @@ async function share<T>(pool: Worker[], requests: HelperRequest[]) {
   let next = 0
   await Promise.all(
     pool.map(async worker => {
+      // Air may still be using this helper. Leave map work available to idle helpers.
+      const current = queues.get(worker)
+      if (current) await current
       while (next < requests.length) {
         const index = next++
         results[index] = await band<T>(worker, requests[index])

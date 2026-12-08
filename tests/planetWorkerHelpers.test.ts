@@ -90,12 +90,12 @@ async function requestTwice(makeHelper = () => new Helper()) {
   return replies
 }
 
-async function installOwner(makeHelper = () => new Helper()) {
+async function installOwner(makeHelper = () => new Helper(), hardwareConcurrency = 9) {
   const replies: Reply[] = []
   const owner = {
     onmessage: async (_event: { data: unknown }) => {},
     postMessage: (reply: Reply, options?: StructuredSerializeOptions) => replies.push(structuredClone(reply, options)),
-    navigator: { hardwareConcurrency: 9 },
+    navigator: { hardwareConcurrency },
   }
   vi.stubGlobal('self', owner)
   vi.stubGlobal('Worker', Helper)
@@ -201,4 +201,34 @@ test('air caches four keys and refreshing a key keeps it past eviction', async (
   airBuild.fail = true
   for (const density of [0.5, 0.7, 0.8, 0.9]) expect((await request(density)).data?.key).toBeTruthy()
   expect((await request(0.6)).error).toBe('Air table build failed')
+})
+
+test('a free helper takes horizon work while another helper is still building air', { timeout: 60_000 }, async () => {
+  const landMapsDone = Promise.withResolvers<void>()
+  const releaseAir = Promise.withResolvers<void>()
+  let landMaps = 0,
+    horizonStarted = false
+  class HeldAirHelper extends Helper {
+    postMessage(message: { kind: string }, options?: StructuredSerializeOptions) {
+      if (message.kind === 'tables') return void releaseAir.promise.then(() => super.postMessage(message, options))
+      if (message.kind === 'horizons') horizonStarted = true
+      if (message.kind === 'lava' || message.kind === 'glow') {
+        const reply = this.onmessage
+        this.onmessage = event => {
+          reply?.(event)
+          if (++landMaps === 2) landMapsDone.resolve()
+        }
+      }
+      super.postMessage(message, options)
+    }
+  }
+  const { owner, replies } = await installOwner(() => new HeldAirHelper(), 4)
+  const surface = owner.onmessage({ data: { kind: 'surface', body, air } })
+  await landMapsDone.promise
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const startedBeforeAir = horizonStarted
+  releaseAir.resolve()
+  await surface
+  expect(startedBeforeAir).toBe(true)
+  assertSame(replies, reference())
 })
