@@ -2,9 +2,23 @@
 
 Procedural planets for three.js. Customize terrain, oceans, air, weather, moons and rings.
 
-Site and live builder: https://planetory.ogre.se
+**[Live builder](https://planetory.ogre.se) · [Docs](https://planetory.ogre.se/docs/) · [Examples](https://planetory.ogre.se/docs/examples)**
 
-![A generated planet](docs/images/planet.webp)
+![A generated planet: city lights on the night side, clouds and continents in daylight](https://planetory.ogre.se/og.jpg)
+
+<p align="center">
+  <img src="lab/landing/islands.webp" width="24%" alt="A blue planet scattered with green islands" />
+  <img src="lab/landing/desert.webp" width="24%" alt="An orange desert planet with dark basins and glowing lava" />
+  <img src="lab/landing/alien.webp" width="24%" alt="A planet with violet vegetation under a purple sky" />
+  <img src="lab/landing/rings.webp" width="24%" alt="A tan banded gas giant with a wide ring" />
+</p>
+
+- **A whole world from a seed.** Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers.
+- **Air and weather.** Atmospheric scattering, drifting clouds, storms, lightning and city lights at night.
+- **Giants, moons and rings.** Gas giants with folded bands and storms. Moons and rings cast shadows.
+- **Lives in your scene.** Your renderer, camera, depth buffer and post-processing keep working.
+- **Change it while it runs.** Colours, weather, light, moons and rings change in place.
+- **The planet as data.** Read height, plates and climate, or generate terrain in Node without drawing.
 
 ## Install
 
@@ -12,7 +26,9 @@ Site and live builder: https://planetory.ogre.se
 npm install planetory three
 ```
 
-ESM with TypeScript declarations. Works with three.js 0.155 and newer. Vite needs no configuration.
+- ESM with TypeScript declarations. They need TypeScript 5.7 or newer.
+- three.js 0.155 or newer, with `WebGLRenderer` on WebGL2.
+- Vite needs no configuration. For other bundlers, see [bundlers and workers](https://planetory.ogre.se/docs/workers).
 
 ## Usage
 
@@ -79,7 +95,7 @@ const loaded = worldFromJson(saved)
 
 Kinds: `continents`, `monsoon`, `steppe`, `islands`, `alien`, `desert`, `ice`, `dark`, `giant`, `ice-giant`, `hot-giant`.
 
-`NUMBER_FIELDS` and `COLOR_FIELDS` list every override with its range. The [worlds guide](docs/customize.md) has the same tables. Invalid input throws `WorldError`, naming the field.
+`NUMBER_FIELDS` and `COLOR_FIELDS` list every override with its range. The [worlds guide](https://planetory.ogre.se/docs/customize) has the same tables. Invalid input throws `WorldError`, naming the field.
 
 To change a planet that is already drawn:
 
@@ -95,35 +111,63 @@ else {
 
 ## API
 
-`planetory`
+Every export has a doc comment in the type declarations. The [reference](https://planetory.ogre.se/docs/api-planetory) lists them all.
 
-- `createPlanetSystem(renderer, worldOrBody, { body?, quality?, initialTime?, sky?, sun?, orientation?, companionPlane?, shadows? })` returns a `PlanetSystem`:
-  - `ready`: promise, resolves after surface texture uploads, simulation preparation for `initialTime`, and scene compilation and draw-ahead for canvas output. See the [scene guide](docs/scene.md) to warm your own output.
-  - `update(camera, seconds)`, `render(camera, target?)`, `dispose()`.
-  - `canApply(world)`, `apply(world)`: change it without a rebuild.
-  - `scene`, `planet`, `moons`, `ring`: the three.js objects.
-  - `radius`: the planet's radius before your scale. `resolved`: the world with every default filled in.
-  - `initialTime` is the first visible clock time in seconds (default 0); `ready` prepares weather for it. Keep calling `update` with that clock.
-  - `body` pins saved geography under the world’s look; pass a body as the second argument for its plain family/palette look.
-  - `orientation` is a mutable quaternion in system space. `companionPlane` is a mutable ring/orbit normal in system space. `shadows: false` disables analytic patches; companion materials then use host lighting. Hidden rings and moons cast no analytic shadows.
-  - Options: `quality` is `'low'`, `'medium'` (default) or `'high'`. `sky: false` leaves the stars out of `render`. `sun` is a world-space direction toward your own star.
+### `createPlanetSystem(renderer, world, options?)`
+
+Returns a `PlanetSystem`:
+
+- `ready`: a promise. It resolves once textures are uploaded, weather is prepared and shaders are compiled. It rejects if you dispose first.
+- `update(camera, seconds)`, `render(camera, target?)`, `dispose()`.
+- `canApply(world)`, `apply(world)`: change it without a rebuild.
+- `scene`, `planet`, `moons`, `ring`: the three.js objects.
+- `radius`: the planet's radius before your scale.
+- `resolved`: the world with every default filled in.
+
+Options, each with a default:
+
+- `quality`: `'low'`, `'medium'` (default) or `'high'`.
+- `sun`: a vector toward your own star, in world space. Keep it and change it; the system reads it on every update.
+- `sky`: `false` leaves the stars out of `render`.
+- `initialTime`: the clock time in seconds of the first frame you will show (default 0). `ready` prepares weather for it.
+- `body`: saved geography, pinned under the world's look.
+- `orientation`: a quaternion you own, read on every update in place of the world's axis and spin.
+- `companionPlane`: a normal you own for the plane of the ring and the moon orbits.
+- `shadows`: `false` turns off ring and moon shadows. Moons and rings then use stock materials under your lights.
+
+The [scene guide](https://planetory.ogre.se/docs/scene) covers each option, and how to warm your own render targets.
+
+### Worlds
+
 - `parseWorld(value)`: validate a world. `newWorld(kind, seed, style?)`, `changeKind(world, kind)`: make one.
 - `worldToJson`, `worldFromJson`, `worldToParams`, `worldFromParams`: save and load. `WorldError`: what they throw.
 - `WORLD_KINDS`, `NUMBER_FIELDS`, `COLOR_FIELDS`, `RING_LIMITS`, `appliesTo(field, kind)`: data for menus and sliders.
 - `resolveWorld(worldOrBody, savedBody?)`: every default, the generator body and the drawing style.
-- `preloadPlanet(worldOrBody, { body? })`: CPU-only preparation; returns `{ ready, cancel }`. Keep it until system construction to share work, then cancel to release the preload.
-- `CELESTIAL_EMITTER_LAYER`: marks objects for your own selective bloom pass; they also keep layer 0.
-- `createBlueprint(world)`, `createBlueprintPreview(world)`, `sampleGrid`, `sampleClimate`, `traceContours`: height, plates, climate and rivers as typed arrays, for maps and gameplay.
-- `configurePlanetory({ surfaceWorker?, requestFrame? })`: supply your worker or preparation frame scheduler. The scheduler takes a frame callback and returns a cancellation function.
 
-`planetory/generator`: the terrain generator alone. No DOM, no three.js. Runs in Node and workers.
+### Data
 
-`planetory/worker`: `installPlanetSurfaceWorker`, for bundlers that cannot emit the worker themselves.
+- `createBlueprint(world)`, `createBlueprintPreview(world)`: height, plates, climate and rivers as typed arrays, for maps and gameplay.
+- `sampleGrid`, `sampleClimate`, `traceContours`: read a blueprint.
 
-Every export has a doc comment in the type declarations.
+### Loading and setup
+
+- `preloadPlanet(worldOrBody, { body? })`: start generation before you have a renderer. Returns `{ ready, cancel }`. Create the system, then call `cancel()` to release the preload.
+- `configurePlanetory({ surfaceWorker?, requestFrame? })`: supply your own worker factory, or schedule preparation steps on your own frames.
+- `CELESTIAL_EMITTER_LAYER`: the layer of the glow sources, for your own selective bloom pass.
+
+### Other entry points
+
+- `planetory/generator`: the terrain generator alone. No DOM, no three.js. Runs in Node and workers.
+- `planetory/worker`: `installPlanetSurfaceWorker`, for bundlers that cannot emit the worker themselves.
 
 ## Docs
 
-[Get started](docs/index.md) · [Your scene](docs/scene.md) · [Worlds](docs/customize.md) · [Live changes](docs/editing.md) · [Save and load](docs/saving.md) · [Quality](docs/quality.md) · [Blueprints](docs/blueprint.md) · [Node](docs/generator.md) · [Bundlers](docs/workers.md) · [Troubleshooting](docs/troubleshooting.md) · [API](docs/api-planetory.md)
+[Get started](https://planetory.ogre.se/docs/) · [Your scene](https://planetory.ogre.se/docs/scene) · [Worlds](https://planetory.ogre.se/docs/customize) · [Live changes](https://planetory.ogre.se/docs/editing) · [Save and load](https://planetory.ogre.se/docs/saving) · [Quality](https://planetory.ogre.se/docs/quality) · [Blueprints](https://planetory.ogre.se/docs/blueprint) · [Node](https://planetory.ogre.se/docs/generator) · [Bundlers](https://planetory.ogre.se/docs/workers) · [Troubleshooting](https://planetory.ogre.se/docs/troubleshooting) · [API](https://planetory.ogre.se/docs/api-planetory)
 
-MIT licensed.
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/oscar-green/planetory/blob/main/CONTRIBUTING.md).
+
+## License
+
+MIT

@@ -65,10 +65,9 @@ The planet looks the same however your renderer is set up:
 
 Stop drawing, then call `system.dispose()`. It frees everything the system created. Do not dispose the system's resources by traversing your scene.
 
+## Your own orientation
 
-## Own the planet's orientation
-
-Pass a quaternion from planet-local space to `system.scene` space. Mutate the same object before every update; the system copies and normalizes it instead of applying the world's axis and spin. Parent transforms still apply. The actual transform drives the sun, night side, atmosphere, weather lighting and analytic shadows. The time argument still drives weather and moon orbits.
+Pass a quaternion and keep it. The system reads it on every update, in place of the world's axis and spin. It turns the planet inside `system.scene`, so parent transforms still apply. Light, weather and shadows follow it. The clock still drives weather and moon orbits.
 
 ```js
 const orientation = new THREE.Quaternion()
@@ -78,9 +77,11 @@ orientation.copy(yourPlanetOrientation)
 system.update(camera, seconds)
 ```
 
-## An independent companion plane
+## Your own ring and orbit plane
 
-`companionPlane` is the normal to the shared ring and moon-orbit plane, in system space. Supply a finite, nonzero vector; it is normalized on every update. The ring's shadow and the planet's shadow on the ring use this plane too. The system tilts the world's equatorial frame onto the requested normal by the shortest rotation, preserving its orbital phase reference; supplying the default normal leaves moon positions unchanged. Without it, companions use the world's tilted equator, even when you supply `orientation`.
+`companionPlane` is the normal of the plane that the ring and the moon orbits share, in `system.scene` space. Pass a nonzero vector and keep it. The system reads it on every update, and shadows follow it. Moons keep their place along their orbits.
+
+Without it, the ring and moons follow the world's tilted equator, even when you pass `orientation`.
 
 ```js
 const companionPlane = new THREE.Vector3(0, 1, 0)
@@ -88,9 +89,9 @@ const system = createPlanetSystem(renderer, world, { companionPlane })
 companionPlane.copy(orbitalNormal) // before system.update
 ```
 
-## Visibility and the shadow escape hatch
+## Hide moons and rings
 
-Setting `system.ring.visible = false` or a moon's `visible = false` is supported. The next `update` removes that companion from analytic shadow calculations. Restore `visible = true` to restore drawing and shadows. `apply` can rebuild companions, so reacquire them from the system after companion edits.
+Set `visible = false` on `system.ring` or on a moon. The next `update` drops its shadows too. `apply` can rebuild moons and rings, so read them from the system again after an edit.
 
 ```js
 if (system.ring) system.ring.visible = false
@@ -98,7 +99,13 @@ for (const moon of system.moons) moon.visible = false
 system.update(camera, seconds)
 ```
 
-For drivers that cannot compile the analytic patches, build with `{ shadows: false }`. The planet omits analytic companion shadows; moons and rings use unpatched `MeshStandardMaterial`. This also removes the moon surface patch and the companions' private sunlight: light those stock materials with your host's lights. Planet terrain/cloud shading and the planet's own procedural material remain. The default is `true` and retains the existing private sun and shadows.
+## Without shadow shaders
+
+Moons and rings draw with patched standard materials. If a driver cannot compile them, build with `{ shadows: false }`:
+
+- Ring and moon shadows are off.
+- Moons and rings use plain `MeshStandardMaterial`, without Planetory's sun or moon surface detail. Light them with your own lights.
+- The planet itself is unchanged.
 
 ```js
 const system = createPlanetSystem(renderer, world, { shadows: false })
@@ -106,9 +113,9 @@ hostScene.add(system.scene, new THREE.AmbientLight(0xffffff, 1))
 await system.ready
 ```
 
-## Select emitters for your bloom pass
+## Your own bloom
 
-`CELESTIAL_EMITTER_LAYER` is the supported layer index for glow sources (currently atmosphere limbs). These objects also keep layer 0 for ordinary drawing. It identifies intended bloom contributors, not every bright or night-lit pixel. Use it to classify meshes for selective bloom:
+`CELESTIAL_EMITTER_LAYER` marks the objects that should glow. Today that is the air around the limb, not every bright pixel. They stay on layer 0 too, so they draw as usual.
 
 ```js
 import { CELESTIAL_EMITTER_LAYER } from 'planetory'
@@ -117,19 +124,19 @@ system.scene.traverse(object => {
 })
 ```
 
-`system.planet` and `system.moons` are the opaque bodies to mask bloom. Enabling extra layers on these objects is supported; call `layers.enable(yourLayer)` to preserve their existing layers. Planetory reserves layers 3 and 4 for its own bloom. Reapply your layer to new moons after companion edits. The emitter marker is the same mechanism used by `system.render`.
+- Mask the glow with `system.planet`, `system.moons` and your own opaque objects, drawn black with depth. Otherwise it shines through them. A camera that sees only the emitter layer cannot do this.
+- You may enable your own layers on the planet and moons. Use `layers.enable`, which keeps the layers they have. Planetory reserves layers 3 and 4. Enable your layer again on new moons after an edit.
+- `options.sun` or `system.resolved.sunDirection` gives the light direction. `system.radius` gives the unscaled radius. Mesh names and shader uniforms are not part of the API.
+- Your pass owns its render targets, composition and output conversion. Restore replaced materials and the camera's layers before the ordinary draw.
 
 ```js
 system.planet.layers.enable(hostOccluderLayer)
 for (const moon of system.moons) moon.layers.enable(hostOccluderLayer)
-// Keep layer 0 and Planetory's own layers enabled.
 ```
 
-Keep these objects and your opaque host objects as black/depth occluders in that pass, so glow cannot shine through them. Use `options.sun` (or `system.resolved.sunDirection`) and `system.radius` when your compositor needs the sunlight direction and unscaled planet radius. No mesh names or shader uniforms are part of this contract. A camera restricted to the emitter layer alone cannot supply that occlusion. Restore any replaced materials and camera layer mask before the ordinary draw. Your bloom pass owns its render targets, composition and output conversion. `system.render` remains a standalone draw that clears its destination.
+## Start at a clock time
 
-## Prepare for the host's clock
-
-Set `initialTime` to the clock time, in seconds, when the planet will first be shown. It accepts finite numbers, including negative times, and defaults to zero. `ready` prepares solid weather for that time in the usual yielded steps, using your configured `requestFrame` scheduler. Choose the expected arrival time, not the time when construction starts.
+`initialTime` is the clock time, in seconds, of the first frame you will show. It defaults to 0 and may be negative. `ready` prepares weather for that time. Pick the time the planet appears, not the time you start building it.
 
 ```js
 const system = createPlanetSystem(renderer, world, { initialTime: arrivalSeconds })
@@ -138,25 +145,31 @@ system.update(camera, arrivalSeconds)
 renderer.render(system.scene, camera)
 ```
 
-You can prepare off-scene and warm your host output during loading. For those warm-up draws, call `update` with the arrival time too; drawing a different, distant time can replace the prepared weather. `initialTime` does not replace your clock or change spin, moon orbits, or subsequent `update` calls. `preloadPlanet` needs no time: its CPU field, air and land data are independent of the animation clock.
+- Use the same time in warm-up draws. A distant time replaces the prepared weather.
+- `initialTime` does not set your clock. Spin, moon orbits and later `update` calls are unchanged.
+- `preloadPlanet` needs no time. Its data does not depend on the clock.
 
-### Simulation work per draw
+### Work per frame
 
-For solid worlds, `ready` prepares the two visible weather snapshots and the next snapshot. A first draw at `initialTime` or shortly after it (up to one second later) needs no weather catch-up. In continuous forward playback, each draw renders **at most one additional weather cube face**, sometimes none; finishing a cube also updates its mipmaps. Keep a regular cadence with at least six draws per ten seconds of clock advancement so the lookahead finishes before it is needed. This is a bound on simulation passes, not GPU milliseconds or total scene draw calls.
+Solid worlds:
 
-A large clock jump, a long pause without drawing, sparse rendering, or a lost/replaced renderer context can exhaust or invalidate that lookahead. The next draw then completes missing visible snapshots synchronously, preserving the existing behaviour. An old `ready` promise does not certify readiness after those events. Prepare for the expected first-visible time and resume drawing near it; if the arrival time changes substantially, construct a replacement with the new `initialTime`.
+- `ready` prepares the two weather snapshots on screen and the next one. A first draw within one second of `initialTime` needs no catch-up.
+- After that, each draw renders at most one more weather cube face. Draw at least six times per ten seconds of clock time to stay ahead.
+- A large clock jump, a long pause, sparse drawing or a lost context uses up that lead. The next draw then finishes the missing snapshots at once, which can hitch.
+- If the arrival time changes a lot, build a new system with the new `initialTime`.
 
-Gas giants have no clock-dependent snapshot bake. Their initial advection bake is independent of clock time; after `ready`, animation updates shader uniforms and adds **no simulation render passes**, even on clock jumps. Unsupported floating-point targets use the canonical shader fallback. Context restoration can require a new gas bake.
+Gas giants:
 
-A host can compare arrival and ordinary frames through three.js's public `renderer.info`: temporarily set `info.autoReset = false`, call `info.reset()` before each complete frame, and read `info.render.calls` afterwards. Include nested simulation draws, keep the same scene/camera/output, and compare against several ordinary frames so the sample includes a lookahead face. Restore `autoReset` afterwards. Texture uploads and output-program compilation are separate costs; warm those as described below.
+- Their weather is baked once and does not depend on the clock. After `ready`, animation adds no simulation passes, even on a clock jump.
+- A restored context can need a new bake. Devices without float render targets draw a simpler fallback.
 
-## What ready prepares, and how to warm your output
+To measure, read three.js's `renderer.info.render.calls` per frame: set `info.autoReset = false`, call `info.reset()` before each frame and read the count after it. Compare several frames, since only some render a weather face.
 
-`system.ready` installs and uploads worker surface textures and prepares weather/gas simulation states for `initialTime`. Preparation starts while the worker is running. It compiles the surface, air, moon, ring and optional star programs for canvas output, draws the system scene once into a small canvas-like buffer, and waits asynchronously for that GPU work. Simulation programs use their internal offscreen targets (or the supported fallback). Context loss during preparation waits for restoration and repeats interrupted work. Standalone stars/bloom and custom host output passes may still need warming.
+## Warm your own output
 
-After `ready`, attach the system to your final scene, set camera and renderer options, and call `update` at the arrival time. For additional host textures, you can traverse that scene to call `renderer.initTexture(texture)` on material texture properties and shader uniform texture values. Skip render-target textures, which their rendering passes own. This moves remaining upload cost into loading; yield between uploads using your frame scheduler when needed.
+`ready` covers the planet. Its textures are uploaded, its weather is prepared, and its shaders are compiled and drawn once for canvas output. If the context is lost meanwhile, `ready` waits and repeats the work.
 
-Compile with the destination bound, using your real camera and scene. three.js keys canvas and offscreen output programs separately. Restore the target immediately so asynchronous compilation does not disturb ongoing frames:
+`ready` does not cover your scene, your post-processing or a render target of your own. three.js compiles separate programs for canvas and offscreen output, so compile with your real scene, camera and target:
 
 ```js
 await system.ready
@@ -176,4 +189,10 @@ try {
 await compiled
 ```
 
-Compilation does not upload geometry or run `onBeforeRender` hooks. During loading, render one full host frame into the actual target (before presenting it), including your post-processing passes; that exercises those remaining paths. A scratch target must have the same output colour space, format/type and depth configuration as the real target. Repeat warming when changing materials, lights, renderer settings or output configuration. This reduces first-frame work; no API can guarantee driver scheduling or all future frames are hitch-free. Traversal and three.js's existing methods suffice, so Planetory adds no target-warming API.
+Then, before you show anything:
+
+- Render one full frame to the real target, post-processing included. That uploads geometry and runs `onBeforeRender` hooks, which compiling does not. A stand-in target needs the same colour space, format, type and depth setup.
+- Call `renderer.initTexture(texture)` for other textures of your own. Skip render-target textures.
+- Warm again when you change materials, lights, renderer settings or output.
+
+This cuts first-frame work. It cannot promise a hitch-free frame on every driver.

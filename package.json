@@ -1,15 +1,34 @@
 {
   "name": "planetory",
   "version": "0.1.9",
+  "description": "Procedural planets for three.js: tectonic terrain, oceans, atmosphere, weather, moons and rings.",
+  "keywords": [
+    "three",
+    "threejs",
+    "three.js",
+    "planet",
+    "procedural",
+    "procedural-generation",
+    "terrain",
+    "atmosphere",
+    "gas-giant",
+    "webgl",
+    "space",
+    "worldbuilding"
+  ],
   "type": "module",
   "license": "MIT",
   "author": "Planetory contributors",
   "repository": "github:oscar-green/planetory",
+  "homepage": "https://planetory.ogre.se",
+  "bugs": "https://github.com/oscar-green/planetory/issues",
   "files": [
     "dist",
     "README.md",
     "LICENSE"
   ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -31,7 +50,7 @@
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "lab": "node scripts/site.mjs dev",
     "lint": "eslint src lab tests scripts examples docs/.vitepress *.mjs --max-warnings 0 && prettier --check \"{src,lab,tests,scripts,examples,docs/.vitepress,theme}/**/*.{ts,js,mjs,css}\" \"*.mjs\"",
-    "format": "prettier --write \"{src,lab,tests}/**/*.{ts,mjs,css}\" \"*.mjs\"",
+    "format": "prettier --write \"{src,lab,tests,scripts,examples,docs/.vitepress,theme}/**/*.{ts,js,mjs,css}\" \"*.mjs\"",
     "test": "vitest run",
     "bench:lab": "node tests/labEditBench.mjs",
     "test:browser": "node tests/browser.mjs && node tests/docs-browser.mjs && node tests/hosting.mjs",

@@ -40,9 +40,9 @@ The surface worker can split field rows, land maps and air tables among nested h
 [Open the example](../examples/workers/index.html?mute=1). Its [esbuild script](../examples/workers/build.mjs) is tested with `npm run examples:esbuild`.
 
 
-## Preload before creating a renderer
+## Preload before you have a renderer
 
-`preloadPlanet` starts the worker field, air tables and land maps without a renderer and without constructing GPU resources. It accepts a world, a body alone, or a world with `{ body }`, just like system construction:
+`preloadPlanet` starts the workers on terrain, land maps and air tables. It needs no renderer and creates nothing on the GPU. It takes a world, a body, or a world with `{ body }`, like `createPlanetSystem`:
 
 ```js
 import { preloadPlanet, createPlanetSystem } from 'planetory'
@@ -50,17 +50,20 @@ import { preloadPlanet, createPlanetSystem } from 'planetory'
 const preload = preloadPlanet(world, { body })
 await preload.ready
 const system = createPlanetSystem(renderer, world, { body })
-preload.cancel() // release the preload; the system now owns its own reference
+preload.cancel() // the system holds the data now
 await system.ready
 ```
 
-You can create the system while preloading is still pending. Equal validated bodies share both pending and completed buffers. Different air optics prepare only new air tables, reusing the field and land maps. Quality does not affect CPU data. Palette changes change the resolved body, so use the same world and body for preloading and construction.
+- Pass the same world and body to both calls. A different palette is a different body.
+- You may create the system while the preload is still pending. They share the work.
+- Keep the handle until the system exists, then call `cancel()`. Call it too if you give up, even after `ready` resolved. It frees the buffers.
+- `cancel()` rejects a pending `ready`. It stops the workers only when no other preload or system needs them. Calling it twice is safe.
+- A failure rejects `ready`. A later call can try again.
+- Quality does not change the data. A world that differs only in its air prepares new air tables and reuses the rest.
 
-Keep the preload handle until you construct the system. Call `cancel()` if you abandon it, including after `ready` resolves, to release retained buffers. Cancellation rejects a pending `ready` and stops workers when no other preload or system needs them. It is idempotent and never cancels another owner. Failures reject `ready`; a later call can retry. No unbounded global buffer cache is retained after all owners release their handles. This is separate from the worker's persistent browser cache.
+## Prepare on your own frames
 
-## Use the host's preparation clock
-
-Before constructing systems, configure the scheduler that places preparation steps on your frames:
+Planetory prepares a planet in steps, one per frame. By default it uses `requestAnimationFrame`. To run the steps on your own frame loop, set a scheduler before you create a system:
 
 ```js
 configurePlanetory({ requestFrame: callback => hostFrames.enqueue(callback) })
@@ -68,4 +71,7 @@ configurePlanetory({ requestFrame: callback => hostFrames.enqueue(callback) })
 const system = createPlanetSystem(renderer, world)
 ```
 
-Each callback must run once, on a future frame, with a timestamp in milliseconds. Planetory yields to a task after that callback so the frame can finish before GPU work starts. Keep driving the host frame loop while awaiting `system.ready`; otherwise preparation cannot finish. The cancellation function removes a pending callback when a system is disposed. Cheap CPU steps can share one slot; uploads, compilation and simulation draws yield between steps. `configurePlanetory({})` restores browser `requestAnimationFrame`. Configuration replaces the previous configuration; include `surfaceWorker` as well if you need both.
+- Run each callback once, on a later frame, with a timestamp in milliseconds.
+- Keep your frame loop running while you await `system.ready`. Preparation cannot finish without it.
+- The returned function removes a pending callback. Planetory calls it on dispose.
+- `configurePlanetory` replaces the whole configuration. Pass `surfaceWorker` again if you need both. `configurePlanetory({})` restores the defaults.

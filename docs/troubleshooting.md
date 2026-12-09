@@ -11,7 +11,7 @@
 
 - Serve over HTTP, not `file:`.
 - In the Network panel, the worker request must return JavaScript. An HTML fallback page is a failed load.
-- If your bundler does not emit the workers, use [worker factories](workers.md#worker-factories).
+- If your bundler does not emit the workers, use a [worker factory](workers.md#worker-factory).
 
 ## Two copies of three.js
 
