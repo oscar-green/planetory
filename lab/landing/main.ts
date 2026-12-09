@@ -16,9 +16,20 @@ if (navigator.clipboard) {
  */
 function later() {
   const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200))
-  idle(() => void import('./planet.js'), { timeout: 2000 })
+  idle(
+    () =>
+      void import('./planet.js')
+        .then(planet => planet.live)
+        // Without WebGL the page keeps its still picture.
+        .catch(error => console.warn('Planetory could not draw the live planet.', error))
+        .finally(() => (loading.hidden = true)),
+    { timeout: 2000 },
+  )
 }
+/** A spinner beside the still, from now until the live planet shows or fails. */
+const loading = document.querySelector<HTMLElement>('.loading-note')!
 if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
+  loading.hidden = false
   if (document.readyState === 'complete') later()
   else addEventListener('load', later, { once: true })
 }

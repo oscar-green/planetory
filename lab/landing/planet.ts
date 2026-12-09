@@ -15,8 +15,8 @@ const hero = document.querySelector<HTMLElement>('.hero')!
 /** Where the page's layout wants the planet; the canvas itself fills the hero. */
 const spot = document.querySelector<HTMLElement>('.hero-planet')!
 
-// Without WebGL the page keeps its still picture.
-start().catch(error => console.warn('Planetory could not draw the live planet.', error))
+/** Settles when the live planet is on screen, or cannot be drawn. */
+export const live = start()
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({ antialias: true })

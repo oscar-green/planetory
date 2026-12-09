@@ -208,14 +208,60 @@ h1 {
 .hero.live .hero-planet img {
   opacity: 0;
 }
-.live-note {
+.live-note,
+.loading-note {
   position: absolute !important;
   z-index: 2 !important;
   right: max(24px, (100vw - 1120px) / 2);
   bottom: 40px;
   font-size: 13px;
   color: var(--faint);
+}
+.live-note {
   pointer-events: none;
+}
+/* While the live planet loads: a spinner that says what is happening when pointed at or focused. */
+.loading-note {
+  display: flex;
+  padding: 6px;
+  margin: -6px;
+  border-radius: 50%;
+  cursor: help;
+}
+.loading-note[hidden] {
+  display: none;
+}
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+.tip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: min(280px, 100vw - 48px);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.loading-note:hover .tip,
+.loading-note:focus-visible .tip {
+  opacity: 1;
 }
 
 /* Sections */
@@ -411,6 +457,10 @@ footer span {
     bottom: 28px;
     text-align: center;
   }
+  .loading-note {
+    right: 24px;
+    bottom: 28px;
+  }
   header nav a[href^='https'] {
     display: none;
   }
@@ -426,5 +476,14 @@ footer span {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+  /* A slow pulse instead of a spin. */
+  .spinner {
+    animation: pulse 2s ease-in-out infinite alternate;
+  }
+  @keyframes pulse {
+    to {
+      opacity: 0.35;
+    }
   }
 }

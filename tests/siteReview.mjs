@@ -48,6 +48,7 @@ async function checkLanding(browser, page, origin, suffix) {
   )
   // The live planet replaces the still.
   await expect(still).toHaveCSS('opacity', '0')
+  await expect(page.locator('.loading-note')).toBeHidden()
   await expect(page.locator('.live-note')).toBeVisible()
   const box = await page.locator('.hero-planet').boundingBox()
   const clip = { x: box.x, y: box.y, width: Math.min(box.width, 1440 - box.x), height: Math.min(box.height, 1000 - box.y) }
@@ -81,6 +82,30 @@ async function checkLanding(browser, page, origin, suffix) {
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The landing page is wider than a phone')
   await page.setViewportSize({ width: 1440, height: 1000 })
+  // While the planet's code is on its way, a spinner says so.
+  const slow = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+  try {
+    let release
+    const held = new Promise(resolve => (release = resolve))
+    await slow.route(/\/planet[^/]*\.(ts|js)(\?.*)?$/, async route => {
+      await held
+      await route.continue()
+    })
+    await slow.goto(`${origin}/?mute=1`)
+    const loading = slow.locator('.loading-note')
+    await expect(loading).toBeVisible()
+    await expect(slow.locator('.hero.live')).toHaveCount(0)
+    await expect(loading.locator('.tip')).toHaveCSS('opacity', '0')
+    await loading.hover()
+    await expect(loading.locator('.tip')).toHaveCSS('opacity', '1')
+    await expect(loading.locator('.tip')).toContainText('The live planet is loading')
+    await slow.screenshot({ path: resolve(directory, `landing-loading-${suffix}.png`) })
+    release()
+    await expect(slow.locator('.hero.live')).toBeVisible({ timeout: 180000 })
+    await expect(loading).toBeHidden()
+  } finally {
+    await slow.close()
+  }
   // Without scripts the page keeps its text, pictures and links.
   const noScript = await browser.newContext({ javaScriptEnabled: false })
   try {
@@ -89,6 +114,7 @@ async function checkLanding(browser, page, origin, suffix) {
     await expect(root.locator('h1')).toBeVisible()
     await expect(root.locator('.doors').getByRole('link', { name: 'Build a planet' })).toBeVisible()
     await expect(root.locator('#copy')).toBeHidden()
+    await expect(root.locator('.loading-note')).toBeHidden()
     assert.ok(await root.locator('.hero-planet img').evaluate(image => image.complete && image.naturalWidth === 800))
     assert.ok(
       await root
