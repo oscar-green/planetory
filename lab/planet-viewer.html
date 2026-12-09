@@ -17,7 +17,7 @@ html:not(.live) body>:not(#boot){visibility:hidden}
 [data-boot=editor] #boot .stage{background:#020203}
 [data-boot=editor] #boot .side{display:block;order:-1;background:var(--panel,#1b1b1c);border-right:1px solid var(--line,#333336)}
 [data-boot=editor] #boot .foot{display:block;background:var(--panel,#1b1b1c);border-top:1px solid var(--line,#333336)}
-@media (max-width:760px){
+@media (max-width:760px),(pointer:coarse) and (max-width:1000px) and (max-height:540px) and (orientation:landscape){
 #boot .bar{height:41px;padding:4px 8px 4px 12px}
 #boot .bar b{font-size:15px}
 #boot .bar img{width:22px;height:22px}
@@ -26,6 +26,11 @@ html:not(.live) body>:not(#boot){visibility:hidden}
 [data-boot=editor] #boot .body{display:flex;flex-direction:column}
 [data-boot=editor] #boot .stage{height:60%;min-height:200px;flex:none}
 [data-boot=editor] #boot .side{flex:1;order:0;border-right:0;border-top:1px solid var(--line,#333336)}
+@media (orientation:landscape){
+[data-boot=editor] #boot .body{flex-direction:row}
+[data-boot=editor] #boot .stage{flex:1;height:auto;min-height:0}
+[data-boot=editor] #boot .side{border-top:0;border-left:1px solid var(--line,#333336)}
+}
 }
 </style></head>
 <body><div id="boot" aria-hidden="true"><div class="bar"><img src="/tidal-atlas.svg" width="26" height="26" alt=""><b>Planetory</b></div><div class="body"><div class="stage"></div><div class="side"></div></div><div class="foot"></div></div>

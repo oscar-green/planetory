@@ -1039,8 +1039,8 @@ dialog .row {
   z-index: 4;
 }
 
-/* Narrow windows: a slim header, the stage, the open subject, then the rail as a strip of tabs at the foot. */
-@media (max-width: 760px) {
+/* Match the wizard's phone layout, including wide phones turned sideways. */
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1000px) and (max-height: 540px) and (orientation: landscape) {
   header {
     padding: 4px 8px 4px 12px;
   }
@@ -1166,5 +1166,35 @@ dialog .row {
   }
   .speed label {
     display: none;
+  }
+
+  @media (orientation: landscape) {
+    main {
+      flex-direction: row;
+    }
+    #stage {
+      flex: 1;
+      height: auto;
+      min-height: 0;
+    }
+    aside {
+      min-width: 0;
+      border-top: 0;
+      border-left: 1px solid var(--line);
+    }
+    .transport {
+      gap: 4px;
+      padding: 4px;
+      flex-wrap: wrap;
+    }
+    .transport .speed {
+      gap: 4px;
+    }
+    .speed .track {
+      min-width: 40px;
+    }
+    .subject-body {
+      padding: 8px 10px 12px;
+    }
   }
 }
