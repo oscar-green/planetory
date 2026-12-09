@@ -256,7 +256,16 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const head = el(
     'header',
     { class: 'wz-head' },
-    el('h1', {}, el('img', { src: '/tidal-atlas.svg', width: 26, height: 26, alt: '' }), 'Planetory'),
+    el(
+      'h1',
+      {},
+      el(
+        'a',
+        { href: '/?mute=1', title: 'Planetory home' },
+        el('img', { src: '/tidal-atlas.svg', width: 26, height: 26, alt: '' }),
+        'Planetory',
+      ),
+    ),
     el('div', { class: 'wz-actions' }, layersButton, skipButton),
   )
   const canvas = el('canvas', { class: 'wz-canvas', role: 'img' })

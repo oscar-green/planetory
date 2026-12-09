@@ -15,6 +15,8 @@ export default defineConfig({
   ignoreDeadLinks: [/^(\.\/)?(\.\.\/)+(examples|lab)\//],
   themeConfig: {
     logo: '/tidal-atlas.svg',
+    // The site's landing page, one level above the guide.
+    logoLink: { link: '/../?mute=1', target: '_self' },
     nav: [
       { text: 'Wizard', link: '/../lab/planet-viewer.html?mute=1' },
       { text: 'Editor', link: '/../lab/planet-viewer.html?mute=1&kind=continents&seed=7' },

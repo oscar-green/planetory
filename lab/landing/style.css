@@ -1,0 +1,413 @@
+/* The landing page: the site's colours, a live planet behind the headline, then pictures and three ways in. */
+@import '../../theme/tokens.css';
+:root {
+  font: 16px/1.5 var(--site-font);
+  /* The stage colour of the lab, behind the stars. */
+  --space: #020203;
+  --page: min(1120px, 100vw - 48px);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+code,
+pre {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Hero: the canvas fills it, the headline sits over the left and .hero-planet marks where the planet is drawn. */
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: min(100svh, 820px);
+  padding: 0 max(24px, (100vw - 1120px) / 2);
+  background: var(--space);
+  overflow: hidden;
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 120px;
+  background: linear-gradient(transparent, var(--bg));
+  pointer-events: none;
+}
+.hero canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.8s;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.hero.live canvas {
+  opacity: 1;
+}
+.hero.turning canvas {
+  cursor: grabbing;
+}
+.hero > :not(canvas) {
+  position: relative;
+  z-index: 1;
+}
+header {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 0;
+  /* Only the links take the pointer, so the planet turns from anywhere else. */
+  pointer-events: none;
+}
+header a {
+  pointer-events: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+header nav {
+  display: flex;
+  gap: clamp(14px, 3vw, 28px);
+  font-size: 15px;
+  color: var(--muted);
+}
+header nav a:hover,
+footer a:hover {
+  color: var(--text);
+}
+.pitch {
+  align-self: center;
+  padding: 24px 0 96px;
+  pointer-events: none;
+}
+.pitch a,
+.pitch button,
+.pitch code {
+  pointer-events: auto;
+}
+h1 {
+  font-size: clamp(38px, 5.4vw, 66px);
+  line-height: 1.04;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.lead {
+  max-width: 30em;
+  margin-top: 20px;
+  font-size: clamp(17px, 1.6vw, 20px);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.install {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 28px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #1b1b1ccc;
+  backdrop-filter: blur(6px);
+  font-size: clamp(13px, 3.6vw, 15px);
+  white-space: nowrap;
+}
+.install code::before {
+  content: '$ ';
+  color: var(--faint);
+}
+.install button {
+  min-width: 64px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.install button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.doors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+.button {
+  padding: 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #1b1b1ccc;
+  backdrop-filter: blur(6px);
+  font-size: 15px;
+  font-weight: 550;
+}
+.button:hover {
+  border-color: var(--faint);
+  background: var(--hover);
+}
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1b1b1c;
+  font-weight: 650;
+}
+.button.primary:hover {
+  background: #edbd7b;
+}
+.hero-planet {
+  grid-column: 2;
+  grid-row: 2;
+  /* Wider than its column: the planet runs off the right edge on a desktop. */
+  margin: -40px -18% 40px 4%;
+  pointer-events: none;
+}
+.live-note {
+  position: absolute !important;
+  right: max(24px, (100vw - 1120px) / 2);
+  bottom: 40px;
+  font-size: 13px;
+  color: var(--faint);
+  pointer-events: none;
+}
+
+/* Sections */
+main {
+  width: var(--page);
+  margin: 0 auto;
+}
+main > section {
+  padding: 56px 0 24px;
+}
+h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.intro {
+  max-width: 44em;
+  margin-top: 8px;
+  color: var(--muted);
+}
+.intro code {
+  font-size: 0.9em;
+  color: var(--text);
+}
+
+.worlds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 28px;
+}
+.worlds a {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+.worlds a:hover {
+  border-color: var(--accent);
+}
+.worlds img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin-bottom: 10px;
+  background: var(--space);
+  transition: scale 0.4s;
+}
+.worlds a:hover img {
+  scale: 1.04;
+}
+.worlds b,
+.worlds span {
+  position: relative;
+  padding: 0 14px;
+}
+.worlds b,
+.sites b {
+  font-weight: 600;
+}
+.worlds span,
+.sites span {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.can {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 32px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.can li {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.can p {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.start {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+pre {
+  margin: 20px 0 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+.sites {
+  display: grid;
+  gap: 12px;
+  /* Level with the code, under the heading beside it. */
+  margin-top: calc(clamp(24px, 3vw, 32px) * 1.5 + 20px);
+}
+.sites a {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 14px 44px 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.sites a::after {
+  content: '→';
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--faint);
+  transition: translate 0.15s;
+}
+.sites a:hover {
+  border-color: var(--accent);
+}
+.sites a:hover::after {
+  translate: 4px -50%;
+  color: var(--accent);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  width: var(--page);
+  margin: 48px auto 0;
+  padding: 24px 0 40px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--faint);
+}
+footer span {
+  margin-right: auto;
+}
+
+@media (max-width: 900px) {
+  .worlds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .can {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .start {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .sites {
+    margin-top: 20px;
+  }
+}
+/* A phone: the headline first, the planet under it. */
+@media (max-width: 760px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(300px, 1fr);
+    min-height: 0;
+  }
+  .pitch {
+    padding: 24px 0 0;
+  }
+  .hero-planet {
+    grid-column: 1;
+    grid-row: 3;
+    height: min(92vw, 460px);
+    margin: 8px -24px 48px;
+  }
+  .live-note {
+    right: 0;
+    left: 0;
+    bottom: 28px;
+    text-align: center;
+  }
+  header nav a[href^='https'] {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .can {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .worlds {
+    gap: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

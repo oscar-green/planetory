@@ -1,8 +1,18 @@
 # Wizard and blueprint
 
+## Site front door
+
+`/` is the landing page (`index.html`, `lab/landing/`): the headline over a
+live planet drawn by the package, eight pictures of worlds, what the package
+does, the first-planet code and links to the wizard, the lab and the docs. The
+planet is drawn where the layout puts `.hero-planet`; without WebGL or scripts
+the page keeps its text and pictures. Each picture links to its world in the
+lab, and `node scripts/landingShots.mjs` redraws the pictures from those links.
+The name in the lab's and the guide's header links back to `/`.
+
 ## Lab front door
 
-`/` redirects to `/lab/planet-viewer.html?mute=1`, which opens the wizard.
+`/lab/planet-viewer.html?mute=1` opens the wizard.
 A world in the address opens the editor. `wizard=<step>` opens a shared step; invalid worlds or unavailable steps
 start at the first step. The editor's **New planet** button keeps the kind and
 chooses a new seed. **All layers** and **Skip to editor** remain available.

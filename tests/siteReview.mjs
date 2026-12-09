@@ -1,14 +1,90 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect } from 'playwright/test'
 import { markdownFiles } from '../scripts/docs.mjs'
-import { watchPage, assertNoErrors } from './review.mjs'
+import { watchPage, assertNoErrors, imageDifference } from './review.mjs'
 export const directory = resolve('.artifacts/docs-site')
 const pages = () => markdownFiles().map(file => file.slice(5, -3))
 const urlFor = name => `/docs/${name === 'index' ? '' : name}?mute=1`
 const ready = page => expect(page.locator('.vp-doc h1')).toBeVisible()
 const shot = (page, name) => page.screenshot({ path: resolve(directory, `${name}.png`) })
+/** The landing page: three ways in, pictures of worlds and a live planet behind the headline. */
+async function checkLanding(browser, page, origin, suffix) {
+  await page.goto(`${origin}/?mute=1`)
+  await expect(page).toHaveTitle(/^Planetory/)
+  await expect(page.locator('h1')).toHaveText('Procedural planets for three.js')
+  for (const [name, href] of [
+    [/^Wizard/, /\/lab\/planet-viewer\.html\?mute=1$/],
+    [/^Lab/, /\/lab\/planet-viewer\.html\?mute=1&kind=continents/],
+    [/^Docs/, /\/docs\/\?mute=1$/],
+  ]) {
+    await expect(page.locator('header nav').getByRole('link', { name })).toHaveAttribute('href', href)
+    await expect(page.locator('.sites').getByRole('link', { name })).toHaveAttribute('href', href)
+  }
+  for (const href of new Set(await page.locator('a[href]').evaluateAll(links => links.map(link => link.href)))) {
+    if (new URL(href).origin !== origin) continue
+    const response = await page.request.get(href)
+    assert.ok(response.ok(), `Broken landing link ${href}: ${response.status()}`)
+  }
+  // The code shown is the tested first example.
+  assert.equal(
+    await page.locator('#first-planet').textContent(),
+    readFileSync('examples/smallest/main.js', 'utf8').split('\n').slice(0, 11).join('\n'),
+  )
+  await expect(page.locator('.hero.live')).toBeVisible({ timeout: 180000 })
+  await expect(page.locator('.live-note')).toBeVisible()
+  const box = await page.locator('.hero-planet').boundingBox()
+  const clip = { x: box.x, y: box.y, width: Math.min(box.width, 1440 - box.x), height: Math.min(box.height, 1000 - box.y) }
+  const png = await page.screenshot({ path: resolve(directory, `landing-${suffix}.png`), clip })
+  const lit = await page.evaluate(async base64 => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
+    const context = new OffscreenCanvas(64, 64).getContext('2d')
+    context.drawImage(bitmap, 0, 0, 64, 64)
+    const data = context.getImageData(0, 0, 64, 64).data
+    let lit = 0
+    for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 90) lit++
+    return lit / (64 * 64)
+  }, png.toString('base64'))
+  assert.ok(lit > 0.1, `The landing page's planet is not drawn (${lit})`)
+  // Dragging turns the planet toward its night side.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 - 420, box.y + box.height / 2, { steps: 8 })
+  await page.mouse.up()
+  await page.waitForTimeout(200)
+  assert.ok((await imageDifference(page, png, await page.screenshot({ clip }))) > 4, 'Dragging did not turn the planet')
+  // Pictures below the fold load as they are reached.
+  await page.locator('footer').scrollIntoViewIfNeeded()
+  const pictures = page.locator('.worlds img')
+  assert.equal(await pictures.count(), 8)
+  for (const picture of await pictures.all()) {
+    await picture.scrollIntoViewIfNeeded()
+    await expect.poll(() => picture.evaluate(image => image.complete && image.naturalWidth)).toBe(560)
+  }
+  await page.screenshot({ path: resolve(directory, `landing-page-${suffix}.png`), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The landing page is wider than a phone')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  // Without scripts the page keeps its text, pictures and links.
+  const noScript = await browser.newContext({ javaScriptEnabled: false })
+  try {
+    const root = await noScript.newPage()
+    await root.goto(`${origin}/?mute=1`)
+    await expect(root.locator('h1')).toBeVisible()
+    await expect(root.locator('.doors').getByRole('link', { name: 'Build a planet' })).toBeVisible()
+    await expect(root.locator('#copy')).toBeHidden()
+    assert.ok(
+      await root
+        .locator('.worlds img')
+        .first()
+        .evaluate(image => image.complete && image.naturalWidth > 100),
+    )
+  } finally {
+    await noScript.close()
+  }
+}
 export async function checkDocs(browser, origin, suffix) {
   await mkdir(directory, { recursive: true })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] })
@@ -17,29 +93,7 @@ export async function checkDocs(browser, origin, suffix) {
   watchPage(page, { errors })
   const rootResponse = await page.request.get(`${origin}/?mute=1`)
   assert.equal(rootResponse.status(), 200, 'The site root serves an index document')
-  // Capture the redirect document before the browser replaces it with the viewer.
-  await page.addInitScript(() => {
-    if (location.pathname === '/')
-      document.addEventListener('DOMContentLoaded', () => {
-        sessionStorage.setItem('redirectText', document.body.innerText.trim())
-        sessionStorage.setItem('redirectBackground', getComputedStyle(document.documentElement).backgroundColor)
-      })
-  })
-  await page.goto(`${origin}/?mute=1`)
-  await expect(page).toHaveURL(`${origin}/lab/planet-viewer.html?mute=1`)
-  await expect(page.locator('#wizard')).toBeVisible({ timeout: 60000 })
-  assert.equal(await page.evaluate(() => sessionStorage.getItem('redirectText')), '')
-  assert.equal(await page.evaluate(() => sessionStorage.getItem('redirectBackground')), 'rgb(18, 18, 19)')
-  // The static entry works without JavaScript or a host-specific redirect rule.
-  const noScript = await browser.newContext({ javaScriptEnabled: false })
-  try {
-    const root = await noScript.newPage()
-    await root.goto(`${origin}/?mute=1`)
-    await expect(root).toHaveURL(`${origin}/lab/planet-viewer.html?mute=1`)
-    await expect(root).toHaveTitle('Planetory')
-  } finally {
-    await noScript.close()
-  }
+  await checkLanding(browser, page, origin, suffix)
   for (const name of ['index', 'scene', 'api-planetory', 'api-generator', 'api-worker']) {
     await page.goto(origin + urlFor(name))
     await ready(page)
@@ -243,6 +297,7 @@ export async function firstPaints(browser, origin, suffix = 'static') {
     await boot.close()
   }
   const targets = [
+    ['landing', '/?mute=1'],
     ['wizard', '/lab/planet-viewer.html?mute=1'],
     ['editor', '/lab/planet-viewer.html?mute=1&kind=continents&seed=7'],
     ...pages().map(name => ['docs-' + name.replaceAll('/', '-'), urlFor(name)]),

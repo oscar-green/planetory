@@ -4,14 +4,155 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <meta http-equiv="refresh" content="0;url=./lab/planet-viewer.html?mute=1" />
-    <title>Planetory</title>
+    <meta name="description" content="Procedural planets for three.js. A kind and a seed give you terrain, oceans, air, weather, moons and rings." />
+    <title>Planetory: procedural planets for three.js</title>
     <style>
+      /* The first frame, before the style sheet arrives. */
       html { background: #121213; color: #e6e6e6; font-family: system-ui, sans-serif; }
-      a { color: inherit; }
     </style>
+    <link rel="stylesheet" href="./lab/landing/style.css" />
   </head>
   <body>
-    <noscript><a href="./lab/planet-viewer.html?mute=1">Open Planetory</a></noscript>
+    <section class="hero">
+      <header>
+        <a class="brand" href="./?mute=1"><img src="/tidal-atlas.svg" width="26" height="26" alt="" />Planetory</a>
+        <nav aria-label="Site">
+          <a href="./lab/planet-viewer.html?mute=1">Wizard</a>
+          <a href="./lab/planet-viewer.html?mute=1&kind=continents&seed=7">Lab</a>
+          <a href="./docs/?mute=1">Docs</a>
+          <a href="https://github.com/oscar-green/planetory">GitHub</a>
+        </nav>
+      </header>
+      <div class="pitch">
+        <h1>Procedural planets for three.js</h1>
+        <p class="lead">
+          A kind and a seed give you terrain, oceans, air, weather, moons and rings, drawn live on your own renderer.
+        </p>
+        <p class="install">
+          <code>npm install planetory three</code>
+          <button id="copy" type="button" hidden>Copy</button>
+        </p>
+        <p class="doors">
+          <a class="button primary" href="./lab/planet-viewer.html?mute=1">Build a planet</a>
+          <a class="button" href="./lab/planet-viewer.html?mute=1&kind=continents&seed=7">Open the lab</a>
+          <a class="button" href="./docs/?mute=1">Read the docs</a>
+        </p>
+      </div>
+      <div class="hero-planet" aria-hidden="true"></div>
+      <p class="live-note" hidden>Drawn live by Planetory. Drag to turn it.</p>
+    </section>
+
+    <main>
+      <section aria-labelledby="worlds-title">
+        <h2 id="worlds-title">Eleven kinds, any seed</h2>
+        <p class="intro">The same kind and seed always give the same planet. Every picture opens in the lab, ready to change.</p>
+        <div class="worlds">
+          <a href="./lab/planet-viewer.html?mute=1&kind=continents&style=lit&seed=8&view=night">
+            <img src="./lab/landing/cities.webp" width="560" height="560" alt="The night side of a planet, its coasts traced by city lights" />
+            <b>Continents</b><span>Cities light up the night side.</span>
+          </a>
+          <a href="./lab/planet-viewer.html?mute=1&kind=islands&seed=42&cloudCover=0.35">
+            <img src="./lab/landing/islands.webp" width="560" height="560" loading="lazy" alt="A blue planet scattered with green islands" />
+            <b>Ocean islands</b><span>Mostly sea, with fragmented coasts.</span>
+          </a>
+          <a href="./lab/planet-viewer.html?mute=1&kind=desert&seed=3">
+            <img src="./lab/landing/desert.webp" width="560" height="560" loading="lazy" alt="An orange desert planet with dark basins and glowing lava" />
+            <b>Hot desert</b><span>Dust storms, tar basins and lava rivers.</span>
+          </a>
+          <a href="./lab/planet-viewer.html?mute=1&kind=alien&style=violet&seed=4">
+            <img src="./lab/landing/alien.webp" width="560" height="560" loading="lazy" alt="A planet with violet vegetation under a purple sky" />
+            <b>Alien biosphere</b><span>Vegetation in unearthly colours.</span>
+          </a>
+          <a href="./lab/planet-viewer.html?mute=1&kind=ice&seed=3">
+            <img src="./lab/landing/ice.webp" width="560" height="560" loading="lazy" alt="A white planet of glaciers and frozen seas" />
+            <b>Ice world</b><span>Glaciers, crevasses and frozen seas.</span>
+          </a>
+          <a
+            href="./lab/planet-viewer.html?mute=1&kind=giant&seed=19&bands=12&stormCount=3&axisTilt=28&moons=2&c.band1=634f43&c.band2=ab8560&c.band3=dec49a&c.band4=fff0d2&rings=1.4%3A2.4%3A0.7%3Ac8b89a&view=wide&zoom=2.1"
+          >
+            <img src="./lab/landing/rings.webp" width="560" height="560" loading="lazy" alt="A tan banded gas giant with a wide ring" />
+            <b>Banded giant</b><span>Rings and moons that cast shadows.</span>
+          </a>
+          <a href="./lab/planet-viewer.html?mute=1&kind=ice-giant&seed=2">
+            <img src="./lab/landing/ice-giant.webp" width="560" height="560" loading="lazy" alt="A hazy blue gas giant with pale streaks" />
+            <b>Ice giant</b><span>Soft haze over faint bands.</span>
+          </a>
+          <a href="./lab/planet-viewer.html?mute=1&kind=hot-giant&seed=3&view=night">
+            <img src="./lab/landing/hot-giant.webp" width="560" height="560" loading="lazy" alt="A dark red gas giant glowing on its night side" />
+            <b>Hot giant</b><span>Glows on its night side.</span>
+          </a>
+        </div>
+      </section>
+
+      <section aria-labelledby="can-title">
+        <h2 id="can-title">What it does</h2>
+        <ul class="can">
+          <li>
+            <h3>A whole world from a seed</h3>
+            <p>Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers off the main thread.</p>
+          </li>
+          <li>
+            <h3>Air and weather</h3>
+            <p>Light scattered by the atmosphere, drifting clouds, storms, lightning and city lights at night.</p>
+          </li>
+          <li>
+            <h3>Giants, moons and rings</h3>
+            <p>Gas giants with folded bands and storms. Moons and rings shadow the planet and each other.</p>
+          </li>
+          <li>
+            <h3>Lives in your scene</h3>
+            <p>Add it like any object. Your renderer, camera, depth buffer and post-processing keep working.</p>
+          </li>
+          <li>
+            <h3>Change it while it runs</h3>
+            <p>Colours, weather, light, moons and rings change in place. Save a world as JSON or a link.</p>
+          </li>
+          <li>
+            <h3>The planet as data</h3>
+            <p>Read height, plates and climate as a blueprint, or generate terrain in Node without drawing.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="start" aria-labelledby="start-title">
+        <div>
+          <h2 id="start-title">A planet in your project</h2>
+          <!-- Kept equal to examples/smallest/main.js lines 1 to 11 by tests/siteReview.mjs. -->
+          <pre><code id="first-planet">import { createPlanetSystem } from 'planetory'
+import { camera, renderer } from './renderer.js'
+
+const system = createPlanetSystem(renderer, { kind: 'islands', seed: 42 })
+camera.position.set(0, 0, system.radius * 3.5)
+
+await system.ready
+renderer.setAnimationLoop(time => {
+  system.update(camera, time / 1000)
+  system.render(camera)
+})</code></pre>
+          <p class="intro">That is all of it. <code>renderer</code> and <code>camera</code> are your own. MIT licensed, three.js 0.155 and newer.</p>
+        </div>
+        <nav class="sites" aria-label="Where to go next">
+          <a href="./lab/planet-viewer.html?mute=1">
+            <b>Wizard</b>
+            <span>Build a planet step by step, from plates to weather. Each step explains how it works.</span>
+          </a>
+          <a href="./lab/planet-viewer.html?mute=1&kind=continents&seed=7">
+            <b>Lab</b>
+            <span>Every setting of one planet. Tune it live, then copy the world as JSON or a link.</span>
+          </a>
+          <a href="./docs/?mute=1">
+            <b>Docs</b>
+            <span>Install, first planet, your own scene, live changes and the full reference.</span>
+          </a>
+        </nav>
+      </section>
+    </main>
+
+    <footer>
+      <span>Planetory, MIT licensed</span>
+      <a href="./docs/examples?mute=1">Examples</a>
+      <a href="https://github.com/oscar-green/planetory">GitHub</a>
+    </footer>
+    <script type="module" src="./lab/landing/main.ts"></script>
   </body>
 </html>
