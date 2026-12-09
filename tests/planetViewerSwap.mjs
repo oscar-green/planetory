@@ -1,5 +1,5 @@
 import { expect } from 'playwright/test'
-import { assertNoErrors, muted, watchPage, imageDifference } from './review.mjs'
+import { assertNoErrors, at, watchPage, imageDifference } from './review.mjs'
 
 export async function checkViewerSwap({ browser, origin, artifacts }) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 })
@@ -12,7 +12,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await expect(page.locator('iframe')).toHaveCount(1)
   }
   try {
-    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&view=wide', origin))
+    await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&view=wide', origin))
     await settled()
     // Another kind leaves the visible planet untouched until the new one is ready: no moons, rings, colours or light first.
     // Only the world changes, so the visible frame builds it in place; hold each finished build there before it swaps.
@@ -117,7 +117,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await settled()
     expect(await shown.evaluate(el => el.isConnected)).toBe(false)
     expect(await page.locator('#frames iframe').getAttribute('src')).toContain('quality=medium')
-    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&zoom=2.4', origin))
+    await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&zoom=2.4', origin))
     await settled()
     await page.locator('#tab-land').click()
     // Sample actual visible canvas pixels every paint, not just iframe presence.

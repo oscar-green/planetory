@@ -19,7 +19,7 @@ export default defineConfig({
     allowedHosts: ['.ts.net'],
     port: 5353,
     strictPort: true,
-    open: '/lab/planet-viewer.html?mute=1',
+    open: '/lab/planet-viewer.html',
     proxy: { '/docs/': 'http://127.0.0.1:5357' },
   },
   build: {

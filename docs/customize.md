@@ -2,7 +2,7 @@
 
 A world is a flat JSON object: a kind, a seed and optional overrides. `{ kind: 'islands', seed: 42 }` is a whole world. The same world always gives the same planet, on every quality.
 
-[Run islands and the ringed giant](../examples/customize/index.html?mute=1).
+[Run islands and the ringed giant](../examples/customize/index.html).
 
 <!-- example: examples/customize/worlds.js -->
 ```js

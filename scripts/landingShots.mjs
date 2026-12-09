@@ -41,7 +41,7 @@ try {
   })
   const page = await context.newPage()
   // Reduced motion holds the page's clock at zero, where a visitor's planet starts; `sky=0` leaves out the stars.
-  await page.goto(`${site.origin}/?mute=1&sky=0`)
+  await page.goto(`${site.origin}/?sky=0`)
   const cards = await page
     .locator('.worlds a')
     .evaluateAll(links => links.map(link => ({ href: link.href, image: new URL(link.querySelector('img').src).pathname })))

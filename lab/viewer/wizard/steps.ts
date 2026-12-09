@@ -360,12 +360,12 @@ export type WizardAddress = { step: StepId; world: WorldDescription }
 export function readWizard(search: string, seed = randomSeed()): WizardAddress | undefined {
   const q = new URLSearchParams(search)
   const step = q.get('wizard')
-  const hasWorld = [...q.keys()].some(key => key !== 'mute' && key !== 'wizard')
+  const hasWorld = [...q.keys()].some(key => key !== 'wizard')
   if (step === null && hasWorld) return undefined
   let world = firstWorld(seed)
   if (q.has('kind'))
     try {
-      world = worldFromParams(new URLSearchParams([...q].filter(([key]) => key !== 'mute' && key !== 'wizard')))
+      world = worldFromParams(new URLSearchParams([...q].filter(([key]) => key !== 'wizard')))
     } catch {
       world = firstWorld(seed)
     }

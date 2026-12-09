@@ -149,7 +149,7 @@ function timeEdit(input, { colour, fraction, live, timeout }) {
 async function benchmark(page, cdp, { kind, id, type, live }) {
   const stage = page.locator('#frames')
   const input = page.locator(`#${id}`)
-  await page.goto(`http://127.0.0.1:${port}/lab/planet-viewer.html?kind=${kind}&seed=1&play=0&mute=1`)
+  await page.goto(`http://127.0.0.1:${port}/lab/planet-viewer.html?kind=${kind}&seed=1&play=0`)
   await page.waitForFunction(
     () =>
       document.body.dataset.ready === 'true' &&

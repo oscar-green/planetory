@@ -24,7 +24,7 @@ export async function checkLabDrag({ browser, origin, artifacts }) {
     window.countGlObjects = () => Object.fromEntries(objects.map(name => [name, counts[name].size]))
   }, objects)
   try {
-    await page.goto(`${origin}/lab/planet-viewer.html?kind=continents&seed=1&quality=low&play=0&mute=1`)
+    await page.goto(`${origin}/lab/planet-viewer.html?kind=continents&seed=1&quality=low&play=0`)
     const body = page.locator('body')
     const settled = async () => {
       await expect(body).toHaveAttribute('data-ready', 'true', { timeout: 30000 })

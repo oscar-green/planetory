@@ -1,9 +1,5 @@
-/** `href` (resolved against `origin`) with `mute=1`. */
-export function muted(href, origin) {
-  const url = new URL(href, origin)
-  url.searchParams.set('mute', '1')
-  return url.href
-}
+/** `href` resolved against `origin`. */
+export const at = (href, origin) => new URL(href, origin).href
 
 /** A failed response worth reporting; Chrome's own favicon request is not. */
 export const failedResponse = response => response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico'

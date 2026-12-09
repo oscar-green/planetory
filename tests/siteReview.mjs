@@ -7,18 +7,18 @@ import { markdownFiles } from '../scripts/docs.mjs'
 import { watchPage, assertNoErrors, imageDifference } from './review.mjs'
 export const directory = resolve('.artifacts/docs-site')
 const pages = () => markdownFiles().map(file => file.slice(5, -3))
-const urlFor = name => `/docs/${name === 'index' ? '' : name}?mute=1`
+const urlFor = name => `/docs/${name === 'index' ? '' : name}`
 const ready = page => expect(page.locator('.vp-doc h1')).toBeVisible()
 const shot = (page, name) => page.screenshot({ path: resolve(directory, `${name}.png`) })
 /** The landing page: three ways in, pictures of worlds and a live planet behind the headline. */
 async function checkLanding(browser, page, origin, suffix) {
-  await page.goto(`${origin}/?mute=1`)
+  await page.goto(`${origin}/`)
   await expect(page).toHaveTitle(/^Planetory/)
   await expect(page.locator('h1')).toHaveText('Procedural planets for three.js')
   for (const [name, href] of [
-    [/^Builder/, /\/lab\/planet-viewer\.html\?mute=1$/],
-    [/^Lab/, /\/lab\/planet-viewer\.html\?mute=1&kind=continents/],
-    [/^Docs/, /\/docs\/\?mute=1$/],
+    [/^Builder/, /\/lab\/planet-viewer\.html$/],
+    [/^Lab/, /\/lab\/planet-viewer\.html\?kind=continents/],
+    [/^Docs/, /\/docs\/$/],
   ]) {
     await expect(page.locator('header nav').getByRole('link', { name })).toHaveAttribute('href', href)
     await expect(page.locator('.sites').getByRole('link', { name })).toHaveAttribute('href', href)
@@ -106,7 +106,7 @@ async function checkLanding(browser, page, origin, suffix) {
       await held
       await route.continue()
     })
-    await slow.goto(`${origin}/?mute=1`)
+    await slow.goto(`${origin}/`)
     const loading = slow.locator('.loading-note')
     await expect(loading).toBeVisible()
     await expect(slow.locator('.hero.live')).toHaveCount(0)
@@ -125,7 +125,7 @@ async function checkLanding(browser, page, origin, suffix) {
   const noScript = await browser.newContext({ javaScriptEnabled: false })
   try {
     const root = await noScript.newPage()
-    await root.goto(`${origin}/?mute=1`)
+    await root.goto(`${origin}/`)
     await expect(root.locator('h1')).toBeVisible()
     await expect(root.locator('.doors').getByRole('link', { name: 'Build a planet' })).toBeVisible()
     await expect(root.locator('#copy')).toBeHidden()
@@ -147,7 +147,7 @@ export async function checkDocs(browser, origin, suffix) {
   const page = await context.newPage(),
     errors = []
   watchPage(page, { errors })
-  const rootResponse = await page.request.get(`${origin}/?mute=1`)
+  const rootResponse = await page.request.get(`${origin}/`)
   assert.equal(rootResponse.status(), 200, 'The site root serves an index document')
   await checkLanding(browser, page, origin, suffix)
   for (const name of ['index', 'scene', 'api-planetory', 'api-generator', 'api-worker']) {
@@ -155,7 +155,7 @@ export async function checkDocs(browser, origin, suffix) {
     await ready(page)
     await expect(page.locator('header').getByRole('link', { name: 'Builder', exact: true })).toHaveAttribute(
       'href',
-      /\/lab\/planet-viewer\.html\?mute=1$/,
+      /\/lab\/planet-viewer\.html$/,
     )
     await expect(page.locator('header').getByRole('link', { name: 'Editor', exact: true })).toHaveAttribute('href', /kind=continents/)
     await expect(page.locator('.VPSidebar').getByRole('link', { name: 'Save and load', exact: true })).toBeVisible()
@@ -214,10 +214,10 @@ export async function checkDocs(browser, origin, suffix) {
   await page.waitForFunction(() => document.querySelector('.VPSidebar.open').getBoundingClientRect().left >= 0)
   await shot(page, `phone-menu-${suffix}`)
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`${origin}/lab/docs/index.html?mute=1&page=saving`)
+  await page.goto(`${origin}/lab/docs/index.html?page=saving`)
   await expect(page.locator('.vp-doc h1')).toHaveText('Save and load worlds')
-  for (const query of ['mute=1', 'mute=1&kind=giant&seed=2']) {
-    await page.goto(`${origin}/lab/planet-viewer.html?${query}`)
+  for (const query of ['', '?kind=giant&seed=2']) {
+    await page.goto(`${origin}/lab/planet-viewer.html${query}`)
     const link = page.locator(query.includes('kind=') ? 'body > header' : '.wz-actions').getByRole('link', { name: 'Docs', exact: true })
     await expect(link).toBeVisible({ timeout: 60000 })
     if (!query.includes('kind='))
@@ -346,20 +346,20 @@ export async function firstPaints(browser, origin, suffix = 'static') {
     await boot.route('**/*', route =>
       ['stylesheet', 'script'].includes(route.request().resourceType()) ? route.abort() : route.continue(),
     )
-    await boot.goto(origin + '/lab/planet-viewer.html?mute=1')
+    await boot.goto(origin + '/lab/planet-viewer.html')
     await expect(boot.locator('#boot .bar')).toHaveCSS('font-family', /system-ui/)
     await expect(boot.locator('html')).toHaveCSS('background-color', 'rgb(18, 18, 19)')
   } finally {
     await boot.close()
   }
   const targets = [
-    ['landing', '/?mute=1'],
-    ['wizard', '/lab/planet-viewer.html?mute=1'],
-    ['editor', '/lab/planet-viewer.html?mute=1&kind=continents&seed=7'],
+    ['landing', '/'],
+    ['wizard', '/lab/planet-viewer.html'],
+    ['editor', '/lab/planet-viewer.html?kind=continents&seed=7'],
     ...pages().map(name => ['docs-' + name.replaceAll('/', '-'), urlFor(name)]),
     ...['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers'].map(name => [
       'example-' + name,
-      `/examples/${name}/index.html?mute=1`,
+      `/examples/${name}/index.html`,
     ]),
   ]
   const results = []

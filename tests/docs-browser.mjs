@@ -38,7 +38,7 @@ async function runExamples(browser, origin, suffix, interactions = true) {
       workers = []
     watchPage(page, { errors })
     page.on('worker', worker => workers.push(worker.url()))
-    await page.goto(`${origin}/examples/${name}/index.html?mute=1`)
+    await page.goto(`${origin}/examples/${name}/index.html`)
     await ready(page)
     for (const href of await page.locator('a[href]').evaluateAll(links => links.map(link => link.href))) {
       const response = await page.request.get(href)
@@ -136,7 +136,7 @@ export async function run() {
       workers = []
     watchPage(page, { errors })
     page.on('worker', worker => workers.push(worker.url()))
-    await page.goto(`${independent.origin}/?mute=1`)
+    await page.goto(`${independent.origin}/`)
     await ready(page)
     await assertPlanet(page, resolve(directory, 'workers-esbuild.png'))
     assert.ok(

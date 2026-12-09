@@ -259,12 +259,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     el(
       'h1',
       {},
-      el(
-        'a',
-        { href: '/?mute=1', title: 'Planetory home' },
-        el('img', { src: '/tidal-atlas.svg', width: 26, height: 26, alt: '' }),
-        'Planetory',
-      ),
+      el('a', { href: '/', title: 'Planetory home' }, el('img', { src: '/tidal-atlas.svg', width: 26, height: 26, alt: '' }), 'Planetory'),
     ),
     el('div', { class: 'wz-actions' }, layersButton, skipButton),
   )

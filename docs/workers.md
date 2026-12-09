@@ -37,7 +37,7 @@ Bundle both files as entry points into the same folder. The factory must return 
 
 The surface worker can split field rows, land maps and air tables among nested helpers. If the helpers are unavailable or report a failure, the surface worker builds the affected data itself.
 
-[Open the example](../examples/workers/index.html?mute=1). Its [esbuild script](../examples/workers/build.mjs) is tested with `npm run examples:esbuild`.
+[Open the example](../examples/workers/index.html). Its [esbuild script](../examples/workers/build.mjs) is tested with `npm run examples:esbuild`.
 
 
 ## Preload before you have a renderer

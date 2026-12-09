@@ -31,7 +31,7 @@ renderer.setAnimationLoop(time => {
 })
 ```
 
-[Try it live](../examples/smallest/index.html?mute=1).
+[Try it live](../examples/smallest/index.html).
 
 ## Rules
 

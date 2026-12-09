@@ -1,6 +1,6 @@
 import { expect } from 'playwright/test'
 import { writeFileSync } from 'node:fs'
-import { muted, watchPage, assertNoErrors } from './review.mjs'
+import { at, watchPage, assertNoErrors } from './review.mjs'
 export async function checkViewerZoom({ browser, origin, artifacts }) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 })
   const page = await context.newPage(),
@@ -24,7 +24,7 @@ export async function checkViewerZoom({ browser, origin, artifacts }) {
   try {
     for (const speed of [3, 14, 35])
       for (const direction of [-1, 1]) {
-        await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=3', origin))
+        await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=3', origin))
         await ready()
         await page.evaluate(
           ({ speed, direction }) => {
@@ -56,7 +56,7 @@ export async function checkViewerZoom({ browser, origin, artifacts }) {
     // Always include the zoom bounds; screenshot timing used to miss the small
     // planet whose real central cloud edge exceeded the image-average limit.
     for (const zoom of [0.2, 8]) {
-      await page.goto(muted(`/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=${zoom}`, origin))
+      await page.goto(at(`/lab/planet-viewer.html?kind=continents&seed=1&time=10000&zoom=${zoom}`, origin))
       await ready()
       const sample = { endpoint: zoom, ...(await capture(`zoom-bound-${zoom}`)) }
       seams.push(sample)

@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitepress'
 import { readFileSync } from 'node:fs'
-const items = pairs => pairs.map(([text, path]) => ({ text, link: `${path}?mute=1` }))
+const items = pairs => pairs.map(([text, path]) => ({ text, link: path }))
 export default defineConfig({
   title: 'Planetory',
   description: 'Procedural planets for your three.js project.',
@@ -17,11 +17,11 @@ export default defineConfig({
   themeConfig: {
     logo: '/tidal-atlas.svg',
     // The site's landing page, one level above the guide.
-    logoLink: { link: '/../?mute=1', target: '_self' },
+    logoLink: { link: '/../', target: '_self' },
     nav: [
-      { text: 'Builder', link: '/../lab/planet-viewer.html?mute=1' },
-      { text: 'Editor', link: '/../lab/planet-viewer.html?mute=1&kind=continents&seed=7' },
-      { text: 'Examples', link: '/examples?mute=1' },
+      { text: 'Builder', link: '/../lab/planet-viewer.html' },
+      { text: 'Editor', link: '/../lab/planet-viewer.html?kind=continents&seed=7' },
+      { text: 'Examples', link: '/examples' },
     ],
     sidebar: [
       {

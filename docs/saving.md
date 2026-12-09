@@ -2,7 +2,7 @@
 
 Save the world, not the three.js scene. `worldToJson` validates and normalises it. `worldFromJson` validates text and throws `WorldError` for the first bad field.
 
-[Run this example](../examples/saving/index.html?mute=1). Try a seed of `-1` or the colour `blue`.
+[Run this example](../examples/saving/index.html). Try a seed of `-1` or the colour `blue`.
 
 <!-- example: examples/saving/main.js#L12-L25 -->
 ```js

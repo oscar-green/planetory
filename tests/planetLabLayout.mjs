@@ -3,7 +3,7 @@ import { expect } from 'playwright/test'
 export async function checkLabLayout({ browser, origin, artifacts }) {
   const portrait = { width: 390, height: 844 }
   const page = await browser.newPage({ viewport: portrait, isMobile: true, hasTouch: true })
-  const url = `${origin}/lab/planet-viewer.html?kind=continents&seed=7&quality=low&play=0&mute=1`
+  const url = `${origin}/lab/planet-viewer.html?kind=continents&seed=7&quality=low&play=0`
   try {
     await page.goto(url)
     const stage = page.locator('#stage')

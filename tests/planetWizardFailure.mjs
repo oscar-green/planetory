@@ -10,7 +10,7 @@ export async function checkWizardFailure({ browser, origin }) {
         body: `<script>parent.postMessage({ source: 'planet-viewer-frame', error: 'Injected reveal failure' }, location.origin)</script>`,
       }),
     )
-    await page.goto(`${origin}/lab/planet-viewer.html?kind=giant&seed=18&wizard=reveal&mute=1`)
+    await page.goto(`${origin}/lab/planet-viewer.html?kind=giant&seed=18&wizard=reveal`)
     const wizard = page.locator('#wizard')
     await expect(wizard.getByRole('alert')).toContainText('Injected reveal failure')
     await page.unroute(frame)

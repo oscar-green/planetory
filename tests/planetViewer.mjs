@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { checkViewerSwap } from './planetViewerSwap.mjs'
 import { checkViewerMotion } from './planetViewerMotion.mjs'
 import { expect } from 'playwright/test'
-import { assertNoErrors, muted, watchPage, imageDifference } from './review.mjs'
+import { assertNoErrors, at, watchPage, imageDifference } from './review.mjs'
 
 export const manifest = {
   description: 'Planetory: every kind draws, colours, moons, rings, spinner, sharing, import errors and layouts',
@@ -74,7 +74,7 @@ export async function run({ browser, origin, artifacts }) {
   const builds = async () => Number(await body.getAttribute('data-build'))
 
   try {
-    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=600', origin))
+    await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=1&time=600', origin))
     await ready()
     await expect.poll(() => Number(new URL(page.url()).searchParams.get('time'))).toBeGreaterThan(600)
     await expect(page.locator('#time')).toHaveText(/^0:1\d:\d\d$/)
@@ -189,7 +189,7 @@ export async function run({ browser, origin, artifacts }) {
 
     // Land colours apply live, and match a fresh build of the same world by day and by night.
     for (const extra of ['', '&style=lit&view=night']) {
-      await page.goto(muted(`/lab/planet-viewer.html?kind=desert&seed=3&time=600&play=0${extra}`, origin))
+      await page.goto(at(`/lab/planet-viewer.html?kind=desert&seed=3&time=600&play=0${extra}`, origin))
       await ready()
       await openSubject('land')
       const built = await stage(),
@@ -207,7 +207,7 @@ export async function run({ browser, origin, artifacts }) {
       expect(await differs(live, await stage()), `live land colours${extra}`).toBeLessThan(0.1)
     }
     await capture('colour-land')
-    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=1&time=600&play=0', origin))
+    await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=1&time=600&play=0', origin))
     await ready()
 
     // Moons and rings.
@@ -216,7 +216,7 @@ export async function run({ browser, origin, artifacts }) {
       await bodies.getByRole('radio', { name: count, exact: true }).click()
       await expect(frame()).toHaveAttribute('data-moons', count)
     }
-    await page.goto(muted('/lab/planet-viewer.html?kind=giant&seed=4&moons=3&view=wide&time=900&play=0', origin))
+    await page.goto(at('/lab/planet-viewer.html?kind=giant&seed=4&moons=3&view=wide&time=900&play=0', origin))
     await ready()
     await expect(frame()).toHaveAttribute('data-moons', '3')
     await expect(frame()).toHaveAttribute('data-ring-bands', '0')
@@ -234,7 +234,7 @@ export async function run({ browser, origin, artifacts }) {
     await page.reload()
     await ready()
     expect(await differs(recoloured, await stage())).toBeLessThan(0.05)
-    await page.goto(muted('/lab/planet-viewer.html?kind=giant&seed=4&moons=3&view=wide&time=900&play=0', origin))
+    await page.goto(at('/lab/planet-viewer.html?kind=giant&seed=4&moons=3&view=wide&time=900&play=0', origin))
     await ready()
     await openSubject('moons')
     await page.getByRole('button', { name: 'Add a ring' }).click()
@@ -286,7 +286,7 @@ export async function run({ browser, origin, artifacts }) {
     await expect(page.locator('#compare-label')).toBeHidden()
 
     // Quality tiers and the night framing.
-    await page.goto(muted('/lab/planet-viewer.html?kind=continents&seed=8&style=lit&view=night&time=300', origin))
+    await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=8&style=lit&view=night&time=300', origin))
     await ready()
     await capture('night-lights')
     const view = page.getByRole('toolbar', { name: 'View' })

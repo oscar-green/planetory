@@ -303,7 +303,6 @@ test('the preview has the blueprint’s plates and climate, and a blueprint reus
 test('the front door: no world starts the wizard, a world opens the editor with the wizard’s final world', () => {
   // No world: the first kind, with the seed the front door picks (a random one unless given).
   assert.deepEqual(readWizard('', 7), { step: 'seed', world: firstWorld(7) })
-  assert.deepEqual(readWizard('?mute=1', 7), { step: 'seed', world: firstWorld(7) })
   assert.deepEqual(firstWorld(7), solid)
   assert.equal(readWizard('')!.world.kind, 'continents')
   assert.notEqual(readWizard('')!.world.seed, readWizard('')!.world.seed)

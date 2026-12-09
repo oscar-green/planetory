@@ -2,7 +2,7 @@
 
 `createBlueprint(world)` returns typed arrays and numbers: height, coasts, plates, climate, rivers and wind. Use it for maps, diagrams and gameplay. It creates nothing to draw.
 
-The [example](../examples/blueprint/index.html?mute=1) draws a height map beside the planet.
+The [example](../examples/blueprint/index.html) draws a height map beside the planet.
 
 ## In a worker
 

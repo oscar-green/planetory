@@ -78,7 +78,7 @@ export async function buildSite() {
   await mkdir(dirname(legacy), { recursive: true })
   await writeFile(
     legacy,
-    `<!doctype html><html><head><meta charset="utf-8"><style>html{background:#121213;color:#e6e6e6;font-family:system-ui,sans-serif}</style><script>location.replace((${legacyTarget.toString()})(location.href))</script></head><body><a href="/docs/?mute=1">Planetory documentation</a></body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><style>html{background:#121213;color:#e6e6e6;font-family:system-ui,sans-serif}</style><script>location.replace((${legacyTarget.toString()})(location.href))</script></head><body><a href="/docs/">Planetory documentation</a></body></html>`,
   )
 }
 export async function staticServer(root, port = 0) {
@@ -138,8 +138,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const port = values.port === undefined ? undefined : Number(values.port)
     const docsPort = values['docs-port'] === undefined ? undefined : Number(values['docs-port'])
     const site = mode === 'dev' ? await startSite({ host: values.host, port, docsPort }) : await staticServer('site', port ?? 5356)
-    console.log(`Planetory: ${site.origin}/lab/planet-viewer.html?mute=1`)
-    for (const origin of site.networkOrigins ?? []) console.log(`  Network: ${origin}/lab/planet-viewer.html?mute=1`)
+    console.log(`Planetory: ${site.origin}/lab/planet-viewer.html`)
+    for (const origin of site.networkOrigins ?? []) console.log(`  Network: ${origin}/lab/planet-viewer.html`)
     for (const signal of ['SIGINT', 'SIGTERM'])
       process.once(signal, async () => {
         await site.close()

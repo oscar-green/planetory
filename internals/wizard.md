@@ -27,7 +27,7 @@ The name in the lab's and the guide's header links back to `/`.
 
 ## Lab front door
 
-`/lab/planet-viewer.html?mute=1` opens the wizard.
+`/lab/planet-viewer.html` opens the wizard.
 A world in the address opens the editor. `wizard=<step>` opens a shared step; invalid worlds or unavailable steps
 start at the first step. The editor's **New planet** button keeps the kind and
 chooses a new seed. **All layers** and **Skip to editor** remain available.

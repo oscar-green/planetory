@@ -1,5 +1,5 @@
 import { expect } from 'playwright/test'
-import { muted, assertNoErrors, watchPage } from './review.mjs'
+import { at, assertNoErrors, watchPage } from './review.mjs'
 
 /** Best screen translation of a small central texture patch, not a transform-state assertion. */
 export async function imageShift(page, before, after) {
@@ -62,7 +62,7 @@ export async function checkViewerMotion({ browser, origin, artifacts }) {
   watchPage(page, { errors })
   const open = async (extra = '') => {
     await page.goto(
-      muted(
+      at(
         `/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&view=globe&${extra.includes('zoom=') ? '' : 'zoom=2.4&'}${extra}`,
         origin,
       ),

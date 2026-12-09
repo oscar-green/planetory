@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
-import { assertNoErrors, muted, watchPage } from './review.mjs'
+import { assertNoErrors, at, watchPage } from './review.mjs'
 
 export const manifest = {
   description:
@@ -11,7 +11,7 @@ export const manifest = {
 const SOLID_STEPS = ['seed', 'plates', 'terrain', 'climate', 'water', 'light', 'air', 'weather', 'orbit', 'layers']
 const GAS_STEPS = ['seed', 'bands', 'flow', 'storms', 'light', 'orbit', 'layers']
 /** Address keys that are view state, not the world. */
-const VIEW_KEYS = new Set(['mute', 'wizard', 'view', 'time', 'speed', 'zoom', 'q', 'quality', 'play', 'sky', 'off'])
+const VIEW_KEYS = new Set(['wizard', 'view', 'time', 'speed', 'zoom', 'q', 'quality', 'play', 'sky', 'off'])
 const worldOf = url =>
   [...new URL(url).searchParams]
     .filter(([key]) => !VIEW_KEYS.has(key) && !key.startsWith('p.'))
@@ -268,7 +268,7 @@ export async function run({ browser, origin, artifacts }) {
   const { context, page } = await open()
   try {
     // The front door: no world in the address starts the wizard, with a drawing at once and a seed of its own choosing.
-    await page.goto(muted('/lab/planet-viewer.html', origin))
+    await page.goto(at('/lab/planet-viewer.html', origin))
     await expect(page.locator('#wizard')).toBeVisible()
     await expect(page.locator('.wz-head nav')).toHaveCount(0)
     await expect(page.locator('.wz-card h2')).toHaveText('Planet type')
@@ -280,13 +280,13 @@ export async function run({ browser, origin, artifacts }) {
     // The address keeps the seed, so a refresh shows the same planet; the bare address picks another.
     await page.reload()
     expect(new URL(page.url()).searchParams.get('seed')).toBe(picked.get('seed'))
-    await page.goto(muted('/lab/planet-viewer.html', origin))
+    await page.goto(at('/lab/planet-viewer.html', origin))
     await expect(page.locator('#wizard')).toBeVisible()
     expect(new URL(page.url()).searchParams.get('seed')).not.toBe(picked.get('seed'))
     await settled(page)
     await checkBrand(page)
     // The rest of the walk is on one known world.
-    await page.goto(muted('/lab/planet-viewer.html?wizard=seed&kind=continents&seed=7', origin))
+    await page.goto(at('/lab/planet-viewer.html?wizard=seed&kind=continents&seed=7', origin))
     await settled(page)
     await checkKindLayout(page)
     await settled(page)
@@ -516,7 +516,7 @@ export async function run({ browser, origin, artifacts }) {
     await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
 
     // A gas world, from a shared link.
-    await page.goto(muted('/lab/planet-viewer.html?wizard=seed&kind=giant&seed=5', origin))
+    await page.goto(at('/lab/planet-viewer.html?wizard=seed&kind=giant&seed=5', origin))
     for (const [index, id] of GAS_STEPS.entries()) {
       if (index > 0) await page.locator('.wz-next').click()
       await expect.poll(() => step(page)).toBe(id)
@@ -547,11 +547,11 @@ export async function run({ browser, origin, artifacts }) {
     metrics.gas = await page.evaluate(() => window.planetoryWizard.metrics)
 
     // A shared link into the middle of the wizard opens that step.
-    await page.goto(muted('/lab/planet-viewer.html?wizard=water&kind=continents&seed=7&liquid=tar', origin))
+    await page.goto(at('/lab/planet-viewer.html?wizard=water&kind=continents&seed=7&liquid=tar', origin))
     await settled(page)
     await expect(page.locator('#wizard').getByRole('radio', { name: 'Tar', exact: true })).toHaveAttribute('aria-checked', 'true')
     // An editor link opens the editor.
-    await page.goto(muted('/lab/planet-viewer.html?kind=ice&seed=3', origin))
+    await page.goto(at('/lab/planet-viewer.html?kind=ice&seed=3', origin))
     await expect(page.locator('#wizard')).toBeHidden()
     await expect(page.locator('#world-name')).toContainText('Ice world')
   } finally {
@@ -564,7 +564,7 @@ export async function run({ browser, origin, artifacts }) {
     const p = phone.page
     let phonePlaces
     for (const id of ['seed', 'terrain', 'weather', 'layers']) {
-      await p.goto(muted(`/lab/planet-viewer.html?wizard=${id}&kind=continents&seed=7`, origin))
+      await p.goto(at(`/lab/planet-viewer.html?wizard=${id}&kind=continents&seed=7`, origin))
       await settled(p)
       expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390)
       await expect(p.locator('.wz-next')).toBeInViewport()
@@ -626,7 +626,7 @@ export async function run({ browser, origin, artifacts }) {
       await p.getByRole('tab', { name: 'Step' }).tap()
       await expect(p.locator('.wz-card dt')).toHaveCount(0)
     }
-    await p.goto(muted('/lab/planet-viewer.html?wizard=layers&kind=giant&seed=5', origin))
+    await p.goto(at('/lab/planet-viewer.html?wizard=layers&kind=giant&seed=5', origin))
     await settled(p)
     await capture(p, 'phone-gas-layers')
     // On a phone a sheet is tapped like any button.
@@ -641,7 +641,7 @@ export async function run({ browser, origin, artifacts }) {
   try {
     const p = still.page
     // Opening and leaving All layers cut, with no fold.
-    await p.goto(muted('/lab/planet-viewer.html?wizard=terrain&kind=continents&seed=7', origin))
+    await p.goto(at('/lab/planet-viewer.html?wizard=terrain&kind=continents&seed=7', origin))
     await settled(p)
     // The globe does not turn, and keeps its leaders.
     expect(await turn(p)).toEqual({ turning: false, leaders: 1 })
@@ -652,7 +652,7 @@ export async function run({ browser, origin, artifacts }) {
     await p.locator('.wz-hit[data-layer=water]').click()
     expect((await wizardState(p)).folding).toBe(false)
     await expect.poll(() => step(p)).toBe('water')
-    await p.goto(muted('/lab/planet-viewer.html?wizard=layers&kind=continents&seed=7', origin))
+    await p.goto(at('/lab/planet-viewer.html?wizard=layers&kind=continents&seed=7', origin))
     await settled(p)
     await expect(p.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
     const started = Date.now()

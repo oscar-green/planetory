@@ -24,7 +24,5 @@ document.querySelector('#load').onclick = async () => {
   }
 }
 document.querySelector('#address').onclick = () => {
-  const query = worldToParams(world)
-  query.set('mute', '1')
-  history.replaceState(null, '', `?${query}`)
+  history.replaceState(null, '', `?${worldToParams(world)}`)
 }

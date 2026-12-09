@@ -23,11 +23,11 @@
   <body>
     <section class="hero">
       <header>
-        <a class="brand" href="./?mute=1"><img src="/tidal-atlas.svg" width="26" height="26" alt="" />Planetory</a>
+        <a class="brand" href="./"><img src="/tidal-atlas.svg" width="26" height="26" alt="" />Planetory</a>
         <nav aria-label="Site">
-          <a href="./lab/planet-viewer.html?mute=1">Builder</a>
-          <a href="./lab/planet-viewer.html?mute=1&kind=continents&seed=7">Lab</a>
-          <a href="./docs/?mute=1">Docs</a>
+          <a href="./lab/planet-viewer.html">Builder</a>
+          <a href="./lab/planet-viewer.html?kind=continents&seed=7">Lab</a>
+          <a href="./docs/">Docs</a>
           <a href="https://github.com/oscar-green/planetory">GitHub</a>
         </nav>
       </header>
@@ -41,9 +41,9 @@
           <button id="copy" type="button" hidden>Copy</button>
         </p>
         <p class="doors">
-          <a class="button primary" href="./lab/planet-viewer.html?mute=1">Build a planet</a>
-          <a class="button" href="./lab/planet-viewer.html?mute=1&kind=continents&seed=7">Open the lab</a>
-          <a class="button" href="./docs/?mute=1">Read the docs</a>
+          <a class="button primary" href="./lab/planet-viewer.html">Build a planet</a>
+          <a class="button" href="./lab/planet-viewer.html?kind=continents&seed=7">Open the lab</a>
+          <a class="button" href="./docs/">Read the docs</a>
         </p>
       </div>
       <!-- A still of the live planet's first frame, shown at once and replaced when the planet is ready. -->
@@ -62,37 +62,37 @@
       <section aria-labelledby="worlds-title">
         <h2 id="worlds-title">Try out these variations in the lab</h2>
         <div class="worlds">
-          <a href="./lab/planet-viewer.html?mute=1&kind=continents&style=lit&seed=8&view=night">
+          <a href="./lab/planet-viewer.html?kind=continents&style=lit&seed=8&view=night">
             <img src="./lab/landing/cities.webp" width="560" height="560" alt="The night side of a planet, its coasts traced by city lights" />
             <b>Continents</b><span>Cities light up the night side.</span>
           </a>
-          <a href="./lab/planet-viewer.html?mute=1&kind=islands&seed=42&cloudCover=0.35">
+          <a href="./lab/planet-viewer.html?kind=islands&seed=42&cloudCover=0.35">
             <img src="./lab/landing/islands.webp" width="560" height="560" loading="lazy" alt="A blue planet scattered with green islands" />
             <b>Ocean islands</b><span>Mostly sea, with fragmented coasts.</span>
           </a>
-          <a href="./lab/planet-viewer.html?mute=1&kind=desert&seed=3">
+          <a href="./lab/planet-viewer.html?kind=desert&seed=3">
             <img src="./lab/landing/desert.webp" width="560" height="560" loading="lazy" alt="An orange desert planet with dark basins and glowing lava" />
             <b>Hot desert</b><span>Dust storms, tar basins and lava rivers.</span>
           </a>
-          <a href="./lab/planet-viewer.html?mute=1&kind=alien&style=violet&seed=4">
+          <a href="./lab/planet-viewer.html?kind=alien&style=violet&seed=4">
             <img src="./lab/landing/alien.webp" width="560" height="560" loading="lazy" alt="A planet with violet vegetation under a purple sky" />
             <b>Alien biosphere</b><span>Vegetation in unearthly colours.</span>
           </a>
-          <a href="./lab/planet-viewer.html?mute=1&kind=ice&seed=3">
+          <a href="./lab/planet-viewer.html?kind=ice&seed=3">
             <img src="./lab/landing/ice.webp" width="560" height="560" loading="lazy" alt="A white planet of glaciers and frozen seas" />
             <b>Ice world</b><span>Glaciers, crevasses and frozen seas.</span>
           </a>
           <a
-            href="./lab/planet-viewer.html?mute=1&kind=giant&seed=19&bands=12&stormCount=3&axisTilt=28&moons=2&c.band1=634f43&c.band2=ab8560&c.band3=dec49a&c.band4=fff0d2&rings=1.4%3A2.4%3A0.7%3Ac8b89a&view=wide&zoom=2.1"
+            href="./lab/planet-viewer.html?kind=giant&seed=19&bands=12&stormCount=3&axisTilt=28&moons=2&c.band1=634f43&c.band2=ab8560&c.band3=dec49a&c.band4=fff0d2&rings=1.4%3A2.4%3A0.7%3Ac8b89a&view=wide&zoom=2.1"
           >
             <img src="./lab/landing/rings.webp" width="560" height="560" loading="lazy" alt="A tan banded gas giant with a wide ring" />
             <b>Banded giant</b><span>Rings and moons that cast shadows.</span>
           </a>
-          <a href="./lab/planet-viewer.html?mute=1&kind=ice-giant&seed=2">
+          <a href="./lab/planet-viewer.html?kind=ice-giant&seed=2">
             <img src="./lab/landing/ice-giant.webp" width="560" height="560" loading="lazy" alt="A hazy blue gas giant with pale streaks" />
             <b>Ice giant</b><span>Soft haze over faint bands.</span>
           </a>
-          <a href="./lab/planet-viewer.html?mute=1&kind=hot-giant&seed=3&view=night">
+          <a href="./lab/planet-viewer.html?kind=hot-giant&seed=3&view=night">
             <img src="./lab/landing/hot-giant.webp" width="560" height="560" loading="lazy" alt="A dark red gas giant glowing on its night side" />
             <b>Hot giant</b><span>Glows on its night side.</span>
           </a>
@@ -147,15 +147,15 @@ renderer.setAnimationLoop(time => {
           <p class="intro">That is all of it. <code>renderer</code> and <code>camera</code> are your own. MIT licensed, three.js 0.155 and newer.</p>
         </div>
         <nav class="sites" aria-label="Where to go next">
-          <a href="./lab/planet-viewer.html?mute=1">
+          <a href="./lab/planet-viewer.html">
             <b>Builder</b>
             <span>Build a planet step by step, from plates to weather. Each step explains how it works.</span>
           </a>
-          <a href="./lab/planet-viewer.html?mute=1&kind=continents&seed=7">
+          <a href="./lab/planet-viewer.html?kind=continents&seed=7">
             <b>Lab</b>
             <span>Every setting of one planet. Tune it live, then copy the world as JSON or a link.</span>
           </a>
-          <a href="./docs/?mute=1">
+          <a href="./docs/">
             <b>Docs</b>
             <span>Install, first planet, your own scene, live changes and the full reference.</span>
           </a>
@@ -166,7 +166,7 @@ renderer.setAnimationLoop(time => {
     <footer>
       <a class="maker" href="https://www.ogre.se"><img src="/ogre-logo.svg" width="22" height="26" alt="" />OGRE Software AB</a>
       <span>Planetory, MIT licensed</span>
-      <a href="./docs/examples?mute=1">Examples</a>
+      <a href="./docs/examples">Examples</a>
       <a href="https://github.com/oscar-green/planetory">GitHub</a>
     </footer>
     <script type="module" src="./lab/landing/main.ts"></script>

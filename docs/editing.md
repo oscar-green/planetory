@@ -18,7 +18,7 @@ export async function change(host, next) {
 }
 ```
 
-`host.replace` in the [shared example host](../examples/host.js) builds the new system, keeps drawing the old one until `ready` resolves, then swaps and disposes. [Run the editing example](../examples/editing/index.html?mute=1).
+`host.replace` in the [shared example host](../examples/host.js) builds the new system, keeps drawing the old one until `ready` resolves, then swaps and disposes. [Run the editing example](../examples/editing/index.html).
 
 ## Live or rebuild
 

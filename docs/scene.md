@@ -2,7 +2,7 @@
 
 `system.scene` holds the planet, its air, moons and ring. Add it to your scene and render as usual. Your objects and the planet share one depth buffer.
 
-[Run this example](../examples/scene/index.html?mute=1). The cube passes in front of the planet.
+[Run this example](../examples/scene/index.html). The cube passes in front of the planet.
 
 <!-- example: examples/scene/main.js#L5-L21 -->
 ```js

@@ -62,7 +62,7 @@ const VIEW_KEYS = ['view', 'time', 'speed', 'zoom', 'q', 'quality', 'play', 'sky
 export function readSettings(search: string): Settings & { problem?: string } {
   const q = new URLSearchParams(search),
     s: Settings & { problem?: string } = defaults()
-  const worldParams = new URLSearchParams([...q].filter(([key]) => !VIEW_KEYS.includes(key) && !key.startsWith('p.') && key !== 'mute'))
+  const worldParams = new URLSearchParams([...q].filter(([key]) => !VIEW_KEYS.includes(key) && !key.startsWith('p.')))
   if (worldParams.has('kind'))
     try {
       s.world = worldFromParams(worldParams)
@@ -160,7 +160,7 @@ export function preparationKey(s: Settings, compare = false): string {
 
 /** The frame's address: only what shader construction reads from the address bar. */
 export function frameQuery(s: Settings, compare = false): string {
-  const q = new URLSearchParams({ mute: '1', lookTuning: '1', quality: s.quality })
+  const q = new URLSearchParams({ lookTuning: '1', quality: s.quality })
   if (!s.sky) q.set('sky', '0')
   const off = compare ? PLANET_FEATURES.map(f => f.id) : s.off
   if (off.length) q.set('planetOff', off.join(','))
