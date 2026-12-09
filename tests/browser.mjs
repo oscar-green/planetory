@@ -1,4 +1,5 @@
 import { checkLabDrag } from './planetLabDrag.mjs'
+import { checkLabLayout } from './planetLabLayout.mjs'
 import { checkPlanetPreparation } from './planetPreparation.mjs'
 import { checkViewerSwap } from './planetViewerSwap.mjs'
 import { checkWizardFailure } from './planetWizardFailure.mjs'
@@ -24,6 +25,7 @@ const checks = {
   zoom: checkViewerZoom,
   preparation: checkPlanetPreparation,
   drag: checkLabDrag,
+  layout: checkLabLayout,
   'wizard-failure': checkWizardFailure,
 }
 if (only === 'swap') checks.swap = checkViewerSwap
