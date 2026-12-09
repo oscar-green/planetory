@@ -6,6 +6,7 @@ export default defineConfig({
   description: 'Procedural planets for your three.js project.',
   base: '/docs/',
   cleanUrls: true,
+  sitemap: { hostname: 'https://planetory.ogre.se/docs/' },
   appearance: 'force-dark',
   outDir: '../site/docs',
   head: [

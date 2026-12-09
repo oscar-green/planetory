@@ -1,6 +1,8 @@
 # Planetory
 
-Procedural planets for three.js. A kind and a seed give you terrain, oceans, air, weather, moons and rings.
+Procedural planets for three.js. Customize terrain, oceans, air, weather, moons and rings.
+
+Site and live builder: https://planetory.ogre.se
 
 ![A generated planet](docs/images/planet.webp)
 

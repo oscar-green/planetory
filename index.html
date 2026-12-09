@@ -4,7 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Procedural planets for three.js. A kind and a seed give you terrain, oceans, air, weather, moons and rings." />
+    <meta name="description" content="Procedural planets for three.js. Customize terrain, oceans, air, weather, moons and rings, drawn live on your own renderer." />
+    <link rel="canonical" href="https://planetory.ogre.se/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Planetory" />
+    <meta property="og:url" content="https://planetory.ogre.se/" />
+    <meta property="og:title" content="Planetory: procedural planets for three.js" />
+    <meta property="og:description" content="Customize terrain, oceans, air, weather, moons and rings, drawn live on your own renderer." />
+    <meta property="og:image" content="https://planetory.ogre.se/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Planetory: procedural planets for three.js</title>
     <style>
       /* The first frame, before the style sheet arrives. */
@@ -26,7 +34,7 @@
       <div class="pitch">
         <h1>Procedural planets for three.js</h1>
         <p class="lead">
-          A kind and a seed give you terrain, oceans, air, weather, moons and rings, drawn live on your own renderer.
+          Customize terrain, oceans, air, weather, moons and rings, drawn live on your own renderer.
         </p>
         <p class="install">
           <code>npm install planetory three</code>
@@ -52,8 +60,7 @@
 
     <main>
       <section aria-labelledby="worlds-title">
-        <h2 id="worlds-title">Eleven kinds, any seed</h2>
-        <p class="intro">The same kind and seed always give the same planet. Every picture opens in the lab, ready to change.</p>
+        <h2 id="worlds-title">Try out these variations in the lab</h2>
         <div class="worlds">
           <a href="./lab/planet-viewer.html?mute=1&kind=continents&style=lit&seed=8&view=night">
             <img src="./lab/landing/cities.webp" width="560" height="560" alt="The night side of a planet, its coasts traced by city lights" />
@@ -157,6 +164,7 @@ renderer.setAnimationLoop(time => {
     </main>
 
     <footer>
+      <a class="maker" href="https://www.ogre.se"><img src="/ogre-logo.svg" width="22" height="26" alt="" />OGRE Software AB</a>
       <span>Planetory, MIT licensed</span>
       <a href="./docs/examples?mute=1">Examples</a>
       <a href="https://github.com/oscar-green/planetory">GitHub</a>
