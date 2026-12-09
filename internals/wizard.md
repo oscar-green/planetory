@@ -16,6 +16,10 @@ visitor asked to save data. The live planet is drawn where the layout puts
 `.hero-planet`, with an orthographic camera and the clock at zero, so its first
 frame is the still at any window size; the canvas fades in under the still and
 the still then fades out. Without WebGL or scripts the still stays.
+Leaving the page (`pagehide`) removes the planet and its canvas, so a page kept
+for the back button holds only the still; coming back (`pageshow`, persisted)
+builds the planet again. A spinner marks the wait, and says what it is when
+pointed at.
 
 Each picture links to its world in the lab. `node scripts/landingShots.mjs`
 redraws the pictures from those links and the still from the page itself.

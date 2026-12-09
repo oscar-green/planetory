@@ -15,10 +15,12 @@ const hero = document.querySelector<HTMLElement>('.hero')!
 /** Where the page's layout wants the planet; the canvas itself fills the hero. */
 const spot = document.querySelector<HTMLElement>('.hero-planet')!
 
-/** Settles when the live planet is on screen, or cannot be drawn. */
-export const live = start()
-
-async function start() {
+/**
+ * Build the live planet over the still. `live` settles once it is on screen, or
+ * rejects when it cannot be drawn; `remove` takes it away again, at any moment,
+ * and leaves the hero as it was: the still, and no canvas.
+ */
+export function createPlanet(): { live: Promise<void>; remove(): void } {
   const renderer = new THREE.WebGLRenderer({ antialias: true })
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -83,23 +85,37 @@ async function start() {
       hero.classList.remove('turning')
     })
 
-  await system.ready
+  const note = document.querySelector<HTMLElement>('.live-note')!
   // Draw only while the hero is on screen.
-  new IntersectionObserver(([entry]) => {
+  const onScreen = new IntersectionObserver(([entry]) => {
     last = performance.now()
     renderer.setAnimationLoop(entry.isIntersecting ? draw : null)
-  }).observe(hero)
-  // One frame is on the canvas before it shows.
-  draw((last = performance.now()))
-  hero.classList.add('live')
-  document.querySelector<HTMLElement>('.live-note')!.hidden = false
-  addEventListener(
-    'pagehide',
+  })
+  let removed = false
+  const live = system.ready.then(
     () => {
+      onScreen.observe(hero)
+      // One frame is on the canvas before it shows.
+      draw((last = performance.now()))
+      hero.classList.add('live')
+      note.hidden = false
+    },
+    error => {
+      // Removing it first is not a failure.
+      if (!removed) throw error
+    },
+  )
+  return {
+    live,
+    remove() {
+      removed = true
+      onScreen.disconnect()
       renderer.setAnimationLoop(null)
       void system.dispose()
       renderer.dispose()
+      canvas.remove()
+      hero.classList.remove('live', 'turning')
+      note.hidden = true
     },
-    { once: true },
-  )
+  }
 }
