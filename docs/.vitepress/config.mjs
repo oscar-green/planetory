@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitepress'
 import { readFileSync } from 'node:fs'
 const items = pairs => pairs.map(([text, path]) => ({ text, link: path }))
+// The examples and the lab are pages beside the guide, not guide routes. Their links
+// need a target, or the guide's router opens them in place and shows its 404 page.
+const beside = /^(\.\/)?(\.\.\/)+(examples|lab)\//
 export default defineConfig({
   title: 'Planetory',
   description: 'Procedural planets for your three.js project.',
@@ -13,14 +16,23 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/docs/tidal-atlas.svg' }],
     ['style', {}, readFileSync(new URL('../../theme/tokens.css', import.meta.url), 'utf8')],
   ],
-  ignoreDeadLinks: [/^(\.\/)?(\.\.\/)+(examples|lab)\//],
+  ignoreDeadLinks: [beside],
+  markdown: {
+    config(md) {
+      const render = md.renderer.rules.link_open
+      md.renderer.rules.link_open = (tokens, idx, ...rest) => {
+        if (beside.test(tokens[idx].attrGet('href') ?? '')) tokens[idx].attrSet('target', '_self')
+        return render(tokens, idx, ...rest)
+      }
+    },
+  },
   themeConfig: {
     logo: '/tidal-atlas.svg',
     // The site's landing page, one level above the guide.
     logoLink: { link: '/../', target: '_self' },
     nav: [
-      { text: 'Builder', link: '/../lab/planet-viewer.html' },
-      { text: 'Editor', link: '/../lab/planet-viewer.html?kind=continents&seed=7' },
+      { text: 'Builder', link: '/../lab/planet-viewer.html', target: '_self' },
+      { text: 'Editor', link: '/../lab/planet-viewer.html?kind=continents&seed=7', target: '_self' },
       { text: 'Examples', link: '/examples' },
     ],
     sidebar: [

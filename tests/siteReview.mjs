@@ -191,6 +191,15 @@ export async function checkDocs(browser, origin, suffix) {
   await expect(page.locator('.VPLocalSearchBox .result').first()).toBeVisible()
   await shot(page, `search-${suffix}`)
   await page.keyboard.press('Escape')
+  // Clicked, not fetched: the guide's router must let these leave the guide.
+  await page.goto(origin + urlFor('scene'))
+  await ready(page)
+  await page.locator('.VPNavBarMenu').getByRole('link', { name: 'Builder', exact: true }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-wizard', 'open', { timeout: 60000 })
+  await page.goto(origin + urlFor('examples'))
+  await ready(page)
+  await page.locator('.vp-doc').getByRole('link', { name: 'First planet', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'Guide', exact: true })).toBeVisible()
   const sticky = []
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 })
@@ -238,9 +247,15 @@ export async function crawlDocs(browser, origin) {
   for (const name of pages()) {
     await page.goto(origin + urlFor(name))
     await ready(page)
-    for (const href of await page.locator('a[href]').evaluateAll(links => links.map(link => link.href))) {
+    for (const { href, target } of await page
+      .locator('a[href]')
+      .evaluateAll(links => links.map(link => ({ href: link.href, target: link.target })))) {
       const url = new URL(href)
-      if (url.origin === origin) links.add(href)
+      if (url.origin !== origin) continue
+      links.add(href)
+      // The guide's router catches clicks on pages (no extension or .html) without a target and shows its 404 page.
+      const isPage = !/\.\w+$/.test(url.pathname) || url.pathname.endsWith('.html')
+      assert.ok(!isPage || url.pathname.startsWith('/docs/') || target, `${name} links outside the guide without a target: ${href}`)
     }
     await expect(page.locator('.vp-doc')).not.toBeEmpty()
   }
