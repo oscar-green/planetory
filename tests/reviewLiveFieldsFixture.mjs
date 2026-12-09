@@ -21,7 +21,7 @@ const build = world => createPlanetSystem(renderer, world, { quality: 'high', sk
 function photos(system, field, type) {
   // The moon controls need the moon in view. For spin advance from phase zero
   // after applying, preserving its documented continuity at the edit time.
-  const moon = field === 'moons' || field === 'moonSize'
+  const moon = field === 'moons' || field === 'moonSize' || field === 'moonDistance'
   const directions = [1, -1]
   return directions.map(direction => {
     const half = moon && type === 'color' ? system.radius * 0.3 : system.radius * (moon ? 1.8 : 1.32)
@@ -63,7 +63,7 @@ export default {
         ? { ...original, colors: { [field.key]: '#fb36c8' } }
         : { ...original, [field.key]: field.key === 'sunAzimuth' ? 0 : field.key === 'moons' ? 0 : value }
     base.update(camera, 0)
-    const before = ['spin', 'moons', 'moonSize'].includes(field.key) ? photos(base, field.key, field.type) : baseline
+    const before = ['spin', 'moons', 'moonSize', 'moonDistance'].includes(field.key) ? photos(base, field.key, field.type) : baseline
     base.update(camera, 0)
     const liveAccepted = base.canApply(next)
     const keyAgrees = preparationKey({ ...defaults(), world: original }) === preparationKey({ ...defaults(), world: next })

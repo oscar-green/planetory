@@ -25,6 +25,7 @@ export type ResolvedWorld = Readonly<{
   moonTint?: Rgb
   moons: number
   moonSize: number
+  moonDistance: number
   rings: readonly RingBand[]
   /** Radians. */
   axisTilt: number
@@ -222,6 +223,7 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     ambient: 1,
     moons: kind.body === 'gas' ? 2 : 1,
     moonSize: 1,
+    moonDistance: 1,
     colors: defaultColors,
   }
   return {
@@ -233,6 +235,7 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     moonTint: colors.moons ? linearFromHex(colors.moons) : undefined,
     moons: world.moons ?? defaults.moons,
     moonSize: world.moonSize ?? 1,
+    moonDistance: world.moonDistance ?? 1,
     rings: world.rings ?? [],
     axisTilt: THREE.MathUtils.degToRad(world.axisTilt ?? defaultTilt),
     axisLongitude: random('axis') * Math.PI * 2,

@@ -262,7 +262,14 @@ type Subject = Readonly<{
   /** Multipliers shown without their feature's switch. */
   parameters?: readonly string[]
 }>
-const MOONS: Subject = { id: 'moons', title: 'Moons', icon: 'moons', numbers: ['moons', 'moonSize'], colours: ['moons'], features: [] }
+const MOONS: Subject = {
+  id: 'moons',
+  title: 'Moons',
+  icon: 'moons',
+  numbers: ['moons', 'moonSize', 'moonDistance'],
+  colours: ['moons'],
+  features: [],
+}
 const SOLID_SUBJECTS: readonly Subject[] = [
   { id: 'world', title: 'World', icon: 'world', numbers: ['spin', 'axisTilt'], colours: [], features: ['cost'] },
   { id: 'climate', title: 'Climate', icon: 'climate', numbers: ['warmth', 'moisture', 'ice'], colours: ['snow'], features: [] },
@@ -747,9 +754,10 @@ function moonControls() {
         String(moonCount),
         (n, source) => edit(w => (Number(n) === resolved.defaults.moons ? delete w.moons : (w.moons = Number(n))), source, true),
       ),
-      info('about-moons', 'Moons', 'Size and orbit follow the seed. The first two moons cast shadows.'),
+      info('about-moons', 'Moons', 'Sizes and orbits follow the seed; the sliders multiply them. Every moon casts a shadow.'),
     ),
     numberControl(NUMBER_FIELDS.find(f => f.key === 'moonSize')!),
+    numberControl(NUMBER_FIELDS.find(f => f.key === 'moonDistance')!),
     ...colourChips(['moons']),
     subheading('Rings', 'Edges are in planet radii. Rings lie in the equator and tilt with the axis.'),
   ]

@@ -31,21 +31,27 @@ const RING_GAPS_RANGE = 3
 /** Peak forward-scattered ring glow when the sun is directly behind it. */
 export const RING_BACKLIGHT = 1.1
 const MOON_SEGMENTS = 64
-/* Fractions of the planet's radius. Small: the planet is mostly out of frame,
-   so anything above about a tenth of it reads as a second planet. */
+/* Fractions of the planet's radius, before the world's size multiplier. Most
+   real moons are far smaller than this; these are the sizes that still read
+   as a body from a view that holds the whole planet. */
 const MOON_RADIUS_MIN = 0.04
 const MOON_RADIUS_RANGE = 0.055
-/* Multiples of the planet's radius. Kept close in so a moon spends its orbit
-   around the planet rather than out beyond the frame. */
-const MOON_ORBIT_MIN = 1.5
-const MOON_ORBIT_RANGE = 0.5
-/** Separation between a first and second moon, so their paths cannot overlap. */
-const MOON_ORBIT_SPACING = 0.55
-/** Clearance a moon keeps outside a ring, when the planet has one. */
+/* Multiples of the planet's radius, before the world's distance multiplier.
+   Where close regular moons sit: Phobos at 2.8, Mimas at 3.1, Io at 5.9 and
+   Deimos at 6.9 radii. Not Earth's Moon at 60, which would never share a
+   frame with its planet. */
+const MOON_ORBIT_MIN = 2.6
+const MOON_ORBIT_RANGE = 0.8
+/** Separation between one moon's seeded orbit and the next, so their paths cannot overlap. */
+const MOON_ORBIT_SPACING = 1.4
+/** Clearance a moon's near side keeps outside a ring, when the planet has one. */
 const MOON_RING_CLEARANCE = 0.18
+/** Clearance a moon keeps from the planet, or from the moon inside it, however large or close the world makes it. */
+const MOON_BODY_CLEARANCE = 0.2
+/* One orbit takes this long at the reference distance; elsewhere the period
+   follows Kepler's third law, so a far moon is a slow one. */
 const MOON_ORBIT_SECONDS = 1120
-const MOON_ORBIT_SPEED_MIN = 0.6
-const MOON_ORBIT_SPEED_RANGE = 0.9
+const MOON_ORBIT_REFERENCE = 3
 
 /** The small seeded stream rings and moons draw from. */
 export function seededRandom(seed: number) {
@@ -262,6 +268,10 @@ export function moonLayout(options: {
   ringOuter?: number
   /** Multiplies the seeded size. */
   size?: number
+  /** Multiplies the seeded orbit radius. */
+  distance?: number
+  /** How far out the moon inside this one reaches (its orbit plus its radius), in the units of `planetRadius`. */
+  innerReach?: number
   /** Replaces the seeded rock colour, in linear light. */
   tint?: { r: number; g: number; b: number }
 }) {
@@ -271,20 +281,21 @@ export function moonLayout(options: {
   // Rocky bodies are never neutral grey: a little warm or a little cold.
   const temperature = random() * 2 - 1
   const seeded = { r: shade * (1 + Math.max(0, temperature) * 0.16), g: shade, b: shade * (1 + Math.max(0, -temperature) * 0.2) }
+  // Each moon is spaced outside the one before so their paths cannot overlap.
+  // Floors, not scales, keep it clear of what lies inside it: a ring's outer
+  // edge, and the planet or the previous moon when the world's size and
+  // distance would otherwise make them touch.
+  const orbitRadius = Math.max(
+    planetRadius * (MOON_ORBIT_MIN + index * MOON_ORBIT_SPACING + random() * MOON_ORBIT_RANGE) * (options.distance ?? 1),
+    options.ringOuter === undefined ? 0 : planetRadius * (options.ringOuter + MOON_RING_CLEARANCE + index * MOON_ORBIT_SPACING) + radius,
+    Math.max(planetRadius, options.innerReach ?? 0) + radius + planetRadius * MOON_BODY_CLEARANCE,
+  )
   return {
     radius,
     seeded,
-    // A second moon is spaced outside the first so their paths cannot
-    // overlap, and a ring pushes both clear of its outer edge — raising the
-    // floor rather than scaling, which would fling them out of frame.
-    orbitRadius:
-      planetRadius *
-      Math.max(
-        MOON_ORBIT_MIN + index * MOON_ORBIT_SPACING + random() * MOON_ORBIT_RANGE,
-        options.ringOuter === undefined ? 0 : options.ringOuter + MOON_RING_CLEARANCE + index * MOON_ORBIT_SPACING,
-      ),
+    orbitRadius,
     /** Radians per second of clock time. */
-    speed: ((Math.PI * 2) / MOON_ORBIT_SECONDS) * (MOON_ORBIT_SPEED_MIN + random() * MOON_ORBIT_SPEED_RANGE),
+    speed: ((Math.PI * 2) / MOON_ORBIT_SECONDS) * (orbitRadius / planetRadius / MOON_ORBIT_REFERENCE) ** -1.5,
     phase: random() * Math.PI * 2,
   }
 }
@@ -300,6 +311,10 @@ export function createMoon(options: {
   ringOuter?: number
   /** Multiplies the seeded size. */
   size?: number
+  /** Multiplies the seeded orbit radius. */
+  distance?: number
+  /** How far out the moon inside this one reaches (its orbit plus its radius), in the units of `planetRadius`. */
+  innerReach?: number
   /** Replaces the seeded rock colour, in linear light. */
   tint?: THREE.Color
 }) {

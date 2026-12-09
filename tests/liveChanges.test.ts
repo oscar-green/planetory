@@ -23,6 +23,7 @@ const liveNumbers = new Set([
   'ambient',
   'moons',
   'moonSize',
+  'moonDistance',
 ])
 const liveColors = new Set([
   'desert',

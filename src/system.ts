@@ -235,7 +235,14 @@ export function createPlanetSystem(
   }
   /** Moons and rings rebuild in place; they are cheap and need no planet preparation. */
   function buildCompanions() {
-    const key = JSON.stringify([resolved.moons, resolved.moonSize, resolved.moonTint, resolved.rings, resolved.world.seed])
+    const key = JSON.stringify([
+      resolved.moons,
+      resolved.moonSize,
+      resolved.moonDistance,
+      resolved.moonTint,
+      resolved.rings,
+      resolved.world.seed,
+    ])
     if (key === companionsKey) return
     companionsKey = key
     disposeCompanions()
@@ -251,6 +258,7 @@ export function createPlanetSystem(
     }
     const random = seededRandom((seed ^ PLANET_MOON_SALT) >>> 0)
     const tint = resolved.moonTint && new THREE.Color(...resolved.moonTint)
+    let innerReach = 0
     for (let index = 0; index < resolved.moons; index++) {
       const moon = createMoon({
         planetRadius: radius,
@@ -260,8 +268,11 @@ export function createPlanetSystem(
         shadows: options.shadows === false ? undefined : shadows,
         ringOuter: ring?.outer,
         size: resolved.moonSize,
+        distance: resolved.moonDistance,
+        innerReach,
         tint,
       })
+      innerReach = moon.orbitRadius + moon.radius
       equator.add(moon.mesh)
       moons.push(moon)
     }

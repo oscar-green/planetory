@@ -849,8 +849,18 @@ function commonOf(resolved: ReturnType<typeof resolveWorld>): Common {
     : []
   const moonRandom = seededRandom((resolved.world.seed ^ PLANET_MOON_SALT) >>> 0)
   const ringOuter = rings.length ? Math.max(...rings.map(r => r.outer)) : undefined
+  let innerReach = 0
   const moons: BlueprintMoon[] = Array.from({ length: resolved.moons }, (_, index) => {
-    const layout = moonLayout({ planetRadius: 1, random: moonRandom, index, ringOuter, size: resolved.moonSize })
+    const layout = moonLayout({
+      planetRadius: 1,
+      random: moonRandom,
+      index,
+      ringOuter,
+      size: resolved.moonSize,
+      distance: resolved.moonDistance,
+      innerReach,
+    })
+    innerReach = layout.orbitRadius + layout.radius
     return { radius: layout.radius, orbit: layout.orbitRadius, phase: layout.phase, speed: layout.speed }
   })
   return {

@@ -218,11 +218,11 @@ const SOLID: Partial<Record<StepId, Tech>> = {
     techniques: [
       [
         'Seeded layout',
-        `A [linear congruential generator](${W('Linear_congruential_generator')}), seeded per feature, draws each moon’s orbit, size, speed and phase in a fixed order, so the first moon is the same whether or not there is a second. Moons keep clear of the rings and of each other.`,
+        `A [linear congruential generator](${W('Linear_congruential_generator')}), seeded per feature, draws each moon’s size, orbit and phase in a fixed order, so the first moon is the same whether or not there is a second. Moons keep clear of the rings and of each other.`,
       ],
       [
         'Circular orbits',
-        `Each moon follows a [circular orbit](${W('Circular_orbit')}) in the plane of the equator: its angle is a start phase plus time × speed.`,
+        `Each moon follows a [circular orbit](${W('Circular_orbit')}) in the plane of the equator: its angle is a start phase plus time × speed. The speed follows [Kepler’s third law](${W('Kepler%27s_laws_of_planetary_motion')}): a moon twice as far out takes about 2.8 times as long.`,
       ],
       [
         'Ring texture',

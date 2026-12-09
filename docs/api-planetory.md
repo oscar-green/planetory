@@ -413,6 +413,7 @@ type ResolvedWorld = Readonly<{
     moonTint?: Rgb;
     moons: number;
     moonSize: number;
+    moonDistance: number;
     rings: readonly RingBand[];
     axisTilt: number;
     axisLongitude: number;

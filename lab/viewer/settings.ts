@@ -17,7 +17,7 @@ export const FRAMINGS = {
   close: { label: 'Close', fill: 2.1, centre: [0.5, 0.3] },
   horizon: { label: 'Horizon', fill: 1.35, centre: [0.45, 0.85] },
   night: { label: 'Night side', fill: 0.72, centre: [0, 0] },
-  wide: { label: 'Wide', fill: 0.26, centre: [0, 0] },
+  wide: { label: 'Wide', fill: 0.18, centre: [0, 0] },
   moon: { label: 'Moon', fill: 0, centre: [0, 0] },
 } as const
 export type Framing = keyof typeof FRAMINGS

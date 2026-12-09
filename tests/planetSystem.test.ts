@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import * as THREE from 'three'
+import { moonLayout, PLANET_MOON_SALT, seededRandom } from '../src/companions.js'
 import { isGasBody } from '../src/generator/body.js'
 import {
   COLOR_FIELDS,
@@ -244,6 +245,36 @@ test('moon and ring counts build that many objects, and live edits rebuild them 
     assert.ok(Math.abs((system.moons[0].geometry as THREE.SphereGeometry).parameters.radius - 2 * small.parameters.radius) < 1e-9)
   } finally {
     await system.dispose()
+  }
+})
+
+test('moons keep clear of the planet, the ring and each other at every size and distance, and far moons are slow', () => {
+  const layouts = (seed: number, size: number, distance: number, ringOuter?: number) => {
+    const random = seededRandom((seed ^ PLANET_MOON_SALT) >>> 0)
+    let innerReach = 0
+    return Array.from({ length: 4 }, (_, index) => {
+      const moon = moonLayout({ planetRadius: 1, random, index, size, distance, ringOuter, innerReach })
+      innerReach = moon.orbitRadius + moon.radius
+      return moon
+    })
+  }
+  for (let seed = 1; seed <= 40; seed++) {
+    for (const size of [0.25, 1, 4])
+      for (const distance of [0.5, 1, 3])
+        for (const ringOuter of [undefined, 4.5]) {
+          let reach = Math.max(1, ringOuter ?? 0)
+          let speed = Infinity
+          for (const moon of layouts(seed, size, distance, ringOuter)) {
+            assert.ok(moon.orbitRadius - moon.radius > reach + 0.1, `seed ${seed} size ${size} distance ${distance}`)
+            assert.ok(moon.speed < speed, 'an outer moon orbits more slowly')
+            reach = moon.orbitRadius + moon.radius
+            speed = moon.speed
+          }
+        }
+    // The seeded orbits sit a few planet radii out, and the distance multiplies them.
+    const [near, far] = [layouts(seed, 1, 1), layouts(seed, 1, 2)]
+    assert.ok(near[0].orbitRadius >= 2.6 && near[3].orbitRadius <= 7.6)
+    near.forEach((moon, index) => assert.ok(Math.abs(far[index].orbitRadius - 2 * moon.orbitRadius) < 1e-9))
   }
 })
 

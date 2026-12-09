@@ -29,6 +29,8 @@ export async function run({ browser, origin, artifacts }) {
     return { context, page }
   }
   const capture = (page, name) => page.screenshot({ path: artifacts.file(`${name}.png`) })
+  /** Share of the stage a drawing inks at the least: the moons step shrinks the globe to fit the orbits, to under 2%; a blank stage reads 0. */
+  const DRAWN = 0.01
   /** Share of drawn pixels: line art on the wizard's (transparent) canvas while it shows, else the editor's lit planet. */
   const lit = page =>
     page.evaluate(() => {
@@ -202,7 +204,7 @@ export async function run({ browser, origin, artifacts }) {
     expect(result.answered, `${what} answers on the next frame`).toBe(true)
     expect(result.firstMove, `${what} starts from the drawing on screen`).toBeLessThan(result.median)
     expect(result.lastMove, `${what} ends on the settled drawing`).toBeLessThan(result.median)
-    expect(result.lowestDrawn, `${what} never blanks`).toBeGreaterThan(0.02)
+    expect(result.lowestDrawn, `${what} never blanks`).toBeGreaterThan(DRAWN)
   }
   /** While the wizard morphs, the page never says it is loading or drawing and shows no spinner. */
   const quietWhileChanging = page =>
@@ -271,7 +273,7 @@ export async function run({ browser, origin, artifacts }) {
     await expect(page.locator('.wz-head nav')).toHaveCount(0)
     await expect(page.locator('.wz-card h2')).toHaveText('Planet type')
     await expect(page.locator('.wz-next')).toHaveText('Next')
-    await expect.poll(() => lit(page), { timeout: 2000 }).toBeGreaterThan(0.02)
+    await expect.poll(() => lit(page), { timeout: 2000 }).toBeGreaterThan(DRAWN)
     const picked = new URL(page.url()).searchParams
     expect(picked.get('kind')).toBe('continents')
     expect(picked.get('seed')).toMatch(/^\d+$/)
@@ -341,7 +343,7 @@ export async function run({ browser, origin, artifacts }) {
       await expect.poll(() => step(page) ?? 'seed').toBe(id)
       expect(await cardPlaces(page), `${id} card in place`).toEqual(places)
       await settled(page)
-      expect(await lit(page), `${id} drawn`).toBeGreaterThan(0.02)
+      expect(await lit(page), `${id} drawn`).toBeGreaterThan(DRAWN)
       await checkBrand(page)
       await capture(page, `solid-${String(index + 1).padStart(2, '0')}-${id}`)
     }
@@ -484,7 +486,7 @@ export async function run({ browser, origin, artifacts }) {
       await capture(page, `reveal-${frame}`)
     }
     await expect(page.locator('#wizard')).toBeHidden({ timeout: 120000 })
-    expect(await watching(), 'the stage never went blank').toBeGreaterThan(0.02)
+    expect(await watching(), 'the stage never went blank').toBeGreaterThan(DRAWN)
     expect(new URL(page.url()).searchParams.has('wizard')).toBe(false)
     expect(worldOf(page.url())).toBe(chosen)
     await expect(page.locator('body')).toHaveAttribute('data-ready', 'true')
@@ -519,7 +521,7 @@ export async function run({ browser, origin, artifacts }) {
       if (index > 0) await page.locator('.wz-next').click()
       await expect.poll(() => step(page)).toBe(id)
       await settled(page)
-      expect(await lit(page), `${id} drawn`).toBeGreaterThan(0.02)
+      expect(await lit(page), `${id} drawn`).toBeGreaterThan(DRAWN)
       await checkBrand(page)
       await capture(page, id === 'layers' ? 'gas-all-layers' : `gas-${String(index + 1).padStart(2, '0')}-${id}`)
     }
@@ -566,7 +568,7 @@ export async function run({ browser, origin, artifacts }) {
       await settled(p)
       expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390)
       await expect(p.locator('.wz-next')).toBeInViewport()
-      expect(await lit(p)).toBeGreaterThan(0.02)
+      expect(await lit(p)).toBeGreaterThan(DRAWN)
       await expect(p.locator('.wz-card h2')).toBeHidden()
       if (id === 'seed') {
         const grid = p.getByRole('radiogroup', { name: 'Kind', exact: true })

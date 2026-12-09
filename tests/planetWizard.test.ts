@@ -36,7 +36,7 @@ const gas = newWorld('giant', 5)
 /** What the renderer is asked to build: everything resolved, as comparable text. */
 const rendered = (world: WorldDescription) => {
   const r = resolveWorld(world)
-  return JSON.stringify([r.body, r.style, r.moons, r.moonSize, r.rings, r.axisTilt, r.sunDirection])
+  return JSON.stringify([r.body, r.style, r.moons, r.moonSize, r.moonDistance, r.rings, r.axisTilt, r.sunDirection])
 }
 
 test('the blueprint is the same for the same world, and different for another seed', () => {
@@ -105,6 +105,7 @@ test('the blueprint agrees with what the renderer resolves and builds', () => {
     let ring: ReturnType<typeof createBandedRing> | undefined
     if (resolved.rings.length) ring = createBandedRing(radius, resolved.rings, seededRandom((world.seed ^ PLANET_RING_SALT) >>> 0), shadows)
     const random = seededRandom((world.seed ^ PLANET_MOON_SALT) >>> 0)
+    let innerReach = 0
     for (let index = 0; index < resolved.moons; index++) {
       const moon = createMoon({
         planetRadius: radius,
@@ -114,12 +115,15 @@ test('the blueprint agrees with what the renderer resolves and builds', () => {
         shadows,
         ringOuter: ring?.outer,
         size: resolved.moonSize,
+        distance: resolved.moonDistance,
+        innerReach,
       })
+      innerReach = moon.orbitRadius + moon.radius
       const drawn = blueprint.moons[index]
       assert.ok(Math.abs(drawn.orbit - moon.orbitRadius / radius) < 1e-9, `moon ${index} orbit`)
       assert.ok(Math.abs(drawn.radius - moon.radius / radius) < 1e-9, `moon ${index} radius`)
       assert.equal(drawn.phase, moon.phase)
-      assert.equal(drawn.speed, moon.speed)
+      assert.ok(Math.abs(drawn.speed - moon.speed) < 1e-12, `moon ${index} speed`)
     }
     if (ring) {
       assert.equal(Math.min(...blueprint.rings.map(r => r.inner)), ring.inner)

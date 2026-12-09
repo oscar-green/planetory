@@ -89,7 +89,8 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `sunElevation` | any | -80 to 80° | yes | How far the sun stands above (+y) or below the horizontal. |
 | `ambient` | any | 0 to 3 | yes | Starlight and skyglow on the night side, moons and rings; 0 leaves the night black but for its own lights. |
 | `moons` | any | 0 to 4, whole | yes | Number of moons; their size and orbit follow the seed. |
-| `moonSize` | any | 0.5 to 2.5 | yes | Multiplies every moon’s seeded size. |
+| `moonSize` | any | 0.25 to 4 | yes | Multiplies every moon’s seeded size. |
+| `moonDistance` | any | 0.5 to 3 | yes | Multiplies every moon’s seeded orbit radius; farther moons orbit more slowly. |
 <!-- /table -->
 
 `plates` and `stormCount` keep the seed's own plates and storms in order, and add or drop from the end. `liquid` is `'water'` or `'tar'`.
@@ -112,11 +113,12 @@ The same data is exported as `COLOR_FIELDS`.
 
 ## Moons and rings
 
-- `moons`: zero to four. `moonSize` scales them.
+- `moons`: zero to four. Their sizes and orbits follow the seed: orbits start near 3 planet radii and step outward, and farther moons orbit more slowly.
+- `moonSize` and `moonDistance` multiply every moon's seeded radius and orbit radius. A moon always stays clear of the planet, the rings and the moon inside it.
 - `rings`: up to four bands of `{ inner, outer, opacity, color }`. Radii are multiples of the planet radius, and `outer` must exceed `inner`. `RING_LIMITS` has the ranges.
 - A giant has no rings unless you add them. Moons and rings follow `axisTilt`.
 
-Pull the camera back far enough to fit the outer ring.
+Pull the camera back far enough to fit the outer ring and the moons you want in frame.
 
 ## Validation
 
