@@ -1,5 +1,6 @@
 import { expect } from 'playwright/test'
 import { at, assertNoErrors, watchPage } from './review.mjs'
+import { captureSeam } from './planetZoom.mjs'
 
 /** Best screen translation of a small central texture patch, not a transform-state assertion. */
 export async function imageShift(page, before, after) {
@@ -32,26 +33,6 @@ export async function imageShift(page, before, after) {
     },
     [before.toString('base64'), after.toString('base64')],
   )
-}
-export async function centreSeam(page, png) {
-  return page.evaluate(async png => {
-    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())
-    const canvas = new OffscreenCanvas(image.width, image.height),
-      context = canvas.getContext('2d')
-    context.drawImage(image, 0, 0)
-    const data = context.getImageData(0, 0, canvas.width, canvas.height).data,
-      columns = []
-    for (let x = 0; x < canvas.width - 1; x++) {
-      let sum = 0
-      for (let y = 0; y < canvas.height; y++) {
-        const i = (y * canvas.width + x) * 4
-        for (let k = 0; k < 3; k++) sum += Math.abs(data[i + k] - data[i + k + 4])
-      }
-      columns.push(sum / canvas.height)
-    }
-    const mean = columns.reduce((a, b) => a + b) / columns.length
-    return { ratio: columns[Math.floor(canvas.width / 2) - 1] / mean, peak: columns.indexOf(Math.max(...columns)) }
-  }, png.toString('base64'))
 }
 export async function checkViewerMotion({ browser, origin, artifacts }) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 })
@@ -148,7 +129,6 @@ export async function checkViewerMotion({ browser, origin, artifacts }) {
     const box = await page.locator('#gesture').boundingBox(),
       cx = box.x + box.width / 2,
       cy = box.y + box.height / 2
-    const clip = { x: cx - 240, y: cy - 200, width: 480, height: 400 }
     await page.mouse.move(cx, cy)
     await page.mouse.down()
     let stop = false
@@ -161,10 +141,8 @@ export async function checkViewerMotion({ browser, origin, artifacts }) {
     })()
     try {
       await page.waitForTimeout(300)
-      for (let i = 0; i < 5; i++) {
-        const png = await page.screenshot({ clip, path: artifacts.file(`motion-seam-${i}.png`) })
-        seams.push(await centreSeam(page, png))
-      }
+      // Each sample is a draw made while the drag is turning the planet.
+      for (let i = 0; i < 5; i++) seams.push(await captureSeam(page, artifacts, `motion-seam-${i}`))
     } finally {
       stop = true
       await drag

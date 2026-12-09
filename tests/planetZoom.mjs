@@ -1,6 +1,23 @@
 import { expect } from 'playwright/test'
 import { writeFileSync } from 'node:fs'
 import { at, watchPage, assertNoErrors } from './review.mjs'
+/**
+ * The viewer's next real draw against a whole redraw of that same frame, so a
+ * picture edge at the centre does not count as a seam. Saves both pictures.
+ */
+export async function captureSeam(page, artifacts, name) {
+  const frame = page.frames().find(frame => frame.url().includes('/lab/planet-viewer-frame.html'))
+  const { actual, reference, ...sample } = await frame.evaluate(async () => {
+    const { captureZoomFrame } = await import('/tests/planetZoomCapture.ts')
+    return captureZoomFrame()
+  })
+  for (const [suffix, png] of [
+    ['', actual],
+    ['-whole', reference],
+  ])
+    writeFileSync(artifacts.file(`${name}${suffix}.png`), Buffer.from(png.split(',')[1], 'base64'))
+  return sample
+}
 export async function checkViewerZoom({ browser, origin, artifacts }) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 })
   const page = await context.newPage(),
@@ -8,19 +25,7 @@ export async function checkViewerZoom({ browser, origin, artifacts }) {
     seams = []
   watchPage(page, { errors })
   const ready = () => expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
-  const capture = async name => {
-    const frame = page.frames().find(frame => frame.url().includes('/lab/planet-viewer-frame.html'))
-    const { actual, reference, ...sample } = await frame.evaluate(async () => {
-      const { captureZoomFrame } = await import('/tests/planetZoomCapture.ts')
-      return captureZoomFrame()
-    })
-    for (const [suffix, png] of [
-      ['', actual],
-      ['-whole', reference],
-    ])
-      writeFileSync(artifacts.file(`${name}${suffix}.png`), Buffer.from(png.split(',')[1], 'base64'))
-    return sample
-  }
+  const capture = name => captureSeam(page, artifacts, name)
   try {
     for (const speed of [3, 14, 35])
       for (const direction of [-1, 1]) {
