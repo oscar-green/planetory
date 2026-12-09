@@ -1065,7 +1065,7 @@ dialog .row {
     flex-direction: column;
   }
   #stage {
-    height: 52%;
+    height: 60%;
     min-height: 200px;
     flex: none;
   }
@@ -1112,7 +1112,19 @@ dialog .row {
     display: none;
   }
   .kinds {
-    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    gap: 4px;
+  }
+  .kind {
+    gap: 2px;
+    min-height: 44px;
+    padding: 5px 2px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .kind .icon {
+    width: 17px;
+    height: 17px;
   }
   .slider {
     grid-template-columns: 108px minmax(0, 1fr) 40px 18px 18px;
