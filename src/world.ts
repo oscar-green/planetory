@@ -175,9 +175,9 @@ export const NUMBER_FIELDS = [
   {
     key: 'airDensity',
     label: 'Air density',
-    help: 'Thickness of the atmosphere; 1 is Earth-like.',
+    help: 'Thickness of the atmosphere and strength of its glow. Set to 0 for no atmospheric glow.',
     group: 'surface',
-    applies: 'solid',
+    applies: 'any',
     min: 0,
     max: 2.5,
     step: 0.05,

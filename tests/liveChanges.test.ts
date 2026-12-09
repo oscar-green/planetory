@@ -195,6 +195,33 @@ test('live band, storm colours and contrast match a rebuild and follow in the re
   }
 })
 
+test.each(['giant', 'ice-giant', 'hot-giant'] as const)('%s air density updates the atmosphere and restores its default', async kind => {
+  const world = { ...newWorld(kind, 7), moons: 0 }
+  const system = build(world)
+  const density = system.planet.material.uniforms.uAirDensity
+  const limb = system.planet.getObjectByName('planet-atmosphere') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  try {
+    expect(density.value).toBe(1.4)
+    expect(limb.material.uniforms.uAirDensity).toBe(density)
+    for (const airDensity of [0, 2.5]) {
+      const next = { ...world, airDensity }
+      const fresh = build(next)
+      try {
+        expect(system.canApply(next)).toBe(true)
+        system.apply(next)
+        expect(density.value).toBe(airDensity)
+        expect(density.value).toBe(fresh.planet.material.uniforms.uAirDensity.value)
+      } finally {
+        await fresh.dispose()
+      }
+    }
+    system.apply(world)
+    expect(density.value).toBe(1.4)
+  } finally {
+    await system.dispose()
+  }
+})
+
 test('live land colours set what a rebuild sets, and return to the built palette', async () => {
   const world = { ...newWorld('desert', 7), moons: 0 },
     next = { ...world, colors: { desert: '#ff0000', rock: '#00ff00', snow: '#0000ff', jungle: '#123456' } }

@@ -137,6 +137,18 @@ export async function run({ browser, origin, artifacts }) {
       await capture(`kind-${id}`)
     }
 
+    // The hot giant's halo responds live to Sky → Air density.
+    await openSubject('sky')
+    const hotGiantBuilds = await builds()
+    await expect(page.locator('#field-airDensity')).toHaveValue('1.4')
+    await setRange('#field-airDensity', 0)
+    await expect.poll(() => new URL(page.url()).searchParams.get('airDensity')).toBe('0')
+    expect(await builds()).toBe(hotGiantBuilds)
+    await page.getByRole('button', { name: 'Reset sky' }).click()
+    await expect(page.locator('#field-airDensity')).toHaveValue('1.4')
+    await expect.poll(() => new URL(page.url()).searchParams.has('airDensity')).toBe(false)
+    await openSubject('world')
+
     // A generator field prepares again; the spinner shows and the old picture stays up.
     await page.getByRole('radio', { name: 'Continents', exact: true }).click()
     await ready()
@@ -210,7 +222,7 @@ export async function run({ browser, origin, artifacts }) {
     await expect(frame()).toHaveAttribute('data-ring-bands', '0')
     await capture('moons-3-rings-0')
     const ringless = await stage()
-    expect(await subjects()).toEqual(['world:true', 'bands:false', 'moons:false', 'light:false'])
+    expect(await subjects()).toEqual(['world:true', 'bands:false', 'sky:false', 'moons:false', 'light:false'])
     // Band colours are live: no new frame, and the picture a fresh build of the edited world draws.
     await openSubject('bands')
     const gasBuilds = await builds()

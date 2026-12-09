@@ -70,7 +70,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `desert` | solid | 0 to 1 | yes | Dry land as canyons, sand seas and salt flats. |
 | `vegetation` | solid | 0 to 1 | yes | How much of the biome map shows plant cover. |
 | `dust` | solid | 0 to 1 | yes | Drifting dust over dry land. |
-| `airDensity` | solid | 0 to 2.5 | yes | Thickness of the atmosphere; 1 is Earth-like. |
+| `airDensity` | any | 0 to 2.5 | yes | Thickness of the atmosphere and strength of its glow. Set to 0 for no atmospheric glow. |
 | `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
 | `cityClustering` | solid | 0 to 1 | yes | Low spreads city light across towns and countryside; high packs it into dense cities. |
 | `lava` | solid | 0 to 1 | yes | Volcanoes feeding lava rivers and crusted molten seas; black basalt by day. |

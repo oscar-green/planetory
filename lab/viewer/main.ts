@@ -318,6 +318,7 @@ const GAS_SUBJECTS: readonly Subject[] = [
     colours: ['band1', 'band2', 'band3', 'band4', 'storm'],
     features: ['gassim', 'gasflow', 'night'],
   },
+  { id: 'sky', title: 'Sky', icon: 'sky', numbers: ['airDensity'], colours: [], features: [] },
   MOONS,
   {
     id: 'light',

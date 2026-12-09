@@ -15,7 +15,7 @@ export type PlanetStyle = Readonly<{
   look: PlanetLook
   night: PlanetNight
   grade: PlanetGrade
-  /** Solid worlds' air. Gas giants wear a haze in their own band colour. */
+  /** Atmospheric scattering. Gas giants default to a haze in their own band colour. */
   air: PlanetAir
   gas: GasLook
   /** Optional replacements for colours the shader otherwise fixes, in linear light. */

@@ -9,7 +9,7 @@ import { acquireSurfaceNoise } from './detailNoise.js'
 
 import { acquireSurfaceGeometry } from './geometry.js'
 import { CELESTIAL_OCCLUDER_LAYER } from '../layers.js'
-import { atmosphereUniforms, createAtmosphere, gasAir, updateAtmosphere } from './atmosphere.js'
+import { atmosphereUniforms, createAtmosphere, updateAtmosphere } from './atmosphere.js'
 import { nightTime, nightUniforms } from './nightSide.js'
 import { gasLookUniforms, lookUniforms } from './worldLooks.js'
 import { biomeDetailUniforms, createBiomeRecolour, landPaletteChanged, setBiomePalette } from './biomeDetail.js'
@@ -81,7 +81,7 @@ export function createSurfaceView(
   const tier = options.quality
   const style = options.style ?? defaultPlanetStyle(body)
   const look = style.look,
-    air = gas ? gasAir(body.palette) : style.air,
+    air = style.air,
     airUniforms = { ...atmosphereUniforms(air), ...nightUniforms(style.night) }
   // Solid worlds' air from scattering tables, shared by the surface and its limb ring.
   const airTables = createSurfaceAirTables(body, air, next => updateAtmosphere(airUniforms, next))
@@ -268,7 +268,7 @@ export function createSurfaceView(
         uniforms.uGasPalette!.value = appearance.uGasPalette.value
         uniforms.uGasSettings!.value = appearance.uGasSettings.value
         if (uniforms.uGasFlowLab) uniforms.uGasFlowLab.value = gasFlowUniforms(next).uGasFlowLab.value
-        uniforms.uAirScatter.value.set(...gasAir(next.palette).scatter)
+        updateAtmosphere(airUniforms, style.air)
         // The baked colour reads these and the live gas look.
         sim?.restyle()
       }
