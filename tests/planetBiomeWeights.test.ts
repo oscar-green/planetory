@@ -46,27 +46,26 @@ const PALE = {
   jungle: '#ffffff',
 }
 
-test('recolouring the biome weights with a palette matches generating with it', () => {
+// One test per kind: each builds four fields, which a shared CI runner does in a few seconds.
+test.each([
+  ['continents', 3],
+  ['desert', 5],
+  ['ice', 8],
+  ['monsoon', 2],
+  ['islands', 4],
+  ['alien', 6],
+  ['steppe', 7],
+  ['dark', 9],
+] as const)('recolouring the biome weights with a palette matches generating with it: %s', (kind, seed) => {
   let worst = 0
-  for (const [kind, seed] of [
-    ['continents', 3],
-    ['desert', 5],
-    ['ice', 8],
-    ['monsoon', 2],
-    ['islands', 4],
-    ['alien', 6],
-    ['steppe', 7],
-    ['dark', 9],
-  ] as const) {
-    const world: WorldDescription = { ...newWorld(kind, seed) }
-    const built = generateSurfaceField(resolveWorld(world).body as PlanetDefinition)
-    for (const colors of [{}, LAND, PALE]) {
-      const body = resolveWorld({ ...world, colors }).body as PlanetDefinition
-      const fresh = generateSurfaceField(body)
-      assert.deepEqual(fresh.biomeWeights, built.biomeWeights, 'weights do not depend on colours')
-      const mixed = recolour(built.biomeWeights!, built.biomes!, body.palette)
-      for (let i = 0; i < mixed.length; i++) worst = Math.max(worst, Math.abs(mixed[i] - fresh.biomes![i]))
-    }
+  const world: WorldDescription = { ...newWorld(kind, seed) }
+  const built = generateSurfaceField(resolveWorld(world).body as PlanetDefinition)
+  for (const colors of [{}, LAND, PALE]) {
+    const body = resolveWorld({ ...world, colors }).body as PlanetDefinition
+    const fresh = generateSurfaceField(body)
+    assert.deepEqual(fresh.biomeWeights, built.biomeWeights, 'weights do not depend on colours')
+    const mixed = recolour(built.biomeWeights!, built.biomes!, body.palette)
+    for (let i = 0; i < mixed.length; i++) worst = Math.max(worst, Math.abs(mixed[i] - fresh.biomes![i]))
   }
   // Measured: 1. The weights round to sum to 255; plain rounding reached 2.
   expect(worst).toBeLessThanOrEqual(1)
