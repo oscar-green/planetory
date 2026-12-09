@@ -19,7 +19,10 @@
   "type": "module",
   "license": "MIT",
   "author": "Planetory contributors",
-  "repository": "github:oscar-green/planetory",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oscar-green/planetory.git"
+  },
   "homepage": "https://planetory.ogre.se",
   "bugs": "https://github.com/oscar-green/planetory/issues",
   "files": [
