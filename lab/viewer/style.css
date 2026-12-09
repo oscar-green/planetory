@@ -1031,29 +1031,33 @@ dialog .row {
   z-index: 4;
 }
 
-/* Narrow windows: stage above, then the rail as a strip of tabs and the open subject. */
+/* Narrow windows: a slim header, the stage, the open subject, then the rail as a strip of tabs at the foot. */
 @media (max-width: 760px) {
   header {
-    padding: 8px 12px;
+    padding: 4px 8px 4px 12px;
   }
   .title {
     min-width: 0;
     flex: 1;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
   }
-  #world-name {
-    max-width: 100%;
+  h1 {
+    font-size: 15px;
   }
-  .find {
+  h1 img {
+    width: 22px;
+    height: 22px;
+  }
+  #world-name,
+  .find,
+  footer {
     display: none;
   }
   header .actions span {
     display: none;
   }
   header .actions button {
-    width: 34px;
+    width: 32px;
+    min-height: 32px;
     padding: 0;
   }
   main {
@@ -1061,7 +1065,7 @@ dialog .row {
     flex-direction: column;
   }
   #stage {
-    height: 46%;
+    height: 52%;
     min-height: 200px;
     flex: none;
   }
@@ -1074,11 +1078,12 @@ dialog .row {
   }
   #rail {
     flex: none;
+    order: 1;
     flex-direction: row;
-    padding: 4px 8px;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
     overflow: auto hidden;
     border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-top: 1px solid var(--line);
   }
   #rail button {
     min-width: 54px;
@@ -1086,6 +1091,22 @@ dialog .row {
   }
   #controls {
     flex: 1;
+  }
+  /* The tab names the subject: the head keeps only its reset chip, and only while something changed. */
+  .subject-head {
+    position: static;
+    height: auto;
+    justify-content: flex-end;
+    padding: 8px 12px 0;
+    border-bottom: 0;
+    background: none;
+  }
+  .subject-head > .icon,
+  .subject-head > h2 {
+    display: none;
+  }
+  .subject-head:has(> .chip[hidden]) {
+    display: none;
   }
   .hint {
     display: none;

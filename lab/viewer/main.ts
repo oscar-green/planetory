@@ -1020,11 +1020,7 @@ function renderTransport() {
       'camera',
       'camera',
       'Camera',
-      (Object.keys(FRAMINGS) as Framing[]).map(id => ({
-        id,
-        label: FRAMINGS[id].label,
-        note: id === 'night' ? 'The sun goes behind the planet, whatever the light settings say.' : undefined,
-      })),
+      (Object.keys(FRAMINGS) as Framing[]).map(id => ({ id, label: FRAMINGS[id].label })),
       state.view,
       id => {
         state.view = id
