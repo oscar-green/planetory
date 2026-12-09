@@ -1,13 +1,24 @@
 # Wizard and blueprint
 
+The site calls the wizard the **Builder**. Code, file names and the `wizard=` address keep the older name.
+
 ## Site front door
 
 `/` is the landing page (`index.html`, `lab/landing/`): the headline over a
 live planet drawn by the package, eight pictures of worlds, what the package
-does, the first-planet code and links to the wizard, the lab and the docs. The
-planet is drawn where the layout puts `.hero-planet`; without WebGL or scripts
-the page keeps its text and pictures. Each picture links to its world in the
-lab, and `node scripts/landingShots.mjs` redraws the pictures from those links.
+does, the first-planet code and links to the builder, the lab and the docs.
+
+The page's own layout comes first. The markup, the style sheet and a still of
+the planet (`hero.webp`, in `.hero-planet`) are all the first paint needs.
+`main.ts` is a few lines; it fetches `planet.ts`, three.js and the package only
+after the window's `load` event and an idle moment, and not at all when the
+visitor asked to save data. The live planet is drawn where the layout puts
+`.hero-planet`, with an orthographic camera and the clock at zero, so its first
+frame is the still at any window size; the canvas fades in under the still and
+the still then fades out. Without WebGL or scripts the still stays.
+
+Each picture links to its world in the lab. `node scripts/landingShots.mjs`
+redraws the pictures from those links and the still from the page itself.
 The name in the lab's and the guide's header links back to `/`.
 
 ## Lab front door

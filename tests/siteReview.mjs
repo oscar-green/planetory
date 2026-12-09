@@ -16,7 +16,7 @@ async function checkLanding(browser, page, origin, suffix) {
   await expect(page).toHaveTitle(/^Planetory/)
   await expect(page.locator('h1')).toHaveText('Procedural planets for three.js')
   for (const [name, href] of [
-    [/^Wizard/, /\/lab\/planet-viewer\.html\?mute=1$/],
+    [/^Builder/, /\/lab\/planet-viewer\.html\?mute=1$/],
     [/^Lab/, /\/lab\/planet-viewer\.html\?mute=1&kind=continents/],
     [/^Docs/, /\/docs\/\?mute=1$/],
   ]) {
@@ -33,7 +33,21 @@ async function checkLanding(browser, page, origin, suffix) {
     await page.locator('#first-planet').textContent(),
     readFileSync('examples/smallest/main.js', 'utf8').split('\n').slice(0, 11).join('\n'),
   )
+  // The page comes first: a still of the planet is in the markup, and the planet's code waits for the load event.
+  const still = page.locator('.hero-planet img')
+  assert.ok(await still.evaluate(image => image.complete && image.naturalWidth === 800))
   await expect(page.locator('.hero.live')).toBeVisible({ timeout: 180000 })
+  const timing = await page.evaluate(() => ({
+    loaded: performance.getEntriesByType('navigation')[0].loadEventStart,
+    still: performance.getEntriesByType('resource').find(entry => /\/hero[^/]*\.webp$/.test(entry.name))?.startTime,
+    planet: performance.getEntriesByType('resource').find(entry => /\/planet[^/]*\.(ts|js)$/.test(entry.name))?.startTime,
+  }))
+  assert.ok(
+    timing.still < timing.loaded && timing.planet >= timing.loaded,
+    `The planet did not wait for the page: ${JSON.stringify(timing)}`,
+  )
+  // The live planet replaces the still.
+  await expect(still).toHaveCSS('opacity', '0')
   await expect(page.locator('.live-note')).toBeVisible()
   const box = await page.locator('.hero-planet').boundingBox()
   const clip = { x: box.x, y: box.y, width: Math.min(box.width, 1440 - box.x), height: Math.min(box.height, 1000 - box.y) }
@@ -75,6 +89,7 @@ async function checkLanding(browser, page, origin, suffix) {
     await expect(root.locator('h1')).toBeVisible()
     await expect(root.locator('.doors').getByRole('link', { name: 'Build a planet' })).toBeVisible()
     await expect(root.locator('#copy')).toBeHidden()
+    assert.ok(await root.locator('.hero-planet img').evaluate(image => image.complete && image.naturalWidth === 800))
     assert.ok(
       await root
         .locator('.worlds img')
@@ -97,7 +112,7 @@ export async function checkDocs(browser, origin, suffix) {
   for (const name of ['index', 'scene', 'api-planetory', 'api-generator', 'api-worker']) {
     await page.goto(origin + urlFor(name))
     await ready(page)
-    await expect(page.locator('header').getByRole('link', { name: 'Wizard', exact: true })).toHaveAttribute(
+    await expect(page.locator('header').getByRole('link', { name: 'Builder', exact: true })).toHaveAttribute(
       'href',
       /\/lab\/planet-viewer\.html\?mute=1$/,
     )

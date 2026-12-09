@@ -20,7 +20,7 @@ Run `npm run build` then `npm run docs:generate` after any change. Tests fail on
 yarn lab
 ```
 
-Open the wizard URL printed in the terminal. The lab serves the current checkout and reloads as you edit. It uses port 5353 when available and picks a free port otherwise. Open `/docs/` on the same server for the VitePress guide.
+Open the builder URL printed in the terminal. The lab serves the current checkout and reloads as you edit. It uses port 5353 when available and picks a free port otherwise. Open `/docs/` on the same server for the VitePress guide.
 
 Run `yarn lab --host` to listen on all IPv4 interfaces. Open the printed network URL that uses this computer's Tailscale IP from another device on your tailnet.
 

@@ -17,7 +17,7 @@
       <header>
         <a class="brand" href="./?mute=1"><img src="/tidal-atlas.svg" width="26" height="26" alt="" />Planetory</a>
         <nav aria-label="Site">
-          <a href="./lab/planet-viewer.html?mute=1">Wizard</a>
+          <a href="./lab/planet-viewer.html?mute=1">Builder</a>
           <a href="./lab/planet-viewer.html?mute=1&kind=continents&seed=7">Lab</a>
           <a href="./docs/?mute=1">Docs</a>
           <a href="https://github.com/oscar-green/planetory">GitHub</a>
@@ -38,7 +38,10 @@
           <a class="button" href="./docs/?mute=1">Read the docs</a>
         </p>
       </div>
-      <div class="hero-planet" aria-hidden="true"></div>
+      <!-- A still of the live planet's first frame, shown at once and replaced when the planet is ready. -->
+      <div class="hero-planet" aria-hidden="true">
+        <img src="./lab/landing/hero.webp" width="800" height="800" alt="" fetchpriority="high" />
+      </div>
       <p class="live-note" hidden>Drawn live by Planetory. Drag to turn it.</p>
     </section>
 
@@ -133,7 +136,7 @@ renderer.setAnimationLoop(time => {
         </div>
         <nav class="sites" aria-label="Where to go next">
           <a href="./lab/planet-viewer.html?mute=1">
-            <b>Wizard</b>
+            <b>Builder</b>
             <span>Build a planet step by step, from plates to weather. Each step explains how it works.</span>
           </a>
           <a href="./lab/planet-viewer.html?mute=1&kind=continents&seed=7">
