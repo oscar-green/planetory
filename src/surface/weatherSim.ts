@@ -508,14 +508,16 @@ void main() {
 
 /**
  * Surface side. Declares the weather uniforms, weatherFrame (planet to drifting
- * weather frame), weatherField (the blended snapshots) and weatherNear (the
- * snapshot nearest in time, for smooth lighting and shadow reads).
+ * weather frame), weatherField (the blended snapshots), weatherNear (the same
+ * blend at a coarser mip, for smooth lighting and shadow reads) and weatherWind.
+ * Everything blends the two snapshots around the clock time: switching to the
+ * nearer one halfway would pop lighting, shadows and sea roughness once per snapshot.
  */
 export const weatherSimSampling = /* glsl */ `
 uniform float uClouds;
 uniform vec2 uCloudDrift;
 uniform vec3 uCloudSeed, uCloudEvolution;
-uniform samplerCube uWeatherA, uWeatherB, uWeatherNear, uWeatherVelocity;
+uniform samplerCube uWeatherA, uWeatherB, uWeatherVelocity, uWeatherVelocityB;
 uniform float uWeatherMix, uCloudSwing;
 const float WEATHER_TEXEL=${((Math.PI / 2 / WEATHER_SIZE) * 1.15).toFixed(6)};
 vec3 weatherFrame(vec3 n) {
@@ -523,13 +525,14 @@ vec3 weatherFrame(vec3 n) {
 }
 // The same decoded wind drives cloud advection and ocean roughness.
 vec3 weatherWind(vec3 w) {
-  return (textureLod(uWeatherVelocity,w,0.0).xyz*2.0-1.0)*${WIND_RANGE.toFixed(1)};
+  vec3 wind=mix(textureLod(uWeatherVelocity,w,0.0).xyz,textureLod(uWeatherVelocityB,w,0.0).xyz,uWeatherMix);
+  return (wind*2.0-1.0)*${WIND_RANGE.toFixed(1)};
 }
 float weatherField(vec3 w) {
   return mix(texture(uWeatherA,w).r,texture(uWeatherB,w).r,uWeatherMix);
 }
 float weatherNear(vec3 w, float lod) {
-  return textureLod(uWeatherNear,w,lod).r;
+  return mix(textureLod(uWeatherA,w,lod).r,textureLod(uWeatherB,w,lod).r,uWeatherMix);
 }
 `
 
@@ -646,9 +649,9 @@ export function createWeatherSim(options: {
     snapshotPass = quadScene(snapshotMaterial)
   const uniforms = {
     uWeatherVelocity: { value: slots[0].wind.texture as THREE.Texture },
+    uWeatherVelocityB: { value: slots[1].wind.texture as THREE.Texture },
     uWeatherA: { value: slots[0].target.texture as THREE.Texture },
     uWeatherB: { value: slots[1].target.texture as THREE.Texture },
-    uWeatherNear: { value: slots[0].target.texture as THREE.Texture },
     uWeatherMix: { value: 0 },
     /** Factor on the authored cover now; the surface threshold reads it. */
     uCloudSwing: { value: 1 },
@@ -858,11 +861,12 @@ export function createWeatherSim(options: {
         }
       }
       const mix = time / SNAPSHOT_SECONDS - index
-      const near = slots[modulo(mix < 0.5 ? index : index + 1, 3)]
-      uniforms.uWeatherA.value = slots[modulo(index, 3)].target.texture
-      uniforms.uWeatherB.value = slots[modulo(index + 1, 3)].target.texture
-      uniforms.uWeatherNear.value = near.target.texture
-      uniforms.uWeatherVelocity.value = near.wind.texture
+      const a = slots[modulo(index, 3)],
+        b = slots[modulo(index + 1, 3)]
+      uniforms.uWeatherA.value = a.target.texture
+      uniforms.uWeatherB.value = b.target.texture
+      uniforms.uWeatherVelocity.value = a.wind.texture
+      uniforms.uWeatherVelocityB.value = b.wind.texture
       uniforms.uWeatherMix.value = mix
     },
     dispose(afterSettled: () => void = () => {}) {
