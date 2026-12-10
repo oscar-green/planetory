@@ -53,3 +53,6 @@ if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
     if (event.persisted) void show()
   })
 }
+
+// The "What it does" cards draw once their section is near; their code comes in its own chunk.
+void import('./features.js').then(({ startFeatures }) => startFeatures())

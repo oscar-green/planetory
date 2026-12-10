@@ -101,30 +101,37 @@
 
       <section aria-labelledby="can-title">
         <h2 id="can-title">What it does</h2>
+        <!-- Each card's canvas is drawn by lab/landing/features.ts, in the builder's line style. -->
         <ul class="can">
-          <li>
+          <li class="wide">
+            <canvas data-feature="seed" aria-hidden="true"></canvas>
             <h3>A whole world from a seed</h3>
             <p>Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers off the main thread.</p>
           </li>
           <li>
+            <canvas data-feature="weather" aria-hidden="true"></canvas>
             <h3>Air and weather</h3>
             <p>Light scattered by the atmosphere, clouds that drift and change, storms, lightning and city lights at night.</p>
           </li>
           <li>
+            <canvas data-feature="giant" aria-hidden="true"></canvas>
             <h3>Giants, moons and rings</h3>
             <p>Gas giants with folded bands and storms. Moons and rings shadow the planet and each other.</p>
           </li>
-          <li>
+          <li class="wide">
+            <canvas data-feature="data" aria-hidden="true"></canvas>
+            <h3>The planet as data</h3>
+            <p>Read height, plates and climate as a blueprint, or generate terrain in Node without drawing.</p>
+          </li>
+          <li class="half">
+            <canvas data-feature="scene" aria-hidden="true"></canvas>
             <h3>Lives in your scene</h3>
             <p>Add it like any object. Your renderer, camera, depth buffer and post-processing keep working.</p>
           </li>
-          <li>
+          <li class="half">
+            <canvas data-feature="change" aria-hidden="true"></canvas>
             <h3>Change it while it runs</h3>
             <p>Colours, light, air, clouds, moons and rings change in place. Save a world as JSON or a link.</p>
-          </li>
-          <li>
-            <h3>The planet as data</h3>
-            <p>Read height, plates and climate as a blueprint, or generate terrain in Node without drawing.</p>
           </li>
         </ul>
       </section>
