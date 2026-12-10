@@ -114,9 +114,26 @@
   padding: 0;
 }
 .VPSidebarItem.level-1 .link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 1px 0;
   padding: 5px 10px;
   border-radius: 6px;
+  color: var(--vp-c-text-3);
+}
+/* Each page's icon comes from the config (--icon). */
+.VPSidebarItem.level-1 .link::before {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+.VPSidebarItem.level-1 .link:hover,
+.VPSidebarItem.level-1.is-active > .item .link {
+  color: var(--vp-c-text-1);
 }
 .VPSidebarItem.level-1 .link:hover {
   background: var(--panel);
