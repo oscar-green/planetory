@@ -86,6 +86,17 @@ vec3 nightFill(float level) {
   return gradeFill(level*uAmbient*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))
     +groundSkylight(dot(normalize(vDirection),uSun));
 }
+/** Integral of the beach profile: full sand to 0.0035 above the sea, none past 0.0077. */
+float beachIntegral(float a) {
+  const float full=0.0035,end=0.0077;
+  float ramp=clamp(a-full,0.0,end-full);
+  return clamp(a,0.0,full)+ramp-ramp*ramp/(2.0*(end-full));
+}
+/** The beach's share of the land in a pixel spanning \`width\` of height around \`altitude\`. */
+float beachCover(float altitude, float width) {
+  float low=max(altitude-width*0.5,0.0),high=max(altitude+width*0.5,low+1e-6);
+  return (beachIntegral(high)-beachIntegral(low))/(high-low);
+}
 vec3 bumpNormal(vec3 n, float h, float strength) {
   vec3 dx=dFdx(n),dy=dFdy(n),r1=cross(dy,n),r2=cross(n,dx);
   float det=dot(dx,r1);
@@ -128,6 +139,8 @@ void main() {
   // Screen widths for biome edges, measured here: derivatives are undefined
   // inside the land-only branch below, whose edge is every coastline.
   float landAltitudeWidth=heightWidth/(1.0-uSea);
+  // The height one pixel spans, isotropic so it does not change as a coast turns on screen.
+  float beachFootprint=max(length(vec2(dFdx(h),dFdy(h))),1e-5);
   vec3 biomeMinimum=vec3(landAltitudeWidth*uClimate.z+fwidth(n.y)*uClimate.y*1.7+surfaceFootprint*0.7,
     fwidth(field.g),landAltitudeWidth)*0.75;
   vec3 land=vec3(0.0),landRelief=vec3(0.0);
@@ -188,10 +201,11 @@ void main() {
     float iceRelief=hills.x*0.6+mountains*0.35+steep*0.8;
 #endif
     land=mix(land,uSnow,peakSnow);
-    // Sand beaches on a thin band above the waterline, where it is not icy.
-    float shoreWidth=max(0.0035,heightWidth*1.5);
-    float beach=(1.0-smoothstep(shoreWidth,shoreWidth*2.2,altitude))*(1.0-biome.a)*(1.0-uTar)*shoreVariation;
-    land=mix(land,uSand,beach*0.7*smoothstep(0.012,0.004,heightWidth));
+    // Sand beaches on a thin band above the waterline, where it is not icy. The
+    // band has a fixed height profile, box-filtered over the land part of the
+    // pixel, so it thins into a tint when unresolved instead of sparkling.
+    float beach=beachCover(altitude,beachFootprint)*(1.0-biome.a)*(1.0-uTar)*shoreVariation;
+    land=mix(land,uSand,beach*0.7);
     landIce=glacierSurface(land,n,max(snowfield,peakSnow),iceRelief,1.0,surfaceFootprint);
 #ifdef PLANET_RIVERS
     landIce.rgb=drainageSurface(landIce.rgb,n,uv,landWater,altitude,max(max(snowfield,peakSnow),biome.a),
