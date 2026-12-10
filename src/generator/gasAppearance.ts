@@ -21,7 +21,7 @@ export function gasWeatherAt(p: Direction, d: GasGiantDefinition) {
     fbm(p, 2.6, d.detailSeed ^ 0x1582, 2),
   ] as const
 }
-/** Linear RGB. The caller fixes a definition once; no random numbers or time in the sampling path. */
+/** A sampler of gas colour at a direction, in linear RGB. Deterministic for a definition and independent of time. */
 export function createGasSampler(value: GasGiantDefinition): (direction: Direction) => Direction {
   const d = parseGasGiant(value)
   const palette = d.palette.map(hex => [1, 3, 5].map(offset => linear(parseInt(hex.slice(offset, offset + 2), 16) / 255)))

@@ -8,7 +8,7 @@ export type PlanetoryOptions = {
 let options: PlanetoryOptions = {}
 let developmentOption: ((name: string) => string | undefined) | undefined
 
-/** Set before creating a system. Pass `{}` to restore the defaults. */
+/** Set package-wide options. Call it before creating a system. Pass `{}` to restore the defaults. */
 export function configurePlanetory(value: PlanetoryOptions) {
   options = { ...value }
 }

@@ -8,7 +8,7 @@ Generated from the type declarations. Every export is listed alphabetically.
 
 ## buildSurfaceField
 
-The canonical solid field, yielding between row batches so a server can interleave other work. The generated buffer is the geography, not an LOD.
+Build the canonical solid field, yielding between row batches so a server can interleave other work. The buffer is the full geography, not a level of detail.
 
 ```ts
 function buildSurfaceField(input: PlanetDefinition): Generator<void, Field>;
@@ -16,7 +16,7 @@ function buildSurfaceField(input: PlanetDefinition): Generator<void, Field>;
 
 ## createGasSampler
 
-Linear RGB. The caller fixes a definition once; no random numbers or time in the sampling path.
+A sampler of gas colour at a direction, in linear RGB. Deterministic for a definition and independent of time.
 
 ```ts
 function createGasSampler(value: GasGiantDefinition): (direction: Direction) => Direction;
@@ -24,7 +24,7 @@ function createGasSampler(value: GasGiantDefinition): (direction: Direction) => 
 
 ## createGasWeatherBuilder
 
-Build canonical half-float weather channels in bounded row batches. Call step until it returns the completed map. Four numeric channels, before the vortex warps that compress cloud filaments. Generated once during preparation, never in the render loop.
+Build canonical half-float weather channels in bounded row batches. Call step until it returns the completed map. It holds four numeric channels, before the vortex warps that compress cloud filaments. Generated once during preparation, never in the render loop.
 
 ```ts
 function createGasWeatherBuilder(input: GasGiantDefinition): {
@@ -35,7 +35,7 @@ function createGasWeatherBuilder(input: GasGiantDefinition): {
 
 ## createPlanetBody
 
-Creation resolves every parameter. Persist this result, never a preset name.
+Create a body with every parameter resolved. Save the result, not the preset name.
 
 ```ts
 function createPlanetBody(options: {
@@ -77,7 +77,7 @@ type Field = {
 
 ## GAS_PALETTES
 
-Creation defaults only. Saved gas worlds contain their resolved palette, never this lookup.
+Named gas palettes, used when a body is created. A saved gas body stores its resolved colours, not the name.
 
 ```ts
 const GAS_PALETTES // literal table
@@ -87,7 +87,7 @@ Values: [src/config/gasGiants.ts](../src/config/gasGiants.ts).
 
 ## GasGiantDefinition
 
-Gas cloud tops have no terrain/sea/region-address fields: not a surface-construction definition.
+A complete versioned gas body: palette, bands, storms and seeds. It has no terrain or sea fields.
 
 ```ts
 type GasGiantDefinition = Readonly<{
@@ -241,7 +241,7 @@ type PlanetDefinition = Readonly<{
 
 ## PlanetFamily
 
-Creation tuning only. Resolved numbers/colours are copied into each saved world.
+A solid generator family. It sets ranges when a body is created; the resolved values are stored in the body.
 
 ```ts
 type PlanetFamily = 'continental' | 'monsoon' | 'cold-steppe' | 'island' | 'alien';

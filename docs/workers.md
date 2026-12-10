@@ -7,13 +7,13 @@ new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 ```
 
 - **Vite**: works with no configuration, in development and in production builds. Tested with Vite 8.
-- **Other bundlers**: work if they emit workers from that pattern. esbuild does not, so give it a factory.
+- **Other bundlers**: work if they emit workers from that pattern. esbuild does not, so it needs a factory.
 
 Always serve over HTTP. Workers do not load from `file:`.
 
 ## Worker factory
 
-When your bundler cannot emit the worker, build it as your own entry and hand Planetory a factory.
+When your bundler cannot emit the worker, build it as your own entry and pass Planetory a factory.
 
 `surface.js`, your worker entry:
 

@@ -1,4 +1,4 @@
-/** Creation tuning only. Resolved numbers/colours are copied into each saved world. */
+/** A solid generator family. It sets ranges when a body is created; the resolved values are stored in the body. */
 export type PlanetFamily = 'continental' | 'monsoon' | 'cold-steppe' | 'island' | 'alien'
 /** Supported solid generator families and their preset ranges. */
 export const PLANET_FAMILIES = {

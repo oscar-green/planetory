@@ -37,9 +37,9 @@ renderer.setAnimationLoop(time => {
 
 - Await `system.ready` before the first draw. Generation runs in workers.
 - Call `system.update(camera, seconds)` before every draw.
-- The planet has radius `system.radius` and sits at the origin of `system.scene`. Move, turn and scale that like any object.
+- The planet has radius `system.radius` and sits at the origin of `system.scene`. Move, turn and scale the scene like any object.
 - Serve over HTTP. Workers do not load from `file:`.
-- Call `system.dispose()` when you are done with it.
+- Call `system.dispose()` when you no longer need the system.
 
 ## Next
 

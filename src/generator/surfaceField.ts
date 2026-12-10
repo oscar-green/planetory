@@ -133,8 +133,8 @@ export function collapseSolidPoles(width: number, height: number, pixels: Uint8A
 }
 
 /**
- * The canonical solid field, yielding between row batches so a server can
- * interleave other work. The generated buffer is the geography, not an LOD.
+ * Build the canonical solid field, yielding between row batches so a server can
+ * interleave other work. The buffer is the full geography, not a level of detail.
  */
 export function* buildSurfaceField(input: PlanetDefinition): Generator<void, Field> {
   const definition = parsePlanetDefinition(input)

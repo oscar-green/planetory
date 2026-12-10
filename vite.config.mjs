@@ -15,7 +15,7 @@ export default defineConfig({
   resolve: { dedupe: ['three'] },
   server: {
     host: '0.0.0.0',
-    // Any machine on your tailnet, for `yarn lab --host`.
+    // Any machine on your tailnet, for `npm run lab -- --host`.
     allowedHosts: ['.ts.net'],
     port: 5353,
     strictPort: true,

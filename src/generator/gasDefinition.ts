@@ -9,7 +9,7 @@ export const GAS_MAP_WIDTH = 1024
 export const GAS_MAP_HEIGHT = 512
 /** A saved gas storm's location, angular dimensions and twist. */
 export type GasStorm = Readonly<{ longitude: number; latitude: number; width: number; height: number; twist: number }>
-/** Gas cloud tops have no terrain/sea/region-address fields: not a surface-construction definition. */
+/** A complete versioned gas body: palette, bands, storms and seeds. It has no terrain or sea fields. */
 export type GasGiantDefinition = Readonly<{
   schema: 1
   kind: 'gas-giant'

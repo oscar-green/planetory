@@ -1,4 +1,4 @@
-/** Creation defaults only. Saved gas worlds contain their resolved palette, never this lookup. */
+/** Named gas palettes, used when a body is created. A saved gas body stores its resolved colours, not the name. */
 export const GAS_PALETTES = {
   lagoon: { label: 'Lagoon · teal / copper', colors: ['#103949', '#287e88', '#8dc5b9', '#f1dfb4', '#b96d46'] },
   amethyst: { label: 'Amethyst · violet / peach', colors: ['#302042', '#735295', '#bd91b7', '#f5dac5', '#e78c78'] },

@@ -14,7 +14,7 @@ export function parsePlanetBody(value: unknown): PlanetBody {
 /** Canonical serialized identity of a validated resolved body. */
 export const planetBodyKey = (body: PlanetBody) => JSON.stringify(parsePlanetBody(body))
 
-/** Creation resolves every parameter. Persist this result, never a preset name. */
+/** Create a body with every parameter resolved. Save the result, not the preset name. */
 export function createPlanetBody(options: {
   id: string
   seed: number

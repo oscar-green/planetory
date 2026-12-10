@@ -27,7 +27,7 @@ host.draw = () => renderer.render(scene, camera)
 
 ## Two ways to draw
 
-- `renderer.render(yourScene, camera)`: the planet among your objects. No stars and no bloom: the sky is yours.
+- `renderer.render(yourScene, camera)`: the planet among your objects, without stars or bloom. Your scene provides the background.
 - `system.render(camera)`: the system alone, with stars and bloom. It clears the canvas, so it is not an overlay.
 
 Call `system.update(camera, seconds)` before either.
@@ -35,7 +35,7 @@ Call `system.update(camera, seconds)` before either.
 ## Position and size
 
 - Move, turn and scale `system.scene` like any object. Keep the scale the same on every axis.
-- `system.radius` is the planet's radius before your scale. Place things relative to it.
+- `system.radius` is the planet's radius before your scale. Position objects relative to it.
 - Any camera works, perspective or orthographic, from any distance outside the air.
 - Ring radii are multiples of the planet radius. World angles are degrees.
 
@@ -115,7 +115,7 @@ await system.ready
 
 ## Your own bloom
 
-`CELESTIAL_EMITTER_LAYER` marks the objects that should glow. Today that is the air around the limb, not every bright pixel. They stay on layer 0 too, so they draw as usual.
+`CELESTIAL_EMITTER_LAYER` marks the objects that should glow. Currently that is the atmosphere at the limb, not every bright pixel. They stay on layer 0 too, so they draw as usual.
 
 ```js
 import { CELESTIAL_EMITTER_LAYER } from 'planetory'
@@ -155,8 +155,8 @@ Solid worlds:
 
 - `ready` prepares the two weather snapshots on screen and the next one. A first draw within one second of `initialTime` needs no catch-up.
 - After that, each draw renders at most one more weather cube face. Draw at least six times per ten seconds of clock time to stay ahead.
-- A large clock jump, a long pause, sparse drawing or a lost context uses up that lead. The next draw then finishes the missing snapshots at once, which can hitch.
-- If the arrival time changes a lot, build a new system with the new `initialTime`.
+- A large clock jump, a long pause, sparse drawing or a lost context uses up that lead. The next draw then finishes the missing snapshots in one frame, which can cause a stutter.
+- If the arrival time changes significantly, build a new system with the new `initialTime`.
 
 Gas giants:
 
@@ -195,4 +195,4 @@ Then, before you show anything:
 - Call `renderer.initTexture(texture)` for other textures of your own. Skip render-target textures.
 - Warm again when you change materials, lights, renderer settings or output.
 
-This cuts first-frame work. It cannot promise a hitch-free frame on every driver.
+This reduces first-frame work. It cannot guarantee a smooth first frame on every driver.

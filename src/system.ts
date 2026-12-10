@@ -31,7 +31,7 @@ export const PLANET_RADIUS = 10
 /** Sky pixels per CSS pixel on each quality, for each viewport. */
 const SKY_DENSITY: Record<SurfaceQuality, number> = { low: 0.6, medium: 0.75, high: 0.9 }
 
-/** Every option has a default. */
+/** Options for `createPlanetSystem`. All are optional. */
 export type PlanetSystemOptions = {
   /** Detail and cost: 'low', 'medium' or 'high'. Defaults to 'medium'. A different quality needs a new system. */
   quality?: SurfaceQuality
@@ -138,7 +138,7 @@ export type PlanetSystem = {
   readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshStandardMaterial> | undefined
   /** The world as built or last applied, with every default filled in. */
   readonly resolved: ResolvedWorld
-  /** Resolves once CPU textures are uploaded, weather/gas is prepared for initialTime, and scene programs are compiled and drawn ahead for canvas output. Custom host outputs may still need warming; see docs/scene.md. Rejects if disposed first. */
+  /** Resolves once CPU textures are uploaded, weather/gas is prepared for initialTime, and scene programs are compiled and drawn ahead for canvas output. Custom host outputs may still need warming; see the scene guide. Rejects if disposed first. */
   ready: Promise<void>
   /**
    * Whether apply(next) can show this world without a new system: true when

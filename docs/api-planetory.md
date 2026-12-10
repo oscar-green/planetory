@@ -192,7 +192,7 @@ type ColorKey = (typeof COLOR_FIELDS)[number]['key'];
 
 ## configurePlanetory
 
-Set before creating a system. Pass `{}` to restore the defaults.
+Set package-wide options. Call it before creating a system. Pass `{}` to restore the defaults.
 
 ```ts
 function configurePlanetory(value: PlanetoryOptions): void;
@@ -358,7 +358,7 @@ type PlanetSystem = {
 
 ## PlanetSystemOptions
 
-Every option has a default.
+Options for `createPlanetSystem`. All are optional.
 
 ```ts
 type PlanetSystemOptions = {
@@ -615,7 +615,7 @@ function worldFromJson(text: string): WorldDescription;
 
 ## worldFromParams
 
-Read the compact form. Invalid parts are reported, not silently dropped.
+Decode a world from URL parameters. Throws `WorldError` on invalid values.
 
 ```ts
 function worldFromParams(q: URLSearchParams): WorldDescription;

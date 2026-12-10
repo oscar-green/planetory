@@ -2,9 +2,9 @@
 
 ## Blank canvas
 
-- Await `system.ready`, and show its rejection.
+- Await `system.ready` and report its rejection.
 - Call `update` before every draw.
-- Put the camera outside the planet: `system.radius * 3.5` from its centre is a good start.
+- Put the camera outside the planet: `system.radius * 3.5` from its centre is a good starting distance.
 - WebGL2 is required.
 
 ## Worker did not load

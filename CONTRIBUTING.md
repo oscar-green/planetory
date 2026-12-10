@@ -1,10 +1,17 @@
 # Contributing
 
-Notes on how the renderer and the lab are meant to behave are in [internals/](internals/renderer.md).
+Design notes for the renderer and the lab are in [internals/](internals/renderer.md).
+
+## Setup
+
+```sh
+yarn install
+npm run build
+```
 
 ## Docs
 
-The README is the whole quick reference. It ships in the npm package, so it must stand alone: coding agents read it from `node_modules`. The guide under `docs/` adds one page per task. Keep both short.
+The README is the complete quick reference. It ships in the npm package, so it must stand alone: coding agents read it from `node_modules`. The guide under `docs/` adds one page per task. Keep both short.
 
 ### What is generated
 
@@ -17,18 +24,19 @@ Run `npm run build` then `npm run docs:generate` after any change. Tests fail on
 ### Run the site
 
 ```sh
-yarn lab
+npm run lab
 ```
 
-Open the builder URL printed in the terminal. The lab serves the current checkout and reloads as you edit. It uses port 5353 when available and picks a free port otherwise. Open `/docs/` on the same server for the VitePress guide.
+Open the builder URL printed in the terminal. The lab serves the current checkout and reloads as you edit. It uses port 5353, or a free port if that one is taken. The guide is at `/docs/` on the same server.
 
-Run `yarn lab --host` to listen on all IPv4 interfaces. Open the printed network URL that uses this computer's Tailscale IP from another device on your tailnet.
-
-To listen only on your Tailscale interface, pass its IP explicitly. Replace the example address with yours.
+To reach the lab from another device, add `--host` to listen on all IPv4 interfaces, or pass one address:
 
 ```sh
-yarn lab --host 100.100.100.101
+npm run lab -- --host
+npm run lab -- --host 192.168.1.20
 ```
+
+To build and preview the static site:
 
 ```sh
 npm run build:site

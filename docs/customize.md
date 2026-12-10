@@ -53,7 +53,7 @@ Seeds are whole numbers from 0 to 4294967295.
 
 ## Number fields
 
-Every field is optional. Leave one out and the kind, style and seed decide it. `resolveWorld(world).defaults` tells you what they decided.
+Every field is optional. Leave one out and the kind, style and seed decide it. `resolveWorld(world).defaults` holds the values they chose.
 
 "Live" fields apply to a running system without a rebuild. See [live changes](editing.md).
 

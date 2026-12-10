@@ -12,6 +12,6 @@ To change quality, build a new system. See [live changes](editing.md).
 
 ## Measure it
 
-Numbers from one machine do not transfer. [Run the measurement page](../examples/quality/index.html) on the devices you support. It reports time to ready and frame intervals for each quality. [Source](../examples/quality/main.js).
+Performance varies by device. [Run the measurement page](../examples/quality/index.html) on the devices you support. It reports time to ready and frame intervals for each quality. [Source](../examples/quality/main.js).
 
 Your renderer's pixel ratio matters as much as the quality. The example uses 1.

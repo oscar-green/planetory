@@ -632,7 +632,7 @@ export function worldToParams(world: WorldDescription): URLSearchParams {
   return q
 }
 
-/** Read the compact form. Invalid parts are reported, not silently dropped. */
+/** Decode a world from URL parameters. Throws `WorldError` on invalid values. */
 export function worldFromParams(q: URLSearchParams): WorldDescription {
   const value: Record<string, unknown> = { format: WORLD_FORMAT, version: WORLD_VERSION, kind: q.get('kind') ?? 'continents' }
   if (q.has('style')) value.style = q.get('style')

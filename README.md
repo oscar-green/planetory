@@ -70,9 +70,9 @@ renderer.setAnimationLoop(time => {
 - The planet has radius `system.radius`. Any camera works, perspective or orthographic, from any distance outside the air.
 - The system has its own sun. It adds no lights to your scene, and your lights do not reach it. Pass `{ sun: vector }` to light it from your own star.
 - `system.render(camera)` draws the system alone, with stars and bloom, and clears the canvas. To mix in your own objects, render your scene instead.
-- Renderer settings are yours: any tone mapping, a logarithmic depth buffer and post-processing chains all work. World colours are sRGB hex.
+- Any renderer settings work: tone mapping, a logarithmic depth buffer and post-processing chains. World colours are sRGB hex.
 - Serve over HTTP. Workers do not load from `file:`.
-- Call `system.dispose()` when you are done with it.
+- Call `system.dispose()` when you no longer need the system.
 
 ## Worlds
 

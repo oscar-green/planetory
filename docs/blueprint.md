@@ -32,7 +32,7 @@ The [example source](../examples/blueprint/main.js) paints these as an image.
 - Directions are unit vectors in the planet's frame. North is +y.
 - Longitude is `atan2(z, x)` and latitude is `asin(y)`, in radians.
 - Row zero is south. Reverse the rows for a north-up image.
-- `sampleGrid(grid, direction)` wraps longitude for you.
+- `sampleGrid(grid, direction)` wraps longitude.
 - `traceContours` returns polylines of longitude and latitude pairs. `starts` separates the lines.
 
 ## What is in it
