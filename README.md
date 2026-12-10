@@ -26,7 +26,7 @@ Procedural planets for three.js. Customize terrain, oceans, air, weather, moons 
 npm install planetory three
 ```
 
-- ESM with TypeScript declarations. They need TypeScript 5.7 or newer.
+- ESM with TypeScript declarations. The types require TypeScript 5.7 or newer.
 - three.js 0.155 or newer, with `WebGLRenderer` on WebGL2.
 - Vite needs no configuration. For other bundlers, see [bundlers and workers](https://planetory.ogre.se/docs/workers).
 
