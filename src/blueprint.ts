@@ -6,7 +6,7 @@ import { generateSurfaceField } from './generator/surfaceField.js'
 import { Batch, biomeWeights, iceCover, placePoints, plateOwner, surface, terrainPlan, type TerrainPlan } from './generator/tectonic.js'
 import type { Direction } from './generator/topology.js'
 import { airOptics } from './surface/airTables.js'
-import { cloudSeedOffset } from './surface/clouds.js'
+import { CYCLONE_SLOTS, cloudSeedOffset } from './surface/clouds.js'
 import { scalarPixels, DETAIL_NOISE_SIZE } from './surface/detailNoise.js'
 import { buildDrainage } from './surface/landMaps.js'
 import { weatherStorms } from './surface/weatherSim.js'
@@ -473,7 +473,7 @@ function latticeNoise(p: Direction) {
   return lerp(plane(iz), plane(iz + 1), fz)
 }
 
-/** The weather simulation's wind (weatherSim.ts velocityFragment) on the CPU, at clock time 0. */
+/** The weather simulation's whole wind (weatherSim.ts velocityFragment, storms included) on the CPU, at clock time 0. */
 function solidWind(seed: number, storms: ReturnType<typeof weatherStorms>, cloudSeed: readonly [number, number, number]) {
   const stream = (w: Direction) =>
     latticeNoise([w[0] * 1.8 + cloudSeed[0] * 0.37, w[1] * 1.8 + cloudSeed[1] * 0.37, w[2] * 1.8 + cloudSeed[2] * 0.37]) +
@@ -714,13 +714,13 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   const wind = windGrid(solidWind(body.clouds.seed, storms, cloudSeedOffset(body.clouds.seed)))
   const stormList: BlueprintStorm[] = []
   storms.centres.forEach((s, i) => {
-    if (s[3] === 0) return
+    if (s[3] === 0 || storms.strength[i] === 0) return
     stormList.push({
       centre: [s[0], s[1], s[2]],
       radius: Math.abs(s[3]),
       turn: s[3] > 0 ? 1 : -1,
       strength: storms.strength[i],
-      kind: storms.strength[i] === 1 ? 'cyclone' : 'low',
+      kind: i < CYCLONE_SLOTS ? 'cyclone' : 'low',
     })
   })
   lap('weather')
