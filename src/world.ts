@@ -117,6 +117,17 @@ export const NUMBER_FIELDS = [
     live: true,
   },
   {
+    key: 'weatherChange',
+    label: 'Changing weather',
+    help: 'How much cloud cover and storms change over time; 0 keeps the weather steady.',
+    group: 'climate',
+    applies: 'solid',
+    min: 0,
+    max: 2,
+    step: 0.05,
+    live: true,
+  },
+  {
     key: 'plates',
     label: 'Plates',
     help: 'Number of tectonic plates; the seed decides where they lie.',

@@ -17,6 +17,8 @@ export type PlanetLook = Readonly<{
   cloudAmount: number
   /** Scales cyclone size; stormy worlds carry larger and more storms. */
   storminess: number
+  /** How strongly cloudy and clear spells, and storms, come and go over time: 0 steady, 1 as authored. */
+  weatherChange: number
   /** Drifting dust storms over dry land, 0..1. */
   dust: number
   /** Crevassed blue glacier ice on frozen seas and snowfields, 0..1. */
@@ -32,6 +34,7 @@ export const DEFAULT_LOOK: PlanetLook = Object.freeze({
   cloudTint: [1, 1, 1] as const,
   cloudAmount: 1,
   storminess: 1,
+  weatherChange: 1,
   dust: 0,
   glacial: 0,
   vegetation: 1,

@@ -60,19 +60,19 @@ export function weatherSwing(seed: number, label: string, time: number) {
   return Math.max(-1, Math.min(1, sum / 2))
 }
 
-/** Factor on the authored cover now: cloudier and clearer periods. */
-export function coverSwing(seed: number, time: number) {
-  return 1 + SWING * weatherSwing(seed, 'cover', time)
+/** Factor on the authored cover now: cloudier and clearer periods. `change` scales the swing; 0 holds the authored cover. */
+export function coverSwing(seed: number, time: number, change = 1) {
+  return 1 + SWING * change * weatherSwing(seed, 'cover', time)
 }
 
 /** Cloud strength of each storm slot now: the global storminess swing, partly
  * in step with the cover swing, and each storm waxing and waning on its own. */
-export function stormLife(seed: number, time: number) {
+export function stormLife(seed: number, time: number, change = 1) {
   const global = Math.max(-1, Math.min(1, 0.6 * weatherSwing(seed, 'cover', time) + 0.8 * weatherSwing(seed, 'storms', time)))
   return Array.from({ length: STORM_SLOTS }, (_, i) => {
     const unit = (key: string) => seedFor(seed, `storm-life:${i}:${key}`) / 0xffffffff
     const period = (6 + 8 * unit('period')) * 60
-    return Math.max(0, 1 + SWING * global + 0.4 * Math.sin((time / period + unit('phase')) * Math.PI * 2))
+    return Math.max(0, 1 + change * (SWING * global + 0.4 * Math.sin((time / period + unit('phase')) * Math.PI * 2)))
   })
 }
 
@@ -191,6 +191,7 @@ uniform vec2 uWeights;
 uniform float uStormLife[${STORM_SLOTS}];
 uniform vec3 uSpellA, uSpellB;
 uniform vec2 uSpellTurn;
+uniform float uChange;
 const mat3 TURN=mat3(0.0,0.8,0.6,-0.8,0.36,-0.48,-0.6,-0.48,0.64);
 float octave(vec3 p, float frequency) {
   float fade=1.0-smoothstep(0.18,0.65,uFootprint*frequency);
@@ -277,7 +278,8 @@ void main() {
   // Variance-preserving blend: contrast does not dip mid cross-fade.
   vec4 s=(a*uWeights.x+b*uWeights.y)/max(length(uWeights),1e-3);
   // Spells ride the wind too, so storms wind them in and jets shear their fronts.
-  float spell=spells(wa)*uWeights.x+spells(wb)*uWeights.y;
+  // Changing weather scales the spells; 0 is the steady pattern and skips their noise.
+  float spell=uChange>0.0?clamp((spells(wa)*uWeights.x+spells(wb)*uWeights.y)*uChange,-1.0,1.0):0.0;
   float build=max(spell,0.0),clear=max(-spell,0.0);
   vec4 shapes=stormShapes(w);
   float latitude=abs(w.y),cover=smoothstep(0.0,0.25,uClouds);
@@ -286,7 +288,7 @@ void main() {
   // Building air merges into broad masses and towers; clearing air thins to
   // streets with ragged edges, then breaks up.
   // Fronts: a band of ridged cloud along each boundary between spells.
-  float boundary=exp(-sq(spell*3.5))*(0.4+s.z*2.0);
+  float boundary=exp(-sq(spell*3.5))*(0.4+s.z*2.0)*min(uChange,1.0);
   float weather=0.5+s.x*(1.0+0.8*clear)+s.y*0.26*(1.0+1.6*build-0.7*clear)+(spell*0.07+boundary*0.05)*cover
     +zonal(latitude)*1.6*cover+shapes.x*0.1+shapes.z*0.4-shapes.y*0.4
     +(fronts*0.18*(1.0+build)+shapes.w*0.4)*cover+s.w*(itcz+build*0.5)*cover*0.45;
@@ -350,6 +352,8 @@ export function createWeatherSim(options: {
   seed: number
   coverage: number
   storminess: number
+  /** How much spells and storms come and go: 0 steady, 1 as designed. */
+  change: number
   cloudSeed: THREE.Vector3
   noise: THREE.Texture
 }) {
@@ -402,7 +406,8 @@ export function createWeatherSim(options: {
     uPhaseA: { value: new THREE.Vector4() },
     uPhaseB: { value: new THREE.Vector4() },
     uWeights: { value: new THREE.Vector2() },
-    uStormLife: { value: stormLife(seed, 0) },
+    uStormLife: { value: stormLife(seed, 0, options.change) },
+    uChange: { value: options.change },
     uSpellA: { value: new THREE.Vector3() },
     uSpellB: { value: new THREE.Vector3() },
     uSpellTurn: { value: new THREE.Vector2(1, 0) },
@@ -487,7 +492,7 @@ export function createWeatherSim(options: {
     // Spells and storm lives at the snapshot's own time.
     const at = index * SNAPSHOT_SECONDS,
       spell = spellMotion(seed, at)
-    snapshotUniforms.uStormLife.value = stormLife(seed, at)
+    snapshotUniforms.uStormLife.value = stormLife(seed, at, snapshotUniforms.uChange.value)
     snapshotUniforms.uSpellA.value.fromArray(spell.a)
     snapshotUniforms.uSpellB.value.fromArray(spell.b)
     snapshotUniforms.uSpellTurn.value.fromArray(spell.turn)
@@ -558,11 +563,17 @@ export function createWeatherSim(options: {
     },
     setTime(value: number) {
       if (Number.isFinite(value)) time = value
-      uniforms.uCloudSwing.value = coverSwing(seed, time)
+      uniforms.uCloudSwing.value = coverSwing(seed, time, snapshotUniforms.uChange.value)
       ease(performance.now())
     },
-    /** A live cover or storminess edit: storms ease to the new layout over a moment and the shown snapshots are drawn again. */
-    restyle(nextCoverage: number, nextStorminess: number) {
+    /** A live cover, storminess or changing-weather edit: storms ease to the new layout over a moment and the shown snapshots are drawn again. */
+    restyle(nextCoverage: number, nextStorminess: number, nextChange: number) {
+      if (nextChange !== snapshotUniforms.uChange.value) {
+        // Spells and storm lives are drawn into the snapshots; the cover swing follows on the next update.
+        snapshotUniforms.uChange.value = nextChange
+        uniforms.uCloudSwing.value = coverSwing(seed, time, nextChange)
+        redraw()
+      }
       if (nextCoverage === coverage && nextStorminess === storminess) return
       const visible = (c: number) => (c <= 0 ? -1 : Math.min(1, c / 0.25))
       const reshaped = nextStorminess !== storminess || nextCoverage <= 0 !== coverage <= 0

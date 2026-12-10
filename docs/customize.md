@@ -65,6 +65,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `moisture` | solid | 0.1 to 0.9 |  | Wetter worlds grow forest and jungle. |
 | `cloudCover` | solid | 0 to 1 | yes | Share of the sky under cloud. |
 | `storms` | solid | 0.3 to 3 | yes | Size and number of cyclones. |
+| `weatherChange` | solid | 0 to 2 | yes | How much cloud cover and storms change over time; 0 keeps the weather steady. |
 | `plates` | solid | 4 to 32, whole |  | Number of tectonic plates; the seed decides where they lie. |
 | `ice` | solid | 0 to 1 | yes | Crevassed blue ice on snowfields and frozen seas. |
 | `desert` | solid | 0 to 1 | yes | Dry land as canyons, sand seas and salt flats. |
