@@ -1374,6 +1374,17 @@ window.addEventListener('popstate', () => {
   renderControls()
   changed()
 })
+// A page kept for the back button comes back without a planet: its frames freed their renderers on pagehide.
+// Build the wanted one again in a fresh frame.
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return
+  clearTimeout(buildTimer)
+  cancel()
+  dispose(visible)
+  visible = undefined
+  ready = false
+  rebuild()
+})
 if (startupProblem) status.textContent = `The address held an invalid world (${startupProblem}); showing the default one.`
 renderControls()
 const front = readWizard(location.search)
