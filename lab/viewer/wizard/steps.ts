@@ -140,7 +140,6 @@ const SOLID: Step[] = [
     choices: [
       { id: 'clouds', label: 'Clouds', options: relative('Clear', 'Overcast') },
       { id: 'storms', label: 'Storms', options: relative('Calm', 'Stormy') },
-      { id: 'change', label: 'Change', options: relative('Steady', 'Changeable') },
     ],
   },
   ORBIT,
@@ -212,7 +211,6 @@ const RELATIVE: Record<string, Relative> = {
   air: { key: 'airDensity', by: 0, lower: 0.35, higher: 1.9 },
   clouds: { key: 'cloudCover', by: 0, lower: 0.12, higher: 0.85 },
   storms: { key: 'storms', by: 0, lower: 0.5, higher: 2.2 },
-  change: { key: 'weatherChange', by: 0, lower: 0, higher: 1.8 },
   bands: { key: 'bands', by: 7 },
   contrast: { key: 'contrast', by: 0.3 },
   turbulence: { key: 'turbulence', by: 0, lower: 0.12, higher: 0.95 },

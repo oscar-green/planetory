@@ -218,11 +218,7 @@ export function layerNumbers(id: LayerId, p: Prepared | undefined, world: WorldD
       case 'water':
         return [`basins hold ${world.liquid ?? resolved.style.look.liquid}`, `glacier ice ${(world.ice ?? d.ice).toFixed(2)}`]
       case 'weather':
-        return [
-          `cloud cover ${pct(b.weather.cloudCover)}`,
-          `storminess ${b.weather.storminess.toFixed(2)}`,
-          `weather change ${(world.weatherChange ?? d.weatherChange).toFixed(2)}`,
-        ]
+        return [`cloud cover ${pct(b.weather.cloudCover)}`, `storminess ${b.weather.storminess.toFixed(2)}`]
     }
   } else {
     switch (id) {
