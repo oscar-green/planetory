@@ -34,6 +34,7 @@ const baselineNumbers = new Set([
   'moisture',
   'cloudCover',
   'storms',
+  'weatherChange',
   'plates',
   'airDensity',
   'bands',
