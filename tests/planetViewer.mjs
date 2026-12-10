@@ -278,13 +278,6 @@ export async function run({ browser, origin, artifacts }) {
     await ready()
     expect(new URL(page.url()).searchParams.get('kind')).toBe('ice-giant')
 
-    // Hold to compare swaps in an all-off frame and back.
-    await page.keyboard.down('c')
-    await expect(page.locator('#compare-label')).toBeVisible({ timeout: 300000 })
-    await page.keyboard.up('c')
-    await ready()
-    await expect(page.locator('#compare-label')).toBeHidden()
-
     // Quality tiers and the night framing.
     await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=8&style=lit&view=night&time=300', origin))
     await ready()

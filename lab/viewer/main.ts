@@ -91,7 +91,6 @@ let revision = 0,
   builds = 0,
   sentState = ''
 let state: Settings = readSettings(location.search),
-  comparing = false,
   ready = false,
   disc: { radius: number; zoom: number } | undefined,
   resolved: ResolvedWorld = resolveWorld(state.world),
@@ -166,7 +165,7 @@ function showPreparing(value: boolean) {
 /** The key being prepared, or else the one on screen. */
 const wantedKey = () => preparing?.key ?? visible?.next?.key ?? visible?.key
 function rebuild() {
-  const key = preparationKey(state, comparing)
+  const key = preparationKey(state)
   if (key === (preparing?.key ?? visible?.next?.key)) {
     send()
     return
@@ -179,7 +178,7 @@ function rebuild() {
   }
   showPreparing(true)
   document.body.dataset.build = String(Number(document.body.dataset.build ?? 0) + 1)
-  const query = frameQuery(state, comparing)
+  const query = frameQuery(state)
   if (visible?.query === query) {
     // Only the world differs: the visible frame prepares it on its own renderer, keeping the old planet up meanwhile.
     visible.next = { key, build: ++builds }
@@ -204,7 +203,7 @@ function changed(source?: HTMLElement) {
   resolved = resolveWorld(state.world)
   showWorldName()
   showChanges()
-  const key = preparationKey(state, comparing)
+  const key = preparationKey(state)
   if (key !== wantedKey()) {
     clearTimeout(buildTimer)
     // Cancel immediately, including while a slider is still moving: stale work cannot win a swap.
@@ -1150,48 +1149,10 @@ shareMenu.addEventListener('toggle', () => placeMenu(shareMenu, shareButton))
 
 /* ----------------------------------------------------- header and stage --- */
 
-function compare(value: boolean) {
-  if (comparing === value) return
-  comparing = value
-  clearTimeout(buildTimer)
-  rebuild()
-}
-const compareButton = element('compare')
-compareButton.prepend(icon('compare'))
-compareButton.onpointerdown = event => {
-  if (event.isTrusted) compareButton.setPointerCapture(event.pointerId)
-  compare(true)
-}
-compareButton.onpointerup = () => compare(false)
-compareButton.onpointercancel = () => compare(false)
-compareButton.onkeydown = event => {
-  if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) compare(true)
-}
-compareButton.onkeyup = () => compare(false)
-window.addEventListener('keydown', event => {
-  if (
-    event.code === 'KeyC' &&
-    !event.repeat &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    !(event.target instanceof HTMLInputElement) &&
-    !(event.target instanceof HTMLTextAreaElement)
-  ) {
-    event.preventDefault()
-    compare(true)
-  }
-})
-window.addEventListener('keyup', event => {
-  if (event.code === 'KeyC') compare(false)
-})
-window.addEventListener('blur', () => compare(false))
 const resetButton = element('reset')
 resetButton.prepend(icon('reset'))
 resetButton.onclick = () => {
   state = defaults()
-  comparing = false
-  element('compare-label').hidden = true
   changed(resetButton)
   renderControls()
 }
@@ -1260,9 +1221,8 @@ window.addEventListener('message', event => {
     document.body.dataset.ready = 'true'
     showPreparing(false)
     if (JSON.stringify(gradeDefaults) !== before && (query || subject === 'light')) renderControls()
-    element('compare-label').hidden = !comparing
     element('metrics').textContent = 'Measuring…'
-    status.textContent = comparing ? 'Every feature off · release to restore' : 'Ready'
+    status.textContent = 'Ready'
   }
   if (event.data.error && (preview === preparing || event.data.build === preview.next?.build)) {
     status.textContent = `Preparation failed: ${event.data.error}`
@@ -1302,9 +1262,8 @@ function shown() {
   document.body.dataset.ready = 'true'
   showPreparing(false)
   if (JSON.stringify(gradeDefaults) !== before && (query || subject === 'light')) renderControls()
-  element('compare-label').hidden = !comparing
   element('metrics').textContent = 'Measuring…'
-  status.textContent = comparing ? 'Every feature off · release to restore' : 'Ready'
+  status.textContent = 'Ready'
 }
 
 const gesture = element('gesture'),

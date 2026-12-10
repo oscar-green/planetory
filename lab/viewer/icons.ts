@@ -37,7 +37,6 @@ const PATHS = {
   // Actions
   next: 'M3 10h14M11 4l6 6-6 6',
   prev: 'M17 10H3M9 4l-6 6 6 6',
-  compare: 'M10 2.5v15M3.5 5.5h4v9h-4zM12.5 5.5h4v9h-4z',
   copy: 'M7 7h9.5v9.5H7zM4 13V4h9',
   link: 'M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.9.9M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.9-.9',
   download: 'M10 3v9.5M6 8.5l4 4l4-4M3.5 15v2h13v-2',

@@ -141,7 +141,7 @@ const LIVE_COLORS = new Set<string>(COLOR_FIELDS.filter(f => f.live).map(f => f.
  * What a prepared frame was built from. Two settings with the same key share
  * a frame; live fields travel by message.
  */
-export function preparationKey(s: Settings, compare = false): string {
+export function preparationKey(s: Settings): string {
   const parsed = parseWorld(s.world)
   const world: Record<string, unknown> = { ...parsed }
   for (const key of LIVE_NUMBERS) delete world[key]
@@ -153,17 +153,16 @@ export function preparationKey(s: Settings, compare = false): string {
     world,
     quality: s.quality,
     sky: s.sky,
-    off: compare ? 'all' : s.off,
-    parameters: compare ? {} : s.parameters,
+    off: s.off,
+    parameters: s.parameters,
   })
 }
 
 /** The frame's address: only what shader construction reads from the address bar. */
-export function frameQuery(s: Settings, compare = false): string {
+export function frameQuery(s: Settings): string {
   const q = new URLSearchParams({ lookTuning: '1', quality: s.quality })
   if (!s.sky) q.set('sky', '0')
-  const off = compare ? PLANET_FEATURES.map(f => f.id) : s.off
-  if (off.length) q.set('planetOff', off.join(','))
-  if (!compare) for (const [id, value] of Object.entries(s.parameters)) q.set(`p.${id}`, String(value))
+  if (s.off.length) q.set('planetOff', s.off.join(','))
+  for (const [id, value] of Object.entries(s.parameters)) q.set(`p.${id}`, String(value))
   return q.toString()
 }

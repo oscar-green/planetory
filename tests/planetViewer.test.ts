@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three'
 import { newWorld } from '../src/index.js'
 import { PLANET_FEATURES } from '../lab/viewer/dev.js'
 import { identityOrientation, readOrientation, turnOrientation } from '../lab/viewer/orientation.js'
-import { copySettings, defaults, frameQuery, preparationKey, readSettings, settingsQuery } from '../lab/viewer/settings.js'
+import { copySettings, defaults, preparationKey, readSettings, settingsQuery } from '../lab/viewer/settings.js'
 
 test('viewer settings round-trip through the address bar, naming the world and omitting view defaults', () => {
   // An address without a world opens the wizard, so the editor's address always names one.
@@ -50,7 +50,7 @@ test('copy settings is plain text naming only changed fields', () => {
   )
 })
 
-test('live edits keep the prepared frame; generator edits and compare need a new one', () => {
+test('live edits keep the prepared frame; generator edits need a new one', () => {
   const base = readSettings('?kind=continents&seed=5')
   const key = preparationKey(base)
   for (const live of [
@@ -67,10 +67,6 @@ test('live edits keep the prepared frame; generator edits and compare need a new
     assert.equal(preparationKey(readSettings(`?kind=continents&seed=5&${live}`)), key, live)
   for (const rebuilt of ['seed=6', 'seaLevel=0.6', 'warmth=0.6', 'quality=low', 'off=weather', 'p.snow=0.5', 'sky=0'])
     assert.notEqual(preparationKey(readSettings(`?kind=continents&${rebuilt.startsWith('seed') ? '' : 'seed=5&'}${rebuilt}`)), key, rebuilt)
-  assert.notEqual(preparationKey(base, true), key)
-  const compare = new URLSearchParams(frameQuery({ ...base, parameters: { snow: 0.5 } }, true))
-  assert.equal(compare.get('planetOff'), PLANET_FEATURES.map(f => f.id).join(','))
-  assert.equal(compare.has('p.snow'), false)
   assert.equal(preparationKey({ ...base, time: 9999, zoom: 3, orientation: [0, 1, 0, 0] }), key)
 })
 
