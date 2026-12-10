@@ -62,7 +62,10 @@ export default defineConfig({
       { text: 'Lab', link: '/../lab/planet-viewer.html?kind=continents&seed=7', target: '_self' },
       { text: 'Examples', link: '/examples' },
     ],
-    socialLinks: [{ icon: 'github', link: 'https://github.com/oscar-green/planetory' }],
+    socialLinks: [
+      { icon: 'github', link: 'https://github.com/oscar-green/planetory' },
+      { icon: 'npm', link: 'https://www.npmjs.com/package/planetory' },
+    ],
     sidebar: [
       {
         text: 'Guide',
