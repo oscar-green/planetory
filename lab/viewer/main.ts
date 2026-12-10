@@ -372,6 +372,10 @@ function showChanges() {
       }
     }
   }
+  const hidden = hiddenSubjects().reduce((sum, s) => sum + changes(s), 0)
+  const badge = railMore.querySelector<HTMLElement>('.badge')!
+  badge.hidden = hidden === 0
+  badge.textContent = String(hidden)
 }
 
 /**
@@ -908,6 +912,52 @@ function railTab(s: Subject) {
   }
   return tab
 }
+/** The tabs that do not fit the rail, never the open one, wait under a ⋯ button at its end instead of scrolling. */
+const railMenu = el('div', { class: 'menu', id: 'rail-menu', popover: true, role: 'menu', 'aria-label': 'More subjects' })
+const railMore = button('More', 'more', () => {}, { id: 'rail-more', popovertarget: 'rail-menu', 'aria-haspopup': 'menu' })
+railMore.append(el('em', { class: 'badge', title: 'Changed settings' }))
+document.body.append(railMenu)
+const railRow = () => getComputedStyle(rail).flexDirection === 'row'
+const hiddenSubjects = () => subjects().filter(s => document.getElementById(`tab-${s.id}`)?.hidden)
+function fitRail() {
+  const tabs = [...rail.querySelectorAll<HTMLElement>('[role="tab"]')]
+  const over = () => (railRow() ? rail.scrollWidth > rail.clientWidth : rail.scrollHeight > rail.clientHeight)
+  for (const tab of tabs) tab.hidden = false
+  rail.append(railMore)
+  railMore.hidden = true
+  if (over()) {
+    railMore.hidden = false
+    for (let i = tabs.length - 1; i >= 0 && over(); i--) if (tabs[i].id !== `tab-${subject}`) tabs[i].hidden = true
+  }
+  const rest = hiddenSubjects()
+  railMore.hidden = !rest.length
+  railMenu.replaceChildren(
+    ...rest.map(s => {
+      const item = button(
+        s.title,
+        s.icon,
+        () => {
+          railMenu.hidePopover()
+          openSubject(s.id)
+          document.getElementById(`tab-${s.id}`)?.focus()
+        },
+        { role: 'menuitem' },
+      )
+      item.append(el('em', { class: 'badge', 'data-changes': s.id, title: 'Changed settings' }))
+      return item
+    }),
+  )
+}
+railMenu.addEventListener('toggle', () => {
+  if (railRow()) return placeMenu(railMenu, railMore, true)
+  const box = railMore.getBoundingClientRect()
+  railMenu.style.left = `${box.right + 6}px`
+  railMenu.style.top = `${Math.max(8, box.bottom - railMenu.offsetHeight)}px`
+})
+new ResizeObserver(() => {
+  fitRail()
+  showChanges()
+}).observe(rail)
 /** With a search, only the rows that match stay, under the subjects that hold them. */
 function filterControls() {
   const words = query.toLowerCase().split(/\s+/)
@@ -1053,6 +1103,7 @@ function renderControls() {
   const list = subjects()
   if (!list.some(s => s.id === subject)) subject = 'world'
   rail.replaceChildren(...list.map(railTab))
+  fitRail()
   controls.replaceChildren(...(query ? list : list.filter(s => s.id === subject)).map(subjectPanel))
   controls.setAttribute('aria-labelledby', `tab-${subject}`)
   if (query) filterControls()

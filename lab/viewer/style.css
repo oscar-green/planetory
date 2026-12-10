@@ -140,6 +140,10 @@ h1 a {
   color: var(--faint);
   font-size: 11px;
 }
+.menu .badge {
+  position: static;
+  margin-left: auto;
+}
 .menu .help {
   margin: 4px 6px 2px;
 }
