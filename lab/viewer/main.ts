@@ -287,7 +287,7 @@ const SOLID_SUBJECTS: readonly Subject[] = [
     icon: 'sky',
     numbers: ['cloudCover', 'storms', 'airDensity', 'dust'],
     colours: ['air', 'clouds'],
-    features: ['air', 'limbfix', 'weather', 'cloudlight'],
+    features: ['air', 'limbfix', 'weather', 'cloudlight', 'daily'],
   },
   {
     id: 'night',

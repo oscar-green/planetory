@@ -29,6 +29,12 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     label: 'Sculpted cloud light',
     description: 'Raised cloud tops, billows and cast shadows; needs weather.',
   },
+  {
+    id: 'daily',
+    group: 'Clouds',
+    label: 'Daily cloud cycle',
+    description: 'Afternoon towers over land, dawn fog over cool seas; needs sculpted light.',
+  },
   { id: 'gassim', group: 'Giants', label: 'Flowing gas bands', description: 'Prepared flow folds and mixes the cloud bands.' },
   {
     id: 'gasflow',
