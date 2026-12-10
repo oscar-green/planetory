@@ -29,7 +29,8 @@ ${weatherSimSampling}
 const mat3 CLOUD_TURN=mat3(0.0,0.8,0.6,-0.8,0.36,-0.48,-0.6,-0.48,0.64);
 const mat3 CLOUD_TURN2=CLOUD_TURN*CLOUD_TURN, CLOUD_TURN3=CLOUD_TURN2*CLOUD_TURN;
 const float CLOUD_TOP=0.0055, CLOUD_SHADOW_REACH=0.03, CLOUD_PARALLAX_LIMIT=0.016;
-float cloudThreshold() { return mix(0.59,0.37,uClouds); }
+// The authored cover, swung slowly through cloudier and clearer periods.
+float cloudThreshold() { return mix(0.59,0.37,clamp(uClouds*uCloudSwing,0.0,1.0)); }
 float cloudDetail(vec3 p, float frequency, float footprint) {
   float fade=1.0-smoothstep(0.18,0.65,footprint*frequency);
   return (terrainNoise(p*frequency)-0.5)*fade;
