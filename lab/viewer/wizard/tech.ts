@@ -212,6 +212,10 @@ const SOLID: Partial<Record<StepId, Tech>> = {
         `[Fronts](${W('Weather_front')}), the comma-shaped tails of [lows](${W('Extratropical_cyclone')}) and convective clusters are added to the pattern; clear subtropics (the [horse latitudes](${W('Horse_latitudes')})) are subtracted. Cloud shows where the result passes a threshold set by the cover, per pixel, so a new cover shows on the next frame.`,
       ],
       [
+        'Storm life cycles',
+        `Each storm slot follows a seeded schedule on the clock: a cluster of towers is born, winds up into spiral arms around a clear eye, travels along its track (tropical storms west then poleward, [lows](${W('Extratropical_cyclone')}) east) and fills in. As one dies another is born elsewhere. Each snapshot turns the cloud around a storm by the spin it has built up and carries its core along the track, so the cloud travels with it; a dying storm's swirl is faded out rather than unwound.`,
+      ],
+      [
         'Weather spells',
         `Two broad noise layers, sliding slowly through noise space and carried by the same wind, mark regions thousands of kilometres across that cloud over, peak and clear over several minutes. Building air merges into masses and towers; clearing air thins to streets and breaks up. Ridged cloud runs along the boundaries, like fronts. A seeded swing moves cover and storminess around the chosen values, which stay the average. All of it is keyed to the clock, so it stays a pure function of time.`,
       ],

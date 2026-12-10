@@ -291,7 +291,15 @@ test('the preview has the blueprint’s plates and climate, and a blueprint reus
 
   const base = createBlueprint(solid)
   const strip = (b: ReturnType<typeof createBlueprint>) => ({ ...b, timings: undefined })
-  for (const changed of [choose(solid, 'moons', '3'), { ...solid, axisTilt: 40 }, { ...solid, sunAzimuth: -70 }]) {
+  for (const changed of [
+    choose(solid, 'moons', '3'),
+    { ...solid, axisTilt: 40 },
+    { ...solid, sunAzimuth: -70 },
+    // Weather alone keeps the surface and draws the storms and wind again.
+    { ...solid, cloudCover: 0.8, storms: 2.2 },
+    { ...solid, weatherChange: 0 },
+    { ...solid, weatherChange: 2 },
+  ]) {
     const reused = createBlueprint(changed, { reuse: base })
     assert.deepEqual(strip(reused), strip(createBlueprint(changed)))
   }

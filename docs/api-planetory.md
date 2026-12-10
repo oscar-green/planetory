@@ -200,7 +200,7 @@ function configurePlanetory(value: PlanetoryOptions): void;
 
 ## createBlueprint
 
-The layers of a world as plain data, computed with the renderer's own resolver, generator and seeded streams. Deterministic: one description always gives the same blueprint. `reuse` is a blueprint of a world with the same surface (for example one that differs only in moons, rings, axis tilt, sun or air): its surface layers are taken over instead of recomputed, so the call takes milliseconds. The result then shares those typed arrays with `reuse`. Any other `reuse` is ignored.
+The layers of a world as plain data, computed with the renderer's own resolver, generator and seeded streams. Deterministic: one description always gives the same blueprint. `reuse` is a blueprint of a world with the same surface (for example one that differs only in moons, rings, axis tilt, sun, air or weather): its surface layers are taken over instead of recomputed, so the call takes milliseconds. The result then shares those typed arrays with `reuse`. Any other `reuse` is ignored.
 
 ```ts
 function createBlueprint(input: WorldDescription, options?: {

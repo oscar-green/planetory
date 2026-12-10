@@ -710,6 +710,25 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   const lakes = traceContours({ width: FW, height: FH, channels: 1, data: lakeDepth }, 0.02, { minPoints: 4 })
   lap('rivers')
 
+  const weather = solidWeather(body, storminess, change)
+  lap('weather')
+
+  return {
+    ...common,
+    body: 'solid',
+    seaLevel: sea,
+    landShare,
+    height,
+    coastline,
+    plates: layers.plates,
+    climate: layers.climate,
+    drainage: { rivers: rivers.build(), lakes },
+    weather,
+  }
+}
+
+/** A solid blueprint's weather at clock time 0: the storms, and the wind they and the jets make. */
+function solidWeather(body: PlanetDefinition, storminess: number, change: number): SolidBlueprint['weather'] {
   const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess, 0, [0, 0], change)
   const wind = windGrid(solidWind(body.clouds.seed, storms, cloudSeedOffset(body.clouds.seed)))
   const stormList: BlueprintStorm[] = []
@@ -723,20 +742,7 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
       kind: i < CYCLONE_SLOTS ? 'cyclone' : 'low',
     })
   })
-  lap('weather')
-
-  return {
-    ...common,
-    body: 'solid',
-    seaLevel: sea,
-    landShare,
-    height,
-    coastline,
-    plates: layers.plates,
-    climate: layers.climate,
-    drainage: { rivers: rivers.build(), lakes },
-    weather: { cloudCover: body.clouds.coverage, storminess, storms: stormList, wind },
-  }
+  return { cloudCover: body.clouds.coverage, storminess, storms: stormList, wind }
 }
 
 /** Nearest texel to `at` owned by `plate` among the four around it (an outline vertex sits between owners). */
@@ -878,6 +884,13 @@ function commonOf(resolved: ReturnType<typeof resolveWorld>): Common {
   }
 }
 
+/** True when two resolved solid worlds share everything but their weather: cloud cover, storminess and changing weather. */
+function sameGround(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
+  if (isGasBody(a.body) || isGasBody(b.body)) return false
+  const ground = (body: PlanetDefinition) => JSON.stringify({ ...body, clouds: { ...body.clouds, coverage: 0 } })
+  return ground(a.body) === ground(b.body)
+}
+
 /** True when two resolved worlds build the same surface, weather and bands; only placement, sun, air or companions differ. */
 function sameSurface(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
   return (
@@ -893,8 +906,8 @@ function sameSurface(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof re
  * always gives the same blueprint.
  *
  * `reuse` is a blueprint of a world with the same surface (for example one
- * that differs only in moons, rings, axis tilt, sun or air): its surface
- * layers are taken over instead of recomputed, so the call takes
+ * that differs only in moons, rings, axis tilt, sun, air or weather): its
+ * surface layers are taken over instead of recomputed, so the call takes
  * milliseconds. The result then shares those typed arrays with `reuse`.
  * Any other `reuse` is ignored.
  */
@@ -906,6 +919,13 @@ export function createBlueprint(input: WorldDescription, options: { reuse?: Blue
   const reuse = options.reuse
   if (reuse && sameSurface(resolveWorld(reuse.world), resolved)) {
     const blueprint = { ...reuse, ...common } as Blueprint
+    blueprint.timings.total = Math.round(performance.now() - started)
+    return blueprint
+  }
+  // Only the weather differs: keep the surface and draw the storms and wind again.
+  if (reuse?.body === 'solid' && !isGasBody(body) && sameGround(resolveWorld(reuse.world), resolved)) {
+    const look = resolved.style.look
+    const blueprint = { ...reuse, ...common, weather: solidWeather(body, look.storminess, look.weatherChange) } as Blueprint
     blueprint.timings.total = Math.round(performance.now() - started)
     return blueprint
   }
