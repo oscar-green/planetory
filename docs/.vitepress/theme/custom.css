@@ -94,6 +94,28 @@
   color: var(--vp-c-text-2);
 }
 
+/* The sidebar keeps one width on every screen; the page fills the rest. */
+@media (min-width: 1440px) {
+  .VPSidebar,
+  .VPNavBar.has-sidebar .container > .title {
+    width: var(--vp-sidebar-width) !important;
+  }
+  .VPNavBar.has-sidebar .container > .title {
+    padding-left: 32px !important;
+  }
+  .VPNavBar.has-sidebar .content {
+    padding-right: 32px !important;
+  }
+  .VPNavBar.has-sidebar .content,
+  .VPContent.has-sidebar,
+  .VPLocalNav.has-sidebar {
+    padding-left: var(--vp-sidebar-width) !important;
+  }
+  .VPContent.has-sidebar {
+    padding-right: 0 !important;
+  }
+}
+
 /* -------------------------------------------------------------- sidebar --- */
 
 .VPSidebar .group + .group {
