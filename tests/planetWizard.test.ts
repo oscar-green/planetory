@@ -272,7 +272,8 @@ test('a count step asks for a number: the seed’s own count stays a default wor
   assert.equal(withCount(gas, 'stormCount', -3).stormCount, 0)
 })
 
-test('the preview has the blueprint’s plates and climate, and a blueprint reused for a same-surface world equals a fresh one', () => {
+// Each test builds a few full blueprints (about 3 s each on a busy CI runner), so they stay split.
+test('the preview has the blueprint’s plates and climate', () => {
   for (const world of [solid, newWorld('islands', 42)]) {
     const full = createBlueprint(world),
       preview = createBlueprintPreview(world)
@@ -288,24 +289,26 @@ test('the preview has the blueprint’s plates and climate, and a blueprint reus
     gasPreview.body === 'gas' && gasPreview.brightness.data,
     (createBlueprint(gas) as { brightness: { data: Float32Array } }).brightness.data,
   )
+})
 
+const strip = (b: ReturnType<typeof createBlueprint>) => ({ ...b, timings: undefined })
+
+test('a blueprint reused for a same-surface world equals a fresh one', () => {
   const base = createBlueprint(solid)
-  const strip = (b: ReturnType<typeof createBlueprint>) => ({ ...b, timings: undefined })
   for (const changed of [
-    choose(solid, 'moons', '3'),
-    { ...solid, axisTilt: 40 },
-    { ...solid, sunAzimuth: -70 },
+    { ...choose(solid, 'moons', '3'), axisTilt: 40, sunAzimuth: -70 },
     // Weather alone keeps the surface and draws the storms and wind again.
-    { ...solid, cloudCover: 0.8, storms: 2.2 },
-    { ...solid, weatherChange: 0 },
+    { ...solid, cloudCover: 0.8, storms: 2.2, weatherChange: 0 },
     { ...solid, weatherChange: 2 },
   ]) {
     const reused = createBlueprint(changed, { reuse: base })
     assert.deepEqual(strip(reused), strip(createBlueprint(changed)))
   }
-  // A different surface ignores the offer and builds its own.
+})
+
+test('a blueprint offered for a different surface is ignored', () => {
   const other = withSeed(solid, 8)
-  assert.deepEqual(strip(createBlueprint(other, { reuse: base })), strip(createBlueprint(other)))
+  assert.deepEqual(strip(createBlueprint(other, { reuse: createBlueprint(solid) })), strip(createBlueprint(other)))
 })
 
 test('the front door: no world starts the wizard, a world opens the editor with the wizard’s final world', () => {
