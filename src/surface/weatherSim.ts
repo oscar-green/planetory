@@ -297,9 +297,11 @@ vec4 stormShapes(vec3 w) {
     // one: its comma head, with a dry slot wrapping in behind.
     float count=i<${CYCLONE_SLOTS}?2.0:1.0;
     float spiral=0.5+0.5*cos(count*(angle-hemisphere*uStormLife[i].w)+hemisphere*5.5*log(d+0.08));
-    arms+=reach*(spiral-0.45)*smoothstep(0.3,0.9,d)*strength;
+    arms+=reach*(spiral-0.45)*smoothstep(0.3,0.9,d)*strength*count;
+    // Sinking air clears a ring round a cyclone, so it stands out from the tropical cloud.
+    if(i<${CYCLONE_SLOTS}) arms-=0.4*strength*exp(-sq((d-2.3)/0.7));
     // A dense overcast gathers round a cyclone's core; a low stays a comma.
-    storm=max(storm,reach*strength+(i<${CYCLONE_SLOTS}?3.0*exp(-d2*1.2)*strength:0.0));
+    storm=max(storm,reach*strength+(i<${CYCLONE_SLOTS}?2.0*exp(-d2*2.2)*strength:0.0));
     // A cyclone clears an eye once its arms have wound up; soft-edged, as a hard one prints the texel grid when magnified.
     if(i<${CYCLONE_SLOTS}) eye=max(eye,exp(-d2*60.0)*smoothstep(0.4,1.0,uStormLife[i].w)*smoothstep(0.3,0.7,grown));
   }
