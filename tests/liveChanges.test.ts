@@ -13,6 +13,7 @@ const liveNumbers = new Set([
   'lightning',
   'cloudCover',
   'storms',
+  'weatherChange',
   'shallowGlow',
   'airDensity',
   'streaks',

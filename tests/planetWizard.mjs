@@ -511,7 +511,7 @@ export async function run({ browser, origin, artifacts }) {
     await page.goForward()
     await expect(page.locator('#wizard')).toBeVisible()
     // Skipping is always possible.
-    await page.locator('#wizard').getByRole('button', { name: 'Skip to editor' }).click()
+    await page.locator('#wizard').getByRole('button', { name: 'Skip to lab' }).click()
     await expect(page.locator('#wizard')).toBeHidden()
     await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 120000 })
 

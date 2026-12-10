@@ -420,6 +420,11 @@ footer {
 footer span {
   margin-right: auto;
 }
+.icon-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
 footer .maker {
   display: inline-flex;
   align-items: center;

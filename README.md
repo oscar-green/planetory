@@ -2,7 +2,7 @@
 
 Procedural planets for three.js. Customize terrain, oceans, air, weather, moons and rings.
 
-**[Live builder](https://planetory.ogre.se) · [Docs](https://planetory.ogre.se/docs/) · [Examples](https://planetory.ogre.se/docs/examples)**
+**[Builder](https://planetory.ogre.se/lab/planet-viewer.html) · [Lab](https://planetory.ogre.se/lab/planet-viewer.html?kind=continents&seed=7) · [Docs](https://planetory.ogre.se/docs/) · [Examples](https://planetory.ogre.se/docs/examples) · [npm](https://www.npmjs.com/package/planetory)**
 
 ![A generated planet: city lights on the night side, clouds and continents in daylight](https://planetory.ogre.se/og.jpg)
 

@@ -157,7 +157,7 @@ export async function checkDocs(browser, origin, suffix) {
       'href',
       /\/lab\/planet-viewer\.html$/,
     )
-    await expect(page.locator('header').getByRole('link', { name: 'Editor', exact: true })).toHaveAttribute('href', /kind=continents/)
+    await expect(page.locator('header').getByRole('link', { name: 'Lab', exact: true })).toHaveAttribute('href', /kind=continents/)
     await expect(page.locator('.VPSidebar').getByRole('link', { name: 'Save and load', exact: true })).toBeVisible()
     await expect(page.locator('.VPSidebar').getByText('Internals')).toHaveCount(0)
     if (name === 'index') {

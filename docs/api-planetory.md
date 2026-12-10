@@ -290,7 +290,7 @@ Values: [src/world.ts](../src/world.ts).
 
 ## NumberField
 
-A numeric field. `live` fields change uniforms or companions only; others re-prepare the planet. `unit` is how the viewer shows the number.
+A numeric field. `live` fields change uniforms or companions only; others re-prepare the planet. `unit` is how the lab shows the number.
 
 ```ts
 type NumberField = Readonly<{

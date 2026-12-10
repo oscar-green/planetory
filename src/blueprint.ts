@@ -635,7 +635,7 @@ function platesAndClimate(plan: TerrainPlan, sea: number, lap: (name: string) =>
   }
 }
 
-function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number): SolidBlueprint {
+function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number, change: number): SolidBlueprint {
   const timings = common.timings
   let mark = performance.now()
   const lap = (name: string) => {
@@ -710,7 +710,7 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   const lakes = traceContours({ width: FW, height: FH, channels: 1, data: lakeDepth }, 0.02, { minPoints: 4 })
   lap('rivers')
 
-  const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess)
+  const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess, 0, [0, 0], change)
   const wind = windGrid(solidWind(body.clouds.seed, storms, cloudSeedOffset(body.clouds.seed)))
   const stormList: BlueprintStorm[] = []
   storms.centres.forEach((s, i) => {
@@ -880,7 +880,11 @@ function commonOf(resolved: ReturnType<typeof resolveWorld>): Common {
 
 /** True when two resolved worlds build the same surface, weather and bands; only placement, sun, air or companions differ. */
 function sameSurface(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
-  return JSON.stringify(a.body) === JSON.stringify(b.body) && a.style.look.storminess === b.style.look.storminess
+  return (
+    JSON.stringify(a.body) === JSON.stringify(b.body) &&
+    a.style.look.storminess === b.style.look.storminess &&
+    a.style.look.weatherChange === b.style.look.weatherChange
+  )
 }
 
 /**
@@ -905,7 +909,9 @@ export function createBlueprint(input: WorldDescription, options: { reuse?: Blue
     blueprint.timings.total = Math.round(performance.now() - started)
     return blueprint
   }
-  const blueprint = isGasBody(body) ? gasBlueprint(common, body) : solidBlueprint(common, body, resolved.style.look.storminess)
+  const blueprint = isGasBody(body)
+    ? gasBlueprint(common, body)
+    : solidBlueprint(common, body, resolved.style.look.storminess, resolved.style.look.weatherChange)
   blueprint.timings.total = Math.round(performance.now() - started)
   return blueprint
 }

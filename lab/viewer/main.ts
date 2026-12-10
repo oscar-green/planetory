@@ -285,7 +285,7 @@ const SOLID_SUBJECTS: readonly Subject[] = [
     id: 'sky',
     title: 'Sky',
     icon: 'sky',
-    numbers: ['cloudCover', 'storms', 'airDensity', 'dust'],
+    numbers: ['cloudCover', 'storms', 'weatherChange', 'airDensity', 'dust'],
     colours: ['air', 'clouds'],
     features: ['air', 'limbfix', 'weather', 'cloudlight'],
   },
@@ -359,17 +359,14 @@ function resetSubject(s: Subject) {
     true,
   )
 }
-/** The changed counts, on the rail and beside each subject's title. */
+/** The changed count beside each subject's title, on its reset chip. */
 function showChanges() {
   for (const s of subjects()) {
     const count = changes(s)
     for (const node of document.querySelectorAll<HTMLElement>(`[data-changes="${s.id}"]`)) {
       node.hidden = count === 0
-      if (node.classList.contains('badge')) node.textContent = String(count)
-      else {
-        node.querySelector('span')!.textContent = `${count} changed`
-        node.setAttribute('aria-label', `Reset ${s.title.toLowerCase()}: ${count} changed`)
-      }
+      node.querySelector('span')!.textContent = `${count} changed`
+      node.setAttribute('aria-label', `Reset ${s.title.toLowerCase()}: ${count} changed`)
     }
   }
 }
@@ -895,7 +892,6 @@ function railTab(s: Subject) {
     },
     icon(s.icon),
     el('span', { text: s.title }),
-    el('em', { class: 'badge', 'data-changes': s.id, title: 'Changed settings' }),
   )
   tab.onclick = () => openSubject(s.id)
   tab.onkeydown = event => {
@@ -908,6 +904,45 @@ function railTab(s: Subject) {
   }
   return tab
 }
+/** The tabs that do not fit the rail, never the open one, wait under a ⋯ button at its end instead of scrolling. */
+const railMenu = el('div', { class: 'menu', id: 'rail-menu', popover: true, role: 'menu', 'aria-label': 'More subjects' })
+const railMore = button('More', 'more', () => {}, { id: 'rail-more', popovertarget: 'rail-menu', 'aria-haspopup': 'menu' })
+document.body.append(railMenu)
+const railRow = () => getComputedStyle(rail).flexDirection === 'row'
+function fitRail() {
+  const tabs = [...rail.querySelectorAll<HTMLElement>('[role="tab"]')]
+  const over = () => (railRow() ? rail.scrollWidth > rail.clientWidth : rail.scrollHeight > rail.clientHeight)
+  for (const tab of tabs) tab.hidden = false
+  rail.append(railMore)
+  railMore.hidden = true
+  if (over()) {
+    railMore.hidden = false
+    for (let i = tabs.length - 1; i >= 0 && over(); i--) if (tabs[i].id !== `tab-${subject}`) tabs[i].hidden = true
+  }
+  const rest = subjects().filter(s => document.getElementById(`tab-${s.id}`)?.hidden)
+  railMore.hidden = !rest.length
+  railMenu.replaceChildren(
+    ...rest.map(s => {
+      return button(
+        s.title,
+        s.icon,
+        () => {
+          railMenu.hidePopover()
+          openSubject(s.id)
+          document.getElementById(`tab-${s.id}`)?.focus()
+        },
+        { role: 'menuitem' },
+      )
+    }),
+  )
+}
+railMenu.addEventListener('toggle', () => {
+  if (railRow()) return placeMenu(railMenu, railMore, true)
+  const box = railMore.getBoundingClientRect()
+  railMenu.style.left = `${box.right + 6}px`
+  railMenu.style.top = `${Math.max(8, box.bottom - railMenu.offsetHeight)}px`
+})
+new ResizeObserver(fitRail).observe(rail)
 /** With a search, only the rows that match stay, under the subjects that hold them. */
 function filterControls() {
   const words = query.toLowerCase().split(/\s+/)
@@ -1053,6 +1088,7 @@ function renderControls() {
   const list = subjects()
   if (!list.some(s => s.id === subject)) subject = 'world'
   rail.replaceChildren(...list.map(railTab))
+  fitRail()
   controls.replaceChildren(...(query ? list : list.filter(s => s.id === subject)).map(subjectPanel))
   controls.setAttribute('aria-labelledby', `tab-${subject}`)
   if (query) filterControls()

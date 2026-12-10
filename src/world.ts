@@ -43,7 +43,7 @@ export type WorldDescription = {
 type Applies = 'solid' | 'gas' | 'any'
 /**
  * A numeric field. `live` fields change uniforms or companions only; others
- * re-prepare the planet. `unit` is how the viewer shows the number.
+ * re-prepare the planet. `unit` is how the lab shows the number.
  */
 export type NumberField = Readonly<{
   key: string
@@ -113,6 +113,17 @@ export const NUMBER_FIELDS = [
     applies: 'solid',
     min: 0.3,
     max: 3,
+    step: 0.05,
+    live: true,
+  },
+  {
+    key: 'weatherChange',
+    label: 'Changing weather',
+    help: 'How much cloud cover and storms change over time; 0 keeps the weather steady.',
+    group: 'climate',
+    applies: 'solid',
+    min: 0,
+    max: 2,
     step: 0.05,
     live: true,
   },
