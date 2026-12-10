@@ -209,7 +209,11 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Sources and coverage',
-        `[Fronts](${W('Weather_front')}), the comma-shaped tails of [lows](${W('Extratropical_cyclone')}) and convective clusters are added to the pattern; clear subtropics (the [horse latitudes](${W('Horse_latitudes')})) are subtracted. Cloud shows where the result passes a threshold set by the cover.`,
+        `[Fronts](${W('Weather_front')}), the comma-shaped tails of [lows](${W('Extratropical_cyclone')}) and convective clusters are added to the pattern; clear subtropics (the [horse latitudes](${W('Horse_latitudes')})) are subtracted. Cloud shows where the result passes a threshold set by the cover, per pixel, so a new cover shows on the next frame.`,
+      ],
+      [
+        'Weather spells',
+        `Two broad noise layers, sliding slowly through noise space and carried by the same wind, mark regions thousands of kilometres across that cloud over, peak and clear over several minutes. Building air merges into masses and towers; clearing air thins to streets and breaks up. Ridged cloud runs along the boundaries, like fronts. A seeded swing moves cover and storminess around the chosen values, which stay the average. All of it is keyed to the clock, so it stays a pure function of time.`,
       ],
     ],
   },

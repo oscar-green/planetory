@@ -14,7 +14,7 @@ Procedural planets for three.js. Customize terrain, oceans, air, weather, moons 
 </p>
 
 - **A whole world from a seed.** Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers.
-- **Air and weather.** Atmospheric scattering, drifting clouds, storms, lightning and city lights at night.
+- **Air and weather.** Atmospheric scattering, clouds that drift and change, storms, lightning and city lights at night.
 - **Giants, moons and rings.** Gas giants with folded bands and storms. Moons and rings cast shadows.
 - **Lives in your scene.** Your renderer, camera, depth buffer and post-processing keep working.
 - **Change it while it runs.** Colours, light, air, clouds, moons and rings change in place.

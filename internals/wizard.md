@@ -157,6 +157,8 @@ exactly, and lines on screen never lose opacity.
   orbit, size and phase), ring bands (by edges and opacity), cloud cover and
   storminess. Cover thickens or thins the cloud in place; storms grow, shrink,
   appear from a point and vanish into one.
+- Changing weather has no drawing of its own: the sketch is the sky at clock
+  zero, and spells and storm lives show on the planet at the reveal.
 - Fields both worlds have (height above sea, relief, temperature, biome
   weights, sea ice, plate regions, cloud potential, gas brightness) blend texel
   by texel once the target's sketch is there (a few frames after the click),
