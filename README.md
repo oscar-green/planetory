@@ -17,7 +17,7 @@ Procedural planets for three.js. Customize terrain, oceans, air, weather, moons 
 - **Air and weather.** Atmospheric scattering, drifting clouds, storms, lightning and city lights at night.
 - **Giants, moons and rings.** Gas giants with folded bands and storms. Moons and rings cast shadows.
 - **Lives in your scene.** Your renderer, camera, depth buffer and post-processing keep working.
-- **Change it while it runs.** Colours, weather, light, moons and rings change in place.
+- **Change it while it runs.** Colours, light, air, lightning, moons and rings change in place.
 - **The planet as data.** Read height, plates and climate, or generate terrain in Node without drawing.
 
 ## Install
