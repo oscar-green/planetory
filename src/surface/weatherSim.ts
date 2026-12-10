@@ -31,6 +31,8 @@ export const WEATHER_SIZE = 384
 /** Wind is stored as RGBA8 on every device: speeds within +-WIND_RANGE radians per cycle. */
 const WIND_RANGE = 1.5
 const LOWS_PER_HEMISPHERE = 7
+/** Wall-clock milliseconds a live cover or storminess edit takes to grow or shrink the storms. */
+const RESTYLE_MS = 700
 export const STORM_SLOTS = CYCLONE_SLOTS + 2 * LOWS_PER_HEMISPHERE
 
 /**
@@ -276,11 +278,15 @@ export function createWeatherSim(options: {
 }) {
   const { seed } = options
   const camera = new THREE.OrthographicCamera()
-  const layout = weatherStorms(seed, options.coverage, options.storminess)
+  let layout = weatherStorms(seed, options.coverage, options.storminess),
+    coverage = options.coverage,
+    storminess = options.storminess
   const stormUniforms = {
     uStorms: { value: layout.centres.map(c => new THREE.Vector4(...c)) },
-    uStormStrength: { value: layout.strength },
+    uStormStrength: { value: [...layout.strength] },
   }
+  /** A live edit in progress: storms ease from these radii and strengths to the layout's. */
+  let easing: { from: THREE.Vector4[]; strength: number[]; start: number } | undefined
   const target = (size: number, format: THREE.PixelFormat, mipmaps: boolean) => {
     const value = new THREE.WebGLCubeRenderTarget(size, {
       type: THREE.UnsignedByteType,
@@ -344,10 +350,30 @@ export function createWeatherSim(options: {
   let disposed = false
   let preparation: ReturnType<typeof createFramePreparation> | undefined
   let pending: Promise<void> | undefined
-  const invalidate = () => {
-    preparation?.cancel()
+  /** Forget every drawn face; the next render or a running preparation draws them again. */
+  const redraw = () => {
     velocityFaces = 0
     for (const slot of slots) slot.index = Number.NaN
+  }
+  const invalidate = () => {
+    preparation?.cancel()
+    redraw()
+  }
+  /** Moves the storms one step along a live edit. Slots keep their seeded centres, so storms grow and shrink in place. */
+  function ease(now: number) {
+    if (!easing) return
+    const t = Math.min(1, (now - easing.start) / RESTYLE_MS),
+      k = t * t * (3 - 2 * t)
+    stormUniforms.uStorms.value.forEach((storm, i) => {
+      const from = easing!.from[i],
+        to = layout.centres[i]
+      // A storm that appears or vanishes grows from, or shrinks to, the centre it has on the other side.
+      const centre = from.w === 0 ? to : to[3] === 0 ? from.toArray() : to
+      storm.set(centre[0], centre[1], centre[2], from.w + (to[3] - from.w) * k)
+      stormUniforms.uStormStrength.value[i] = easing!.strength[i] + (layout.strength[i] - easing!.strength[i]) * k
+    })
+    redraw()
+    if (t >= 1) easing = undefined
   }
 
   function drawFace(
@@ -442,6 +468,25 @@ export function createWeatherSim(options: {
     },
     setTime(value: number) {
       if (Number.isFinite(value)) time = value
+      ease(performance.now())
+    },
+    /** A live cover or storminess edit: storms ease to the new layout over a moment and the shown snapshots are drawn again. */
+    restyle(nextCoverage: number, nextStorminess: number) {
+      if (nextCoverage === coverage && nextStorminess === storminess) return
+      const visible = (c: number) => (c <= 0 ? -1 : Math.min(1, c / 0.25))
+      const reshaped = nextStorminess !== storminess || nextCoverage <= 0 !== coverage <= 0
+      if (visible(nextCoverage) !== visible(coverage)) redraw()
+      coverage = nextCoverage
+      storminess = nextStorminess
+      snapshotUniforms.uClouds.value = coverage
+      if (!reshaped) return
+      layout = weatherStorms(seed, coverage, storminess)
+      easing = {
+        from: stormUniforms.uStorms.value.map(v => v.clone()),
+        strength: [...stormUniforms.uStormStrength.value],
+        start: performance.now(),
+      }
+      ease(easing.start)
     },
     /** Runs before each planet draw: completes the two shown snapshots and
      * prepares one face of the next. */

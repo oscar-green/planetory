@@ -103,7 +103,7 @@ export const NUMBER_FIELDS = [
     min: 0,
     max: 1,
     step: 0.01,
-    live: false,
+    live: true,
   },
   {
     key: 'storms',
@@ -114,7 +114,7 @@ export const NUMBER_FIELDS = [
     min: 0.3,
     max: 3,
     step: 0.05,
-    live: false,
+    live: true,
   },
   {
     key: 'plates',

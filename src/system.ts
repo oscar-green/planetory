@@ -147,7 +147,7 @@ export type PlanetSystem = {
    */
   canApply(next: WorldDescription): boolean
   /**
-   * Show a world that canApply accepts: colours, light, air, lightning, moons and rings change in place.
+   * Show a world that canApply accepts: colours, light, air, clouds, moons and rings change in place.
    * A new spin speed keeps the planet's current turn and changes only how fast it turns from here.
    * A new air colour or density settles a moment later, once a worker has built its scattering tables.
    */

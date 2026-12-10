@@ -11,6 +11,8 @@ const liveNumbers = new Set([
   'cityClustering',
   'lava',
   'lightning',
+  'cloudCover',
+  'storms',
   'shallowGlow',
   'airDensity',
   'streaks',

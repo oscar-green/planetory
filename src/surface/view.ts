@@ -251,6 +251,9 @@ export function createSurfaceView(
       // One line per presentation input, each setting what construction sets from the same body and style.
       if (!isGasBody(next)) {
         if (isGasBody(body)) return
+        uniforms.uClouds.value = next.clouds.coverage
+        uniforms.uCyclones.value = cyclones(next.clouds.seed, next.clouds.coverage, style.look.storminess).map(c => new THREE.Vector4(...c))
+        weatherSim?.restyle(next.clouds.coverage, style.look.storminess)
         uniforms.uOcean.value.set(next.palette.ocean)
         setBiomePalette(biomeDetail!.uBiomePalette.value, next)
         uniforms.uSnow.value.set(next.palette.snow)
