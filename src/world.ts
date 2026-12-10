@@ -43,7 +43,7 @@ export type WorldDescription = {
 type Applies = 'solid' | 'gas' | 'any'
 /**
  * A numeric field. `live` fields change uniforms or companions only; others
- * re-prepare the planet. `unit` is how the viewer shows the number.
+ * re-prepare the planet. `unit` is how the lab shows the number.
  */
 export type NumberField = Readonly<{
   key: string

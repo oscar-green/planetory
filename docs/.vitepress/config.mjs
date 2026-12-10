@@ -32,7 +32,7 @@ export default defineConfig({
     logoLink: { link: '/../', target: '_self' },
     nav: [
       { text: 'Builder', link: '/../lab/planet-viewer.html', target: '_self' },
-      { text: 'Editor', link: '/../lab/planet-viewer.html?kind=continents&seed=7', target: '_self' },
+      { text: 'Lab', link: '/../lab/planet-viewer.html?kind=continents&seed=7', target: '_self' },
       { text: 'Examples', link: '/examples' },
     ],
     socialLinks: [{ icon: 'github', link: 'https://github.com/oscar-green/planetory' }],

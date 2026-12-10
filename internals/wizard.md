@@ -30,7 +30,7 @@ The name in the lab's and the guide's header links back to `/`.
 `/lab/planet-viewer.html` opens the wizard.
 A world in the address opens the editor. `wizard=<step>` opens a shared step; invalid worlds or unavailable steps
 start at the first step. The editor's **New planet** button keeps the kind and
-chooses a new seed. **All layers** and **Skip to editor** remain available.
+chooses a new seed. **All layers** and **Skip to lab** remain available.
 
 Solid steps cover seed, plates, terrain, climate, water, axis, air, weather,
 companions and all layers. Gas steps cover seed, bands, flow, storms, axis, companions

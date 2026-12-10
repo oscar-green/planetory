@@ -248,10 +248,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     'aria-label': 'All layers',
     title: 'Every layer as a stack of map sheets',
   })
-  const skipButton = button('Skip to editor', 'next', () => leave(), {
+  const skipButton = button('Skip to lab', 'next', () => leave(), {
     class: 'wz-skip',
-    'aria-label': 'Skip to editor',
-    title: 'Open this planet in the editor now',
+    'aria-label': 'Skip to lab',
+    title: 'Open this planet in the lab now',
   })
   const head = el(
     'header',
