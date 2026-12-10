@@ -6,7 +6,7 @@ import { generateSurfaceField } from './generator/surfaceField.js'
 import { Batch, biomeWeights, iceCover, placePoints, plateOwner, surface, terrainPlan, type TerrainPlan } from './generator/tectonic.js'
 import type { Direction } from './generator/topology.js'
 import { airOptics } from './surface/airTables.js'
-import { cloudSeedOffset } from './surface/clouds.js'
+import { CYCLONE_SLOTS, cloudSeedOffset } from './surface/clouds.js'
 import { scalarPixels, DETAIL_NOISE_SIZE } from './surface/detailNoise.js'
 import { buildDrainage } from './surface/landMaps.js'
 import { weatherStorms } from './surface/weatherSim.js'
@@ -473,7 +473,7 @@ function latticeNoise(p: Direction) {
   return lerp(plane(iz), plane(iz + 1), fz)
 }
 
-/** The weather simulation's wind (weatherSim.ts velocityFragment) on the CPU, at clock time 0. */
+/** The weather simulation's whole wind (weatherSim.ts velocityFragment, storms included) on the CPU, at clock time 0. */
 function solidWind(seed: number, storms: ReturnType<typeof weatherStorms>, cloudSeed: readonly [number, number, number]) {
   const stream = (w: Direction) =>
     latticeNoise([w[0] * 1.8 + cloudSeed[0] * 0.37, w[1] * 1.8 + cloudSeed[1] * 0.37, w[2] * 1.8 + cloudSeed[2] * 0.37]) +
@@ -635,7 +635,7 @@ function platesAndClimate(plan: TerrainPlan, sea: number, lap: (name: string) =>
   }
 }
 
-function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number): SolidBlueprint {
+function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number, change: number): SolidBlueprint {
   const timings = common.timings
   let mark = performance.now()
   const lap = (name: string) => {
@@ -710,17 +710,17 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   const lakes = traceContours({ width: FW, height: FH, channels: 1, data: lakeDepth }, 0.02, { minPoints: 4 })
   lap('rivers')
 
-  const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess)
+  const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess, 0, [0, 0], change)
   const wind = windGrid(solidWind(body.clouds.seed, storms, cloudSeedOffset(body.clouds.seed)))
   const stormList: BlueprintStorm[] = []
   storms.centres.forEach((s, i) => {
-    if (s[3] === 0) return
+    if (s[3] === 0 || storms.strength[i] === 0) return
     stormList.push({
       centre: [s[0], s[1], s[2]],
       radius: Math.abs(s[3]),
       turn: s[3] > 0 ? 1 : -1,
       strength: storms.strength[i],
-      kind: storms.strength[i] === 1 ? 'cyclone' : 'low',
+      kind: i < CYCLONE_SLOTS ? 'cyclone' : 'low',
     })
   })
   lap('weather')
@@ -880,7 +880,11 @@ function commonOf(resolved: ReturnType<typeof resolveWorld>): Common {
 
 /** True when two resolved worlds build the same surface, weather and bands; only placement, sun, air or companions differ. */
 function sameSurface(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
-  return JSON.stringify(a.body) === JSON.stringify(b.body) && a.style.look.storminess === b.style.look.storminess
+  return (
+    JSON.stringify(a.body) === JSON.stringify(b.body) &&
+    a.style.look.storminess === b.style.look.storminess &&
+    a.style.look.weatherChange === b.style.look.weatherChange
+  )
 }
 
 /**
@@ -905,7 +909,9 @@ export function createBlueprint(input: WorldDescription, options: { reuse?: Blue
     blueprint.timings.total = Math.round(performance.now() - started)
     return blueprint
   }
-  const blueprint = isGasBody(body) ? gasBlueprint(common, body) : solidBlueprint(common, body, resolved.style.look.storminess)
+  const blueprint = isGasBody(body)
+    ? gasBlueprint(common, body)
+    : solidBlueprint(common, body, resolved.style.look.storminess, resolved.style.look.weatherChange)
   blueprint.timings.total = Math.round(performance.now() - started)
   return blueprint
 }
