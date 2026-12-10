@@ -270,7 +270,7 @@ const MOONS: Subject = {
   features: [],
 }
 const SOLID_SUBJECTS: readonly Subject[] = [
-  { id: 'world', title: 'World', icon: 'world', numbers: ['spin', 'axisTilt'], colours: [], features: ['cost'] },
+  { id: 'world', title: 'World', icon: 'world', numbers: ['spin', 'axisTilt'], colours: [], features: [] },
   { id: 'climate', title: 'Climate', icon: 'climate', numbers: ['warmth', 'moisture', 'ice'], colours: ['snow'], features: [] },
   {
     id: 'land',

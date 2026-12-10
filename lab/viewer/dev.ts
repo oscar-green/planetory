@@ -43,5 +43,4 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     label: 'Night-side light',
     description: 'Shows any city lights, lightning, lava, glowing shallows or heat glow the world has.',
   },
-  { id: 'cost', group: 'Performance', label: 'Efficient sampling', description: 'Less shader work for the same world.' },
 ]
