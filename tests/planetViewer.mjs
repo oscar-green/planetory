@@ -97,7 +97,7 @@ export async function run({ browser, origin, artifacts }) {
     // A subject counts what was changed in it, and its reset puts that back.
     await openSubject('land')
     await setRange('#field-desert', 0.4)
-    await expect(page.locator('#tab-land .badge')).toHaveText('1')
+    await expect(page.locator('#reset-land')).toHaveText('1 changed')
     // A description opens from its (i) only: on hover, and pinned by a click.
     const about = page.getByRole('button', { name: 'About desert' })
     await page.locator('#field-desert').hover()
@@ -111,7 +111,7 @@ export async function run({ browser, origin, artifacts }) {
     await page.locator('#tab-land').hover()
     await expect(page.locator('#field-desert-help')).toBeHidden()
     await page.getByRole('button', { name: 'Reset land' }).click()
-    await expect(page.locator('#tab-land .badge')).toBeHidden()
+    await expect(page.locator('#reset-land')).toBeHidden()
     await expect.poll(() => new URL(page.url()).searchParams.has('desert')).toBe(false)
     // Search gathers matching settings from every subject; Escape returns to the open one.
     await page.locator('#find').fill('cloud cover')
