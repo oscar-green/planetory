@@ -7,10 +7,10 @@ Procedural planets for three.js. Customize terrain, oceans, air, weather, moons 
 ![A generated planet: city lights on the night side, clouds and continents in daylight](https://planetory.ogre.se/og.jpg)
 
 <p align="center">
-  <img src="lab/landing/islands.webp" width="24%" alt="A blue planet scattered with green islands" />
-  <img src="lab/landing/desert.webp" width="24%" alt="An orange desert planet with dark basins and glowing lava" />
-  <img src="lab/landing/alien.webp" width="24%" alt="A planet with violet vegetation under a purple sky" />
-  <img src="lab/landing/rings.webp" width="24%" alt="A tan banded gas giant with a wide ring" />
+  <img src="https://planetory.ogre.se/assets/islands-mDYLSEYn.webp" width="24%" alt="A blue planet scattered with green islands" />
+  <img src="https://planetory.ogre.se/assets/desert-BnGZn8XI.webp" width="24%" alt="An orange desert planet with dark basins and glowing lava" />
+  <img src="https://planetory.ogre.se/assets/alien-DdGEozWt.webp" width="24%" alt="A planet with violet vegetation under a purple sky" />
+  <img src="https://planetory.ogre.se/assets/rings-DS0DUOaV.webp" width="24%" alt="A tan banded gas giant with a wide ring" />
 </p>
 
 - **A whole world from a seed.** Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers.
