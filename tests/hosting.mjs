@@ -33,8 +33,9 @@ try {
   assert.deepEqual(errors, [])
   for (const [kind, counts] of Object.entries(report.arrival)) {
     assert.ok(counts.first <= counts.max, `${kind} arrival baked more than an ordinary frame: ${JSON.stringify(counts)}`)
+    // Weather steps: one cube pass on solid worlds; on gas giants one compose and one resolve every 12.5 s.
     assert.ok(
-      counts.max - counts.min <= (kind === 'continents' ? 1 : 0),
+      counts.max - counts.min <= (kind === 'continents' ? 1 : 2),
       `${kind} simulation exceeded its per-draw budget: ${JSON.stringify(counts)}`,
     )
   }

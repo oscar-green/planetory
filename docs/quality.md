@@ -2,9 +2,9 @@
 
 Pass `quality: 'low'`, `'medium'` or `'high'` to `createPlanetSystem`. The default is `'medium'`.
 
-- Low: no bloom, river lines, terrain shadows or fine gas streaks.
+- Low: no bloom, river lines, terrain shadows, fine gas streaks or extra gas detail close up.
 - Medium: adds those, with more detail and a denser sky.
-- High: more detail again, plus gas drift.
+- High: more detail again.
 
 Geography and weather are identical on every quality. So is the time spent generating terrain. Quality changes only what the GPU draws.
 
