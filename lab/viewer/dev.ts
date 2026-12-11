@@ -54,12 +54,6 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     description: 'Puffy domes, thickness-graded opacity, tops shaded toward the sun, per-puff shadows; less smear. Needs sculpted light.',
   },
   {
-    id: 'cirrus',
-    group: 'Clouds',
-    label: 'Cirrus veil',
-    description: 'A thin, fibrous high layer round large systems; needs sculpted light.',
-  },
-  {
     id: 'cloudfine',
     group: 'Clouds',
     label: 'Fine cumulus (high)',

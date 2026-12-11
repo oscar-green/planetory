@@ -16,8 +16,7 @@ import { weatherSimSampling } from './weatherSim.js'
  * varying in size by region. Resolved puffs take opacity from their albedo, so
  * thickness reads as brightness; their tops are shaded by a short march toward
  * the sun and, on high, each casts its own shadow. Where puffs are smaller
- * than a few pixels the look is exactly the translucent layered one. The
- * cirrus feature adds a thin fibrous veil higher up, from the same snapshot.
+ * than a few pixels the look is exactly the translucent layered one.
  *
  * Expects the solid planet shader's helpers: terrainNoise, noised, airTint and
  * gradeFill and gradeExposure.
@@ -39,7 +38,6 @@ ${weatherSimSampling}
 const mat3 CLOUD_TURN=mat3(0.0,0.8,0.6,-0.8,0.36,-0.48,-0.6,-0.48,0.64);
 const mat3 CLOUD_TURN2=CLOUD_TURN*CLOUD_TURN, CLOUD_TURN3=CLOUD_TURN2*CLOUD_TURN;
 const float CLOUD_TOP=0.0055, CLOUD_SHADOW_REACH=0.03, CLOUD_PARALLAX_LIMIT=0.016;
-const float CIRRUS_TOP=0.012, CIRRUS_PARALLAX_LIMIT=0.03, CIRRUS_FIBRES=110.0, CIRRUS_OPACITY=0.32;
 // The authored cover, swung slowly through cloudier and clearer periods.
 float cloudThreshold() { return mix(0.59,0.37,clamp(uClouds*uCloudSwing,0.0,1.0)); }
 float cloudDetail(vec3 p, float frequency, float footprint) {
@@ -269,32 +267,6 @@ export const cloudLookEvaluation = () => /* glsl */ `
   // Mip level where one weather texel spans about a pixel; lighting and
   // shadow read coarser than that, so their slopes stay smooth.
   float cloudLod=max(log2(surfaceFootprint/WEATHER_TEXEL),0.0);
-#if defined(PLANET_CIRRUS) && PLANET_DETAIL_LAYERS >= 2
-  // Cirrus: a thin veil high above, from the same snapshot. It spreads round
-  // the margins of large systems (a coarse mip of the field) and is combed
-  // into fibres along the wind by averaging fine noise down the wind.
-  float cirrusParallax=cloudShellDistance(n,toViewer,CIRRUS_TOP);
-  cirrusParallax=CIRRUS_PARALLAX_LIMIT*(1.0-exp(-cirrusParallax/CIRRUS_PARALLAX_LIMIT));
-  vec3 cirrusN=normalize(n+toViewer*cirrusParallax);
-  vec3 cirrusW=weatherFrame(cirrusN);
-  float cirrusBroad=weatherNear(cirrusW,4.5)-cloudThreshold();
-  float cirrusFade=1.0-smoothstep(0.15,0.4,surfaceFootprint*CIRRUS_FIBRES);
-  float cirrusCover=smoothstep(-0.14,-0.04,cirrusBroad)*cirrusFade*smoothstep(0.0,0.25,uClouds);
-  float cirrus=0.0;
-  if(cirrusCover>0.0) {
-    vec3 cirrusWind=weatherWind(cirrusW);
-    vec3 along=cirrusWind-cirrusW*dot(cirrusWind,cirrusW);
-    along=along*(0.9/(CIRRUS_FIBRES*max(length(along),1e-3)));
-    vec3 cp=cirrusW*CIRRUS_FIBRES+uCloudSeed*1.7;
-    float fibres=0.0;
-    for(int i=-2;i<=2;i++) fibres+=terrainNoise(cp+along*CIRRUS_FIBRES*float(i));
-    fibres=fibres*0.2+(terrainNoise(cirrusW*CIRRUS_FIBRES*0.23-uCloudSeed)-0.5)*0.5;
-    cirrus=smoothstep(0.5,0.72,fibres)*cirrusCover*CIRRUS_OPACITY;
-  }
-  float cloudLow=cloud;
-  cloud=1.0-(1.0-cloud)*(1.0-cirrus);
-  cloudTau+=cirrus*2.0;
-#endif
   // The cast shadow: cloud where the sun ray crosses the cloud-top shell, as
   // thick as the cloud it stands for and fading where only thin cloud lies.
   // Ground no direct sun reaches (no diffuse light, no glint) does not need it.
@@ -408,12 +380,5 @@ export const cloudLookShading = () => /* glsl */ `
   // Forward-scattered silver on thin edges when looking toward the sun.
   float silver=cloudPhase(dot(toViewer,-uSun),0.65)*exp(-cloudTau*0.7)*smoothstep(-0.05,0.1,cloudSunDot);
   cloudColour+=uCloudTint*cloudSunlight*silver*3.0;
-#if defined(PLANET_CIRRUS) && PLANET_DETAIL_LAYERS >= 2
-  // Cirrus over the low cloud: sunlit a little longer, as it is higher.
-  float cirrusSunDot=dot(cirrusN,uSun);
-  vec3 cirrusColour=uCloudTint*(cloudAmbient+airTint(cirrusSunDot,0.3*min(uAirDensity,1.0))*shadow*gradeExposure()
-    *1.3*smoothstep(-0.12,0.08,cirrusSunDot)*(1.0+silver*2.0));
-  cloudColour=(cirrusColour*cirrus+cloudColour*cloudLow*(1.0-cirrus))/max(cloud,1e-4);
-#endif
   }
 `

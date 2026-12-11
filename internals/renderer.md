@@ -142,8 +142,7 @@ thin cloud is grey and thick cores bright; a march toward the sun over the
 smooth tops shades them, with a soft multiply-scattered lobe so shade stays
 blue-grey, and on high each puff casts its own shadow. `cloudfine` gates the
 third dome octave, the four-tap march (two otherwise) and per-puff shadows on
-high. With `cirrus`, a thin veil combed along the wind rides higher round the
-margins of large systems. Shared noise is cosmetic: it cannot supply
+high. Shared noise is cosmetic: it cannot supply
 canonical height or land/water. Direct cloud light respects ring/moon shadows
 while ambient night fill remains. Cloud ambient light uses a restrained world
 grade independently of ground skylight: night clouds take only the sky's faint
@@ -234,7 +233,7 @@ still decides the layout (the exact blend is subtracted as before), and the
 palette stays live.
 
 Every renderer feature (`cost`, `ocean`, `orbitsea`, `limbfix`, `air`, `lookdev`, `weather`,
-`cloudlight`, `cloudshape`, `cirrus`, `cloudfine`, `gassim`, `gasflow`, `gassharp`, `gaslive`, `erosion`, `rivers`, `shadows`, `relief`,
+`cloudlight`, `cloudshape`, `cloudfine`, `gassim`, `gasflow`, `gassharp`, `gaslive`, `erosion`, `rivers`, `shadows`, `relief`,
 `ecotones`) is on by
 default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
 for comparison ([features.ts](../src/surface/features.ts)). The off

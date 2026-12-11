@@ -9,7 +9,6 @@ export type PlanetFeature =
   | 'weather'
   | 'cloudlight'
   | 'cloudshape'
-  | 'cirrus'
   | 'cloudfine'
   | 'ocean'
   | 'orbitsea'
