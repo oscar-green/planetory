@@ -111,7 +111,7 @@ const HISTORY_WEIGHT = 6
 const resolveShader = /* glsl */ `
 uniform sampler2D uCurrent, uHistory;
 uniform vec2 uJitter;
-uniform float uHistoryValid, uStability, uStill;
+uniform float uHistoryValid, uStability, uStill, uFrame;
 uniform mat4 uInverseViewProjection, uPreviousViewProjection, uToPrevious;
 uniform vec4 uSphere, uScreenMotion;
 uniform vec3 uCameraPosition, uForward;
@@ -177,6 +177,7 @@ void main() {
   vec4 old = vec4(0.0);
   if (uHistoryValid > 0.5 && all(greaterThanEqual(previous, vec2(0.0))) && all(lessThanEqual(previous, vec2(1.0)))) {
     old = history(previous);
+    old.a *= ${HISTORY_WEIGHT.toFixed(1)};
     old.rgb = clamp(old.rgb, min(up, mean - spread), max(up, mean + spread));
     // Where a sample lands close by and disagrees with history, something moved
     // that reprojection does not follow (drifting cloud): trust history less.
@@ -187,7 +188,13 @@ void main() {
   float most = mix(1.0, ${HISTORY_WEIGHT.toFixed(1)}, uStability), prior = mix(4.0, 0.1, uStability);
   old.a = clamp(old.a, 0.0, most);
   vec3 colour = (old.rgb * old.a + sum + up * prior) / (old.a + weight + prior);
-  gl_FragColor = vec4(colour, min(old.a + weight, most));
+  // Eight bits a channel: rounding at random, in proportion, keeps small
+  // updates from sticking, so history converges instead of freezing.
+  uvec4 h = uvec4(uvec2(gl_FragCoord.xy), uint(uFrame), 0u) * uvec4(1597334677u, 3812015801u, 2798796415u, 1u);
+  uint k = (h.x ^ h.y ^ h.z) * 2654435769u;
+  uvec4 bits = uvec4(k, k * 1664525u + 1013904223u, k * 22695477u + 1u, k * 1103515245u + 12345u);
+  vec4 noise = vec4(bits >> 8u) / 16777216.0;
+  gl_FragColor = clamp(vec4(colour, min(old.a + weight, most) / ${HISTORY_WEIGHT.toFixed(1)}) + (noise - 0.5) / 255.0, 0.0, 1.0);
 }`
 
 const presentShader = /* glsl */ `
@@ -276,6 +283,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
       uHistoryValid: { value: 0 },
       uStability: { value: 1 },
       uStill: { value: 0 },
+      uFrame: { value: 0 },
       uInverseViewProjection: { value: new THREE.Matrix4() },
       uPreviousViewProjection: { value: new THREE.Matrix4() },
       uToPrevious: { value: new THREE.Matrix4() },
@@ -295,6 +303,8 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
   )
   // The canvas sky's native-size history for temporal super-resolution, drawn alternately.
   const temporal = {
+    /** The jittered samples, unlike the canvas sky without multisampling: the jitter antialiases. */
+    samples: undefined as THREE.WebGLRenderTarget | undefined,
     targets: [] as THREE.WebGLRenderTarget[],
     valid: false,
     frame: 0,
@@ -355,6 +365,8 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     skyHistory = undefined
     refresh.valid = false
     temporal.targets.splice(0).forEach(target => target.dispose())
+    temporal.samples?.dispose()
+    temporal.samples = undefined
     temporal.valid = false
     mips.splice(0).forEach(target => target.dispose())
   }
@@ -438,8 +450,23 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
    * resolved with the reprojected history into a native-size buffer.
    */
   function drawTemporal(sky: THREE.Scene, camera: THREE.Camera, sharp: THREE.Object3D[], scale: number): ReducedSky {
-    const buffer = skyBuffer(null, scale)
-    for (let i = 0; i < 2; i++) temporal.targets[i] ??= new THREE.WebGLRenderTarget(1, 1, { ...hdr, colorSpace: THREE.SRGBColorSpace })
+    if (!temporal.samples) {
+      temporal.samples = new THREE.WebGLRenderTarget(1, 1, { ...hdr, colorSpace: THREE.SRGBColorSpace, depthBuffer: true })
+      // Canvas output and programs, as for the canvas sky.
+      ;(temporal.samples as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
+    }
+    const buffer = temporal.samples
+    buffer.texture.userData.pointScale = scale
+    renderer.getDrawingBufferSize(size)
+    buffer.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)))
+    // History holds display colour, as the canvas does, in eight bits a channel.
+    for (let i = 0; i < 2; i++)
+      temporal.targets[i] ??= new THREE.WebGLRenderTarget(1, 1, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: false,
+        stencilBuffer: false,
+      })
     const [previous, next] = temporal.frame & 1 ? temporal.targets : [temporal.targets[1], temporal.targets[0]]
     if (next.width !== size.x || next.height !== size.y) {
       temporal.targets.forEach(target => target.setSize(size.x, size.y))
@@ -498,6 +525,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     u.uHistoryValid.value = valid ? 1 : 0
     u.uStability.value = temporal.stability
     u.uStill.value = temporal.still
+    u.uFrame.value = temporal.frame % 64
     u.uInverseViewProjection.value.copy(viewProjectionNow).invert()
     u.uPreviousViewProjection.value.copy(temporal.viewProjection)
     const orthographic = (camera as THREE.OrthographicCamera).isOrthographicCamera === true
@@ -547,6 +575,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
       ratio !== 1 &&
       Math.abs(projection[5] / previous[5] - ratio) < 1e-10 &&
       projection.every((value, i) => i === 0 || i === 5 || value === previous[i])
+    const temporalSky = destination === null && planetFeature('temporal')
     const scale = supported && !disposed ? options.skyScale() * (movingZoom ? 5 / 6 : 1) : 1
     if (scale > 0.999) {
       renderer.setRenderTarget(destination)
@@ -557,7 +586,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
       renderer.autoClear = true
       return undefined
     }
-    if (destination === null && planetFeature('temporal')) return drawTemporal(sky, camera, sharp, scale)
+    if (temporalSky) return drawTemporal(sky, camera, sharp, scale)
     const anchor = findAnchor(sky)
     const buffer = skyBuffer(destination, scale)
     let half = -1
