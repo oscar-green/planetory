@@ -14,6 +14,8 @@ export type PlanetFeature =
   | 'erosion'
   | 'rivers'
   | 'shadows'
+  | 'relief'
+  | 'ecotones'
   | 'night'
 
 /**
