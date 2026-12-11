@@ -251,6 +251,30 @@ Cloud occlusion and atmospheric tint remain visible. World-specific tar, ice,
 desert, vegetation and storm treatments dress existing features without moving
 canonical land, water or biomes.
 
+## Temporal super-resolution
+
+The system's own canvas draw shades the sky below native density
+([glow.ts](../src/glow.ts)) and jitters it by a sub-pixel Halton offset each
+frame. A resolve pass at native size blends each pixel's nearby samples into a
+history reprojected analytically: points on the planet's sphere turn with it
+and are projected with the previous camera, everything else follows the
+planet's screen position and size. While it runs, the surface and air shaders
+scale their derivatives by the sample density
+([footprint.ts](../src/surface/footprint.ts)), so every detail fade, filter
+width and texture level is chosen for the native pixel; "fades before it is
+smaller than a pixel" means that pixel. Render targets and a host's own scene
+draw with a footprint of 1.
+
+Clouds drift and evolve with the clock, which no rigid reprojection follows.
+History is clamped to a smooth neighbourhood box (a min/max box steps at the
+reduced grid and shows it), loses weight where a sample landing close by
+disagrees with it, and is shortened, with the footprint back at 1, while the
+clock turns the surface faster than about half a pixel per frame. With the
+clock stopped the clamp is wider, which keeps one-pixel rivers from flickering.
+A still picture keeps a sub-level jitter ripple. The two native half-float
+history buffers cost 16 bytes per pixel. `planetOff=temporal` restores the
+half refresh for comparison.
+
 ## Preparation and ownership
 
 A loader reuses one idle surface worker. Nested helpers split terrain and horizon
