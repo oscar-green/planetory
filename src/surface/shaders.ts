@@ -116,12 +116,11 @@ vec3 slopeVector(vec3 n, vec2 slopeTexel) {
  * hills around them: steep tilts are compressed toward a cap and gentle ones
  * lifted, so flanks keep some light and plains are not flat at midday.
  */
-vec3 reliefNormal(vec3 n, vec2 slopeTexel, float strength) {
-  vec3 tilt=slopeVector(n,slopeTexel)*strength;
+vec3 reliefNormal(vec3 n, vec2 slopeTexel, float strength, vec3 fine) {
+  vec3 tilt=slopeVector(n,slopeTexel)*strength*RELIEF_GAIN+fine;
   // A soft clamp: proportional below the cap, approaching it above.
-  float t=length(tilt)*RELIEF_GAIN/RELIEF_CAP;
-  tilt*=RELIEF_GAIN*inversesqrt(1.0+t*t);
-  return normalize(n-tilt);
+  float t=length(tilt)/RELIEF_CAP;
+  return normalize(n-tilt*inversesqrt(1.0+t*t));
 }
 #endif
 vec3 bumpNormal(vec3 n, float h, float strength) {
@@ -319,12 +318,15 @@ ${night ? '  // Melt lies flat over carved valleys.\n  reliefHeight=mix(reliefHe
   }
 #endif
 ${night ? '  slopeTexel=mix(slopeTexel,fieldSlope,lavaPool);' : ''}
-  vec3 normal=reliefNormal(n,slopeTexel,bumpStrength);
-#else
-  vec3 normal=bumpNormal(n,reliefHeight,bumpStrength);
 #endif
   vec3 reliefGrad=landRelief*coast*(1.0-biome.a*0.7)${night ? '*(1.0-lavaPool)' : ''};
+#ifdef PLANET_RELIEF
+  // Fine relief joins the broad slope under one cap, so the two never stack into a black flank.
+  vec3 normal=reliefNormal(n,slopeTexel,bumpStrength,(reliefGrad-n*dot(reliefGrad,n))*3.0);
+#else
+  vec3 normal=bumpNormal(n,reliefHeight,bumpStrength);
   normal=normalize(normal-(reliefGrad-n*dot(reliefGrad,n))*3.0);
+#endif
   // Air wraps light a little past the terminator and reddens it there.
   float wrap=groundWrap();
   float sunDot=dot(n,uSun),diffuse=clamp((dot(normal,uSun)+wrap)/(1.0+wrap),0.0,1.0);
