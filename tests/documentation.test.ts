@@ -6,6 +6,7 @@ import { createMarkdownRenderer } from 'vitepress'
 const markdown = await createMarkdownRenderer(process.cwd())
 import { publicApi, renderReference } from '../scripts/reference.mjs'
 import { markdownFiles, syncDocs } from '../scripts/docs.mjs'
+import { releaseNotes } from '../scripts/releaseNotes.mjs'
 import { generate } from '../examples/node/generate.mjs'
 
 test('all public exports, including types and star exports, have exact reference entries and signatures', () => {
@@ -42,6 +43,22 @@ test('guide snippets and tables are generated from the examples and the package,
     }
   }
   expect(snippets).toBeGreaterThan(10)
+})
+
+test('README pictures are files in this repository, the changelog covers the package version, and the starter installs it', () => {
+  const raw = 'https://raw.githubusercontent.com/oscar-green/planetory/main/'
+  const pictures = [...readFileSync('README.md', 'utf8').matchAll(/https:\/\/[^\s"')]+\.(?:webp|png|jpg|gif)/g)].map(match => match[0])
+  expect(pictures.length).toBeGreaterThan(4)
+  // Build output names change with every edit; an address on GitHub holds for as long as the file does.
+  for (const picture of pictures) {
+    expect(picture.startsWith(raw), picture).toBe(true)
+    expect(existsSync(picture.slice(raw.length)), picture).toBe(true)
+  }
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+  expect(releaseNotes(version), `CHANGELOG.md needs a section for ${version}`).toBeTruthy()
+  // A caret range on 0.x accepts patch releases only: a new minor needs the starter moved along.
+  const wanted = JSON.parse(readFileSync('starter/package.json', 'utf8')).dependencies.planetory
+  expect(wanted.startsWith(`^${version.split('.').slice(0, 2).join('.')}.`), `starter wants ${wanted}`).toBe(true)
 })
 
 test('Node generation example returns reproducible packed geography and a different seed changes it', () => {

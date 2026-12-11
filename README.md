@@ -4,13 +4,13 @@ Procedural planets for three.js. Customize terrain, oceans, air, weather, moons 
 
 **[Builder](https://planetory.ogre.se/lab/planet-viewer.html) · [Lab](https://planetory.ogre.se/lab/planet-viewer.html?kind=continents&seed=7) · [Docs](https://planetory.ogre.se/docs/) · [Examples](https://planetory.ogre.se/docs/examples) · [npm](https://www.npmjs.com/package/planetory)**
 
-![A generated planet: city lights on the night side, clouds and continents in daylight](https://planetory.ogre.se/og.jpg)
+![A generated planet turning: clouds and continents in daylight, city lights coming on at dusk](https://raw.githubusercontent.com/oscar-green/planetory/main/lab/landing/loop.webp)
 
 <p align="center">
-  <img src="https://planetory.ogre.se/assets/islands-mDYLSEYn.webp" width="24%" alt="A blue planet scattered with green islands" />
-  <img src="https://planetory.ogre.se/assets/desert-BnGZn8XI.webp" width="24%" alt="An orange desert planet with dark basins and glowing lava" />
-  <img src="https://planetory.ogre.se/assets/alien-DdGEozWt.webp" width="24%" alt="A planet with violet vegetation under a purple sky" />
-  <img src="https://planetory.ogre.se/assets/rings-DS0DUOaV.webp" width="24%" alt="A tan banded gas giant with a wide ring" />
+  <img src="https://raw.githubusercontent.com/oscar-green/planetory/main/lab/landing/islands.webp" width="24%" alt="A blue planet scattered with green islands" />
+  <img src="https://raw.githubusercontent.com/oscar-green/planetory/main/lab/landing/desert.webp" width="24%" alt="An orange desert planet with dark basins and glowing lava" />
+  <img src="https://raw.githubusercontent.com/oscar-green/planetory/main/lab/landing/alien.webp" width="24%" alt="A planet with violet vegetation under a purple sky" />
+  <img src="https://raw.githubusercontent.com/oscar-green/planetory/main/lab/landing/rings.webp" width="24%" alt="A tan banded gas giant with a wide ring" />
 </p>
 
 - **A whole world from a seed.** Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers.
@@ -29,6 +29,12 @@ npm install planetory three
 - ESM with TypeScript declarations. The types require TypeScript 5.7 or newer.
 - three.js 0.155 or newer, with `WebGLRenderer` on WebGL2.
 - Vite needs no configuration. For other bundlers, see [bundlers and workers](https://planetory.ogre.se/docs/workers).
+
+To try it without installing, [open the starter in StackBlitz](https://stackblitz.com/github/oscar-green/planetory/tree/main/starter?file=main.js). To start a project from it:
+
+```sh
+npx degit oscar-green/planetory/starter my-planet
+```
 
 ## Usage
 
@@ -62,6 +68,8 @@ renderer.setAnimationLoop(time => {
   renderer.render(scene, camera)
 })
 ```
+
+Using React Three Fiber? The [scene guide](https://planetory.ogre.se/docs/scene#react-three-fiber) has a component.
 
 ## Rules
 
@@ -164,10 +172,34 @@ The [scene guide](https://planetory.ogre.se/docs/scene) covers each option, and 
 
 [Get started](https://planetory.ogre.se/docs/) · [Your scene](https://planetory.ogre.se/docs/scene) · [Worlds](https://planetory.ogre.se/docs/customize) · [Live changes](https://planetory.ogre.se/docs/editing) · [Save and load](https://planetory.ogre.se/docs/saving) · [Quality](https://planetory.ogre.se/docs/quality) · [Blueprints](https://planetory.ogre.se/docs/blueprint) · [Node](https://planetory.ogre.se/docs/generator) · [Bundlers](https://planetory.ogre.se/docs/workers) · [Troubleshooting](https://planetory.ogre.se/docs/troubleshooting) · [API](https://planetory.ogre.se/docs/api-planetory)
 
+## Versions
+
+Planetory is in 0.x. Until 1.0, any release can change the API or how a world looks. The [changelog](https://github.com/oscar-green/planetory/blob/main/CHANGELOG.md) says what changed in each one.
+
+- Pin an exact version if your planets must not change.
+- To keep exact geography across versions, save `resolveWorld(world).body`. See [save and load](https://planetory.ogre.se/docs/saving).
+
+## Feedback
+
+Built something with Planetory? We'd love to see it. Send a link or a screenshot to [contact@ogre.se](mailto:contact@ogre.se).
+
+- Bugs and ideas: [GitHub Issues](https://github.com/oscar-green/planetory/issues). In the lab, **Report a problem** fills in the world, your browser and your graphics card.
+- Questions and everything else: [contact@ogre.se](mailto:contact@ogre.se).
+
 ## Contributing
 
 See [CONTRIBUTING.md](https://github.com/oscar-green/planetory/blob/main/CONTRIBUTING.md).
 
-## License
+## License and credit
 
-MIT
+Planetory is made by [OGRE Software](https://www.ogre.se). It is free and open source under the [MIT License](https://github.com/oscar-green/planetory/blob/main/LICENSE), also for commercial projects.
+
+- **What you make is yours.** Pictures, videos, terrain data and saved worlds made with Planetory need no credit and no license notice.
+- **Shipping the code.** When you distribute Planetory itself, for example bundled into a game or a site, keep its copyright and license notice with it.
+- **Credit is optional and appreciated.** It does not replace the license notice.
+
+```md
+Planets made with [Planetory](https://planetory.ogre.se/) by OGRE Software.
+```
+
+More in [license and credit](https://planetory.ogre.se/docs/license).
