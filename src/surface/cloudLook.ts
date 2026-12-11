@@ -185,10 +185,10 @@ export const cloudLookShading = () => /* glsl */ `
   float twilight=1.0-smoothstep(-0.06,0.07,cloudSunDot);
   vec3 warm=mix(vec3(1.0),mix(vec3(1.0,0.7,0.45),vec3(1.0,0.55,0.6),(1.0-cloud)*smoothstep(0.02,-0.06,cloudSunDot)),twilight*min(uAirDensity,1.0));
   vec3 cloudSunlight=airTint(cloudSunDot,0.35*min(uAirDensity,1.0))*warm*shadow*gradeExposure();
-  // Cloud tops see the sky, not the ground's blue skylight term. Keep the
-  // world's gentle fill grade without painting a blue belt at the terminator.
-  vec3 cloudAmbient=gradeFill(vec3(0.032*uAmbient));
-  cloudAmbient=mix(vec3(dot(cloudAmbient,vec3(0.2126,0.7152,0.0722))),cloudAmbient,0.25);
+  // Cloud tops see the sky, not the ground's blue skylight term: at night only
+  // the sky's faint fill, darker than by day and tinted by the air's scatter.
+  vec3 skyTint=mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.35*min(uAirDensity,1.0));
+  vec3 cloudAmbient=dot(gradeFill(vec3(0.02*uAmbient)),vec3(0.2126,0.7152,0.0722))*skyTint;
   cloudColour=uCloudTint*vec3(0.97,0.98,1.0)*(cloudAmbient+cloudLit*1.5*powder*cloudSunlight);
   // Forward-scattered silver on thin edges when looking toward the sun.
   float silver=cloudPhase(dot(toViewer,-uSun),0.65)*exp(-cloudTau*0.7)*smoothstep(-0.05,0.1,cloudSunDot);
