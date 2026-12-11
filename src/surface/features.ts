@@ -15,6 +15,7 @@ export type PlanetFeature =
   | 'rivers'
   | 'shadows'
   | 'night'
+  | 'temporal'
 
 /**
  * Every feature is on. In development builds `?planetOff=ocean,air` turns the

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { footprint, FOOTPRINT_GLSL } from './footprint.js'
 import { isGasBody, type PlanetBody } from '../generator/body.js'
 import type { PlanetPixels } from './data.js'
 import { planetVertex, solidFragment } from './shaders.js'
@@ -155,9 +156,9 @@ export function createSurfaceView(
         .replace('// SHADOW_DECLARATIONS', shadows.enabled ? shadows.declarations : '')
         .replace('// SHADOW_VALUE', shadow)
   const material = new THREE.ShaderMaterial({
-    uniforms,
+    uniforms: Object.assign(uniforms, { uFootprint: footprint }),
     vertexShader: planetVertex,
-    fragmentShader,
+    fragmentShader: FOOTPRINT_GLSL + fragmentShader,
     // Gas has no terrain-detail layers; unused tier defines would compile
     // identical weather shaders as three different programs.
     defines: gas

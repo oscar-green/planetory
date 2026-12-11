@@ -101,6 +101,8 @@ export function settingsQuery(s: Settings): URLSearchParams {
   if (s.quality !== d.quality) q.set('quality', s.quality)
   if (!s.playing) q.set('play', '0')
   if (!s.sky) q.set('sky', '0')
+  const debug = new URLSearchParams(location.search).get('temporalDebug') // TEMP
+  if (debug) q.set('temporalDebug', debug)
   if (s.off.length)
     q.set(
       'off',
@@ -162,6 +164,8 @@ export function preparationKey(s: Settings): string {
 export function frameQuery(s: Settings): string {
   const q = new URLSearchParams({ lookTuning: '1', quality: s.quality })
   if (!s.sky) q.set('sky', '0')
+  const debug = new URLSearchParams(location.search).get('temporalDebug') // TEMP
+  if (debug) q.set('temporalDebug', debug)
   if (s.off.length) q.set('planetOff', s.off.join(','))
   for (const [id, value] of Object.entries(s.parameters)) q.set(`p.${id}`, String(value))
   return q.toString()

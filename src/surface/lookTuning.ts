@@ -34,6 +34,7 @@ export const LOOK_PARAMETERS = [
   { id: 'nightLights', feature: 'night', label: 'City night lights', min: 0, max: 5 },
   { id: 'gasContrast', feature: 'gassim', label: 'Gas band contrast', min: 0.5, max: 1.5 },
   { id: 'gasDetail', feature: 'gasflow', label: 'Gas fine detail', min: 0, max: 3 },
+  { id: 'skyDensity', feature: 'temporal', label: 'Sky pixel density', min: 0.3, max: 2.5 },
   { id: 'gasStorm', feature: 'gasflow', label: 'Gas storm strength', min: 0, max: 2 },
 ] as const
 /** Metadata for a development tuning multiplier. These multipliers are separate from saved worlds. */

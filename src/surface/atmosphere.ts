@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { footprint, FOOTPRINT_GLSL } from './footprint.js'
 import { CELESTIAL_EMITTER_LAYER } from '../layers.js'
 import { acquireLimbShellGeometry } from './geometry.js'
 import type { PlanetAir } from './airTables.js'
@@ -158,9 +159,9 @@ export function createAtmosphere(
   fragmentShader = atmosphereFragment,
 ) {
   const material = new THREE.ShaderMaterial({
-    uniforms,
+    uniforms: Object.assign(uniforms, { uFootprint: footprint }),
     vertexShader: atmosphereVertex,
-    fragmentShader,
+    fragmentShader: FOOTPRINT_GLSL + fragmentShader,
     side: THREE.BackSide,
     transparent: true,
     depthWrite: false,

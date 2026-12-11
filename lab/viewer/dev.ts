@@ -43,4 +43,10 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     label: 'Night-side light',
     description: 'Shows any city lights, lightning, lava, glowing shallows or heat glow the world has.',
   },
+  {
+    id: 'temporal',
+    group: 'Output',
+    label: 'Temporal sharpening',
+    description: 'Jitters the reduced-density sky and accumulates it into a native-resolution picture over a few frames.',
+  },
 ]
