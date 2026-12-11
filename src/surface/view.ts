@@ -294,7 +294,7 @@ export function createSurfaceView(
       uniforms.uNightTime.value = nightTime(time)
       weatherSim?.setTime(time)
       sim?.update(time)
-      if (uniforms.uGasFlowClock) gasFlowClock(uniforms.uGasFlowClock.value, time)
+      if (uniforms.uGasFlowClock) gasFlowClock(uniforms as unknown as ReturnType<typeof gasFlowUniforms>, time)
     },
     dispose() {
       if (disposed) return

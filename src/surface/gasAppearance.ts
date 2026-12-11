@@ -35,6 +35,9 @@ uniform sampler2D uGasWeather;
 uniform vec3 uGasSettings, uGasPalette[5];
 uniform int uGasStormCount;
 uniform vec3 uGasStormNormal[10], uGasStormTangent[10], uGasStormBitangent[10], uGasStormShape[10];
+#ifdef GAS_PERCEPTUAL_OPTIONAL
+bool gasPerceptual=false;
+#endif
 vec4 gasWeather(vec3 p) {
   float longitude=dot(p.xz,p.xz)>1e-12?atan(p.z,p.x):0.0;
   vec2 uv=vec2(longitude/6.28318530718+0.5,atan(p.y,length(p.xz))/3.14159265359+0.5);
@@ -96,10 +99,17 @@ vec3 gasResolvedCloud(vec3 n, vec3 p, float stormMask, float eye) {
   float cap=smoothstep(0.82,0.99,abs(n.y));
   value=mix(value,clamp(0.42+broad*0.8+eddies*0.45,0.0,1.0),cap*0.60);
   float at=value*3.0; int index=min(2,int(floor(at)));
-  #ifdef GAS_PERCEPTUAL_PALETTE
+  #if defined(GAS_PERCEPTUAL_PALETTE)
   vec3 base=clamp(gfLinear(gfPalette(value)),0.0,1.0);
   #else
   vec3 base=mix(uGasPalette[index],uGasPalette[index+1],smoothstep(0.0,1.0,at-float(index)));
+  #if defined(GAS_PERCEPTUAL_OPTIONAL)
+  // The surface's magnified path matches a resolve that used the perceptual
+  // palette. Where the flow squeezes a band edge below a pixel, the palette is
+  // averaged over the pixel's footprint so the edge does not alias into a zipper.
+  float spread=min(fwidth(value),0.6)*0.4;
+  if(gasPerceptual) base=clamp(gfLinear((gfPalette(value-spread)+gfPalette(value)+gfPalette(value+spread))/3.0),0.0,1.0);
+  #endif
   #endif
   float accent=smoothstep(0.42,0.69,weather.a)
     *(0.16+stormMask)*(1.0-cap*0.4);

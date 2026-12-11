@@ -25,6 +25,16 @@ export function gasFlowUniforms(definition: GasGiantDefinition) {
     // 0: Juno-like cyclone cluster, 1: Saturn-like hexagonal jet.
     uGasFlowPolar: { value: new Vector2(random('north') < 0.3 ? 1 : 0, random('south') < 0.15 ? 1 : 0) },
     uGasFlowClock: { value: new Vector4() },
+    // Each storm's spiral turns at its own rate: smaller storms faster, in the sense of their twist.
+    uGasFlowStormTurn: { value: new Array<number>(10).fill(0) },
+    uGasFlowStormPeriod: {
+      value: Array.from({ length: 10 }, (_, i) => {
+        const storm = definition.storms[i]
+        if (!storm) return 0
+        const size = Math.min(1.6, Math.max(0.6, Math.sqrt(storm.width / 0.12)))
+        return (storm.twist < 0 ? -1 : 1) * 600 * (0.7 + 0.6 * random(`storm:${i}`)) * size
+      }),
+    },
     // Jet direction at each storm's latitude: its wake trails downstream.
     uGasFlowStormJet: {
       value: Array.from({ length: 10 }, (_, i) => {
@@ -37,12 +47,24 @@ export function gasFlowUniforms(definition: GasGiantDefinition) {
 
 const TAU = Math.PI * 2
 /** Bounded clock phases computed in double precision, so large durable clocks keep float precision. */
-export function gasFlowClock(target: Vector4, time: number) {
+export function gasFlowClock(uniforms: ReturnType<typeof gasFlowUniforms>, time: number) {
   // Polar structures rotate in 40 minutes; detail advects in 50-second cycles.
-  target.set((time / 2400) * TAU - Math.floor(time / 2400) * TAU, time / 50 - Math.floor(time / 50), time / 360 - Math.floor(time / 360), 0)
+  uniforms.uGasFlowClock.value.set(
+    (time / 2400) * TAU - Math.floor(time / 2400) * TAU,
+    time / 50 - Math.floor(time / 50),
+    time / 360 - Math.floor(time / 360),
+    0,
+  )
+  // Two spiral arms repeat every half turn.
+  uniforms.uGasFlowStormPeriod.value.forEach((period, i) => {
+    const turns = period ? time / Math.abs(period) : 0
+    uniforms.uGasFlowStormTurn.value[i] = Math.sign(period) * (turns - Math.floor(turns)) * Math.PI
+  })
 }
 
 export const gasFlowPalette = /* glsl */ `
+#ifndef GF_PALETTE
+#define GF_PALETTE
 uniform vec3 uGasFlowLab[5];
 vec3 gfLinear(vec3 c) {
   float l=c.x+0.3963377774*c.y+0.2158037573*c.z, m=c.x-0.1055613458*c.y-0.0638541728*c.z, s=c.x-0.0894841775*c.y-1.2914855480*c.z;
@@ -55,6 +77,7 @@ vec3 gfPalette(float value) {
   vec3 p0=uGasFlowLab[max(i-1,0)], p1=uGasFlowLab[i], p2=uGasFlowLab[i+1], p3=uGasFlowLab[min(i+2,3)];
   return 0.5*(2.0*p1+(p2-p0)*f+(2.0*p0-5.0*p1+4.0*p2-p3)*f*f+(3.0*p1-p0-3.0*p2+p3)*f*f*f);
 }
+#endif
 
 `
 
@@ -64,7 +87,7 @@ export const gasFlowSampling = () => /* glsl */ `
 ${gasFlowPalette}
 uniform vec4 uGasFlowSeed, uGasFlowClock;
 uniform vec2 uGasFlowPolar;
-uniform float uGasFlowStormJet[10];
+uniform float uGasFlowStormJet[10], uGasFlowStormTurn[10];
 
 // Derivative filtering also follows vortex compression, not just sphere scale.
 float gfNoise(vec3 p) {
@@ -99,7 +122,7 @@ vec2 gfAdvected(vec3 p, float jet) {
 /* The canonical storm warp at half its twist (fewer, broader spiral arms instead
  * of tight rings), also reporting the dominant vortex frame
  * and the turbulent wake that trails downstream of each storm. */
-void gfStorm(int i, inout vec3 p, inout float stormMask, inout float eye, inout vec4 core, inout float wake) {
+void gfStorm(int i, inout vec3 p, inout float stormMask, inout float eye, inout vec4 core, inout float coreTurn, inout float wake) {
   if(i>=uGasStormCount || dot(p,uGasStormNormal[i])<=0.0) return;
   vec3 shape=uGasStormShape[i];
   vec2 local=vec2(dot(p,uGasStormTangent[i]),dot(p,uGasStormBitangent[i]));
@@ -112,7 +135,7 @@ void gfStorm(int i, inout vec3 p, inout float stormMask, inout float eye, inout 
   vec2 warped=vec2(cos(turn)*q.x-sin(turn)*q.y,sin(turn)*q.x+cos(turn)*q.y)*shape.xy;
   p=normalize(p+uGasStormTangent[i]*(warped.x-local.x)+uGasStormBitangent[i]*(warped.y-local.y));
   stormMask=max(stormMask,envelope*0.45); eye=max(eye,1.0-smoothstep(0.025,0.15,r2));
-  if(envelope>core.w) core=vec4(q,shape.z,envelope);
+  if(envelope>core.w) { core=vec4(q,shape.z,envelope); coreTurn=uGasFlowStormTurn[i]; }
 }
 
 /* Small vortex twisting the polar plane; noise sampled through it becomes a spiral. */
@@ -156,8 +179,8 @@ float gfPolar(vec3 n, out float vortex, out float ring) {
 /** Only fine structure is evaluated per pixel; the simulation supplies the bands. */
 vec3 gasFlowDetail(vec3 n, vec3 albedo) {
   vec3 p=n; float stormMask=0.0, eye=0.0, wake=0.0;
-  vec4 core=vec4(0.0);
-  ${Array.from({ length: 10 }, (_, i) => `gfStorm(${i},p,stormMask,eye,core,wake);`).join('\n  ')}
+  vec4 core=vec4(0.0); float turn=0.0;
+  ${Array.from({ length: 10 }, (_, i) => `gfStorm(${i},p,stormMask,eye,core,turn,wake);`).join('\n  ')}
   float footprint=max(length(dFdx(n)),length(dFdy(n)));
   float resolved=1.0-smoothstep(0.2,0.65,footprint*320.0);
   float brightness=dot(albedo,vec3(0.3,0.55,0.15));
@@ -181,7 +204,7 @@ vec3 gasFlowDetail(vec3 n, vec3 albedo) {
   float r=length(core.xy), spin=core.z<0.0?-1.0:1.0;
   // atan(0,0) is undefined at the eye; the spiral fades there anyway.
   float arm=r>0.0001?atan(core.y,core.x):0.0;
-  float phase=2.0*arm+spin*4.0*log(r+0.06)+churn*2.5;
+  float phase=2.0*(arm-turn)+spin*4.0*log(r+0.06)+churn*2.5;
   // Differentiate the angle analytically: atan wraps at -PI/PI, but the
   // periodic spiral does not. Differencing the wrapped phase draws a dotted cut.
   vec2 qx=dFdx(core.xy),qy=dFdy(core.xy);

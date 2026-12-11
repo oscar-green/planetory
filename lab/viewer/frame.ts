@@ -182,7 +182,7 @@ async function prepare(world: WorldDescription, build = 0) {
   let next: PlanetSystem | undefined
   const current = () => !disposed && (!build || (next ? candidate?.system === next : newestBuild === build))
   try {
-    next = createPlanetSystem(renderer, world, { quality, sky: address.get('sky') !== '0' })
+    next = createPlanetSystem(renderer, world, { quality, sky: address.get('sky') !== '0', initialTime: live?.time ?? 0 })
     if (build) candidate = { system: next, build }
     else system = next
     await next.ready

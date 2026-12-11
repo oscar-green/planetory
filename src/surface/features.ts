@@ -4,6 +4,8 @@ import { devOption } from '../runtime.js'
 export type PlanetFeature =
   | 'gassim'
   | 'gasflow'
+  | 'gassharp'
+  | 'gaslive'
   | 'weather'
   | 'cloudlight'
   | 'ocean'
