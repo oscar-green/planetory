@@ -182,3 +182,33 @@ A dev lab makes about 390 requests per load against 23 for the built site. Over 
 - Oceans: even open water, real shelves, river plumes.
 - Night clouds are darker.
 - Stored land maps rebuild once.
+
+## Follow-up on perspective views, filtering and WebGL2 fallbacks
+
+A second pass viewed all eleven kinds from orbit on high at seed 7. It also checked a close view of continents, ringed giants at several sun angles, and the default medium perspective draw. These changes leave the generator, saved worlds, quality defaults and public API alone.
+
+### Frame reuse
+
+[glow.ts](../src/glow.ts) used the orthographic motion estimate for perspective cameras. It overestimated ordinary spin, yet missed a straight approach when the projected centre stayed fixed. The result could be a frame showing two different planet sizes. The motion estimate now accounts for the depth of the nearest surface. Perspective translation and scale changes force a full draw. Live edits and the later arrival of new scattering tables invalidate both kinds of history.
+
+- At 1200×800, a 42° perspective camera moved from 3.5 to 2.9 radii. The first medium frame now matched the next stationary frame byte for byte on continents and giant. A live palette edit also refreshed both sides immediately.
+- At a steady 3.5 radii, advancing the clock by 1/60 s per frame, the alternating half refresh ran on all 480 measured frames per world, up from zero. Over 16 frames the mean absolute RGB difference from redrawing every pixel was 0.016 levels on continents and 0.005 on giant, out of 255.
+- GPU time for medium continents fell from 0.654 to 0.480 ms. Giant went from 0.238 to 0.169 ms with more variation. These are medians of six runs' 10th percentiles, alternating old and new compositors on the same prepared system. Each run skipped eight warm-up frames and timed 80 frames without screenshots. Seed 7, no stars, pixel ratio 1, same camera as above. This measures the system's canvas draw. Hosts drawing the scene directly bypass the compositor.
+
+### Texture filtering
+
+- [Gas weather](../src/surface/gasAppearance.ts) now unwraps longitude in the same units as the scaled derivatives. At a footprint of 0.45 a wrap used to look hundreds of texels wide. Moving the view by one pixel and realigning it changed the centre column by 30.13 levels on average. It now changes by 0.003. The same correction applies to the [simulation colour](../src/surface/gasSim.ts).
+- [Ring shadows](../src/companions.ts) use the projected width of a pixel to choose a level from the ring's existing mipmaps. With the sun grazing the ring, the alternating clear and opaque texel test matched uniform half opacity. In a separate view of the seeded ring, mean absolute RGB error in a 500×35 strip fell from 8.83 to 6.46 against an 8× finer draw on each axis. This still leaves some softness. No extra texture or draw pass is needed.
+- The [hosting checks](../tests/hosting.js) exercise both cases. The [host unit test](../tests/engineHost.test.ts) checks refresh decisions without a GPU.
+
+### Devices without float targets
+
+With both float colour buffer extensions withheld, the original warm-up tried to draw into an unsupported buffer. Gas weather also failed at WebGL mipmap generation. The [warm-up](../src/shaderPreparation.ts) now uses a byte buffer on this path. [Gas weather](../src/surface/view.ts) keeps the original half floats and builds the smaller levels once on the CPU. This costs about 1.33 MiB of retained CPU data per fallback giant and took 9–15 ms for a 1024×512 map in Node on this Mac. Both kinds reached ready and drew with no WebGL errors in the simulation.
+
+All browser measurements above used Chromium through ANGLE Metal on one Apple M5 Max, in an isolated tab with scheduled tasks in place of animation frames. GPU timings exclude presentation. The extension test simulates missing capabilities on this GPU. Mobile and Windows measurements remain open.
+
+### What to try next, in order
+
+1. **Cloud shapes from orbit.** Seed 7 shows large smooth white streaks across several solid kinds. Compare wind shear and cloud-top lighting separately in [weatherSim.ts](../src/surface/weatherSim.ts) and [cloudLook.ts](../src/surface/cloudLook.ts). Judge the same storms in motion and at dusk. Keep an eye on the spiral structure the shorter advection experiment lost.
+2. **River patterns at close range.** The seed 7 continents view at 1.6 radii shows parallel channels on the central plain. Inspect the eight-way downhill choices across filled flats in [landMaps.ts](../src/surface/landMaps.ts). Check drainage continuity, river mouths and downstream settlement changes before changing the cached maps.
+3. **Low-end frame and preparation cost.** Repeat the camera test on mobile and Windows, including slow orbit, rapid clock changes and a fixed orientation with moving weather. Time the fallback mip build on the main thread. If it delays interaction, move that work to the surface worker. Keep the existing default tier until these measurements cover both motion quality and memory.
