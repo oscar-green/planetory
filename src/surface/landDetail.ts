@@ -390,7 +390,15 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   // Tar worlds: the big channels carry tar down to the tar seas.
   channel=mix(channel,tar,uTar*smoothstep(0.45,0.75,lines.y));
   float lakeIce=smoothstep(0.1,0.4,frozen);
+#ifdef PLANET_ORBIT_SEA
+  // Deep lakes are as dark as the sea, a little greener; their shelving margins
+  // show a silty, weedy bottom tinted by the ground around them.
+  float lakeShallow=exp(-max(waterMap.r-0.05,0.0)*5.0);
+  vec3 lakeColour=mix(uOcean*vec3(0.24,0.36,0.42),mix(land*0.5,uOcean*1.1+vec3(0.03,0.06,0.03),0.55),lakeShallow*0.85);
+  lakeColour=mix(lakeColour,ice,lakeIce);
+#else
   vec3 lakeColour=mix(mix(uOcean*0.7,uOcean*1.15+vec3(0.02,0.05,0.04),smoothstep(0.05,0.02,waterMap.r)),ice,lakeIce);
+#endif
   lakeColour=mix(lakeColour,tar,uTar);
   land=mix(land,open,marsh*pools*0.6);
   land=mix(land,channel,${lookLiteral('rivers', 'river')}*mix(0.9,0.6,dry));

@@ -5,9 +5,11 @@ import { CYCLONE_SLOTS } from './clouds.js'
  * Ocean colour and light. Presentation only: it colours and lights pixels the
  * canonical classification already calls water, and never moves a coast.
  *
- * Colour: depth (shelf to abyss), temperature (grey-green polar seas), coastal
- * sediment, plankton and milky blooms traced along warped current eddies, and
- * broken pack ice at the edge of the canonical sea ice.
+ * Colour (PLANET_ORBIT_SEA): even deep water by temperature and nutrients, the
+ * bottom through shallow water by depth and shelf breadth, silt plumes and
+ * blooms where the baked sea-glow tile puts nutrients, and broken pack ice at
+ * the edge of the canonical sea ice. Without it, the older look: depth bands
+ * and plankton thresholded along the eddies.
  *
  * Light: the sun glint follows Cox and Munk's (1954) wave-slope statistics. Wind
  * comes from a zonal climatology (doldrums, trades, horse latitudes, westerlies),
@@ -135,7 +137,7 @@ vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Se
   // banks that light up well offshore; steep coasts drop off within a texel.
   // Clear warm water shows the bottom deepest; silt and cold seas hide it.
   float resolved=1.0-smoothstep(0.15,0.5,footprint*240.0);
-  float bars=(latticeFbm(n+uCloudSeed*0.13,240.0,3,0.55,footprint)*resolved);
+  float bars=resolved>0.0?latticeFbm(n+uCloudSeed*0.13,240.0,3,0.55,footprint)*resolved:0.0;
   float clarity=(1.0-cold*0.6)*(1.0-silt*0.7);
   float reach=mix(0.004,0.014,broad)*clarity*(0.75+0.5*terrainNoise(n*11.0+uCloudSeed*0.2));
   float muv=max(dot(n,toViewer),0.1);

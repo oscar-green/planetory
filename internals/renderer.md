@@ -141,6 +141,18 @@ the newest air is asked for, so a drag never queues stale builds; the worker
 keeps a few recent tables, not every colour it was shown.
 Fine relief fades out near the limb, where it can no longer be resolved.
 
+Open water reads as it does from orbit: one even, dark colour from the
+authored ocean that shifts gently with temperature and nutrients, with no
+depth showing past the shelf and no hard edges. Its variety comes from the
+sea-glow tile (below), sampled the same way the night glow samples it: silt
+plumes follow the baked river plumes along the coast and turn green as they
+age, blooms grow only where nutrients are, and the tile's fourth channel holds
+shelf breadth, so bright sand banks spread over broad shelves and steep coasts
+drop off within a texel. The bottom shows through shallow water by depth along
+the view path; less light leaves the water toward the limb, where the sky's
+reflection takes over. Lakes are depth-shaded the same way. The earlier eddy
+marbling read as oil or camouflage; `?planetOff=orbitsea` shows it.
+
 Land detail on solid worlds is cosmetic and reads one terrain
 ([landMaps.ts](../src/surface/landMaps.ts),
 [landDetail.ts](../src/surface/landDetail.ts)). The worker floods
@@ -158,7 +170,7 @@ lifts peaks out of the baked shadow. Lakes and rivers stay land for placement an
 the land/water decision. `low` draws no river lines or terrain shadows and fewer
 gully octaves.
 
-Every renderer feature (`cost`, `ocean`, `limbfix`, `air`, `lookdev`, `weather`,
+Every renderer feature (`cost`, `ocean`, `orbitsea`, `limbfix`, `air`, `lookdev`, `weather`,
 `cloudlight`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
 default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
 for comparison ([features.ts](../src/surface/features.ts)). The off
@@ -218,7 +230,8 @@ parcels traced from each river mouth fan out, turn along the coast and bend
 with seeded eddies: great rivers send long plumes, sheltered bays and wide
 shelves hold the glow, dry or steep coasts stay dark and small enclosed seas
 are capped. The map is the fourth tile of the land light map, so it needs no
-sampler: mean glow, a wide haze of it and how far the water has travelled.
+sampler: mean glow, a wide haze of it, how far the water has travelled and
+shelf breadth, which the day ocean reads.
 Inside that soft footprint the shader draws the plankton that colours the
 water by day, on the same eddies: a milky wash, swirls, filaments along the
 eddies' contours, then beads and (not on `low`) sparks. Every term averages
