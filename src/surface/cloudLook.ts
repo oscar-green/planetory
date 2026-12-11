@@ -93,9 +93,8 @@ float cloudTop(vec3 n, float lod, float lift) {
 /** Planet-frame slope of the per-pixel detail octaves on cloud tops, from the
  * noise's exact gradient, so close-up billows are lit without the 2x2 pixel
  * blocks of screen-space slopes. Amplitudes and fades match cloudDensity's. */
-vec3 cloudDetailSlope(vec3 n, int octaves) {
+vec3 cloudDetailSlope(vec3 n, int octaves, float footprint) {
   vec3 p=cloudStreets(weatherFrame(n));
-  float footprint=max(length(dFdx(p)),length(dFdy(p)));
   // d/dp of a*(N((M*p+c)*k)-0.5) is a*k*transpose(M)*grad N; noised() returns 2*grad N.
   vec3 g=(noised((CLOUD_TURN3*p+2.3)*8.21).yzw*CLOUD_TURN3)*(0.5*8.21*0.1*(1.0-smoothstep(0.18,0.65,footprint*8.21)));
   if(octaves>1) g+=(noised((CLOUD_TURN2*p+5.8)*16.47).yzw*CLOUD_TURN2)*(0.5*16.47*0.03*(1.0-smoothstep(0.1,0.3,footprint*16.47)));
@@ -144,6 +143,14 @@ export const cloudLookEvaluation = () => /* glsl */ `
 `
 
 export const cloudLookShading = () => /* glsl */ `
+  vec3 cloudColour=vec3(0.0);
+#if PLANET_DETAIL_LAYERS >= 2
+  // The billows' footprint, measured where every pixel of the quad still runs.
+  vec3 cloudStreetPoint=cloudStreets(weatherFrame(cloudN));
+  float cloudStreetFootprint=max(length(dFdx(cloudStreetPoint)),length(dFdy(cloudStreetPoint)));
+#endif
+  // Only cloud that shows is lit: the tops cost six weather reads and two noise gradients.
+  if(cloud>0.001) {
   // Tops: a smooth height field, its slope taken from three texture reads a
   // fixed distance apart on the sphere rather than from 2x2 pixel blocks, which
   // print a dot grid into steep storm cores.
@@ -155,7 +162,7 @@ export const cloudLookShading = () => /* glsl */ `
                      cloudTop(normalize(cloudN+topNorth*topStep),topLod,cloudLiftHere)-top)/topStep;
   // Billows on the tops: exact slopes of the per-pixel detail, two octaves on
   // high and one on medium.
-  vec3 billowSlope=cloudDetailSlope(cloudN,PLANET_DETAIL_LAYERS>=3?2:1)*smoothstep(0.0,0.15,cloudDense);
+  vec3 billowSlope=cloudDetailSlope(cloudN,PLANET_DETAIL_LAYERS>=3?2:1,cloudStreetFootprint)*smoothstep(0.0,0.15,cloudDense);
   vec3 cloudNormal=normalize(n-(topEast*topSlope.x+topNorth*topSlope.y)*${lookLiteral('cloudRelief', '0.012')}-billowSlope*${lookLiteral('cloudRelief', '0.005')});
 #else
   vec3 cloudNormal=n;
@@ -175,8 +182,9 @@ export const cloudLookShading = () => /* glsl */ `
   // world's gentle fill grade without painting a blue belt at the terminator.
   vec3 cloudAmbient=gradeFill(vec3(0.032*uAmbient));
   cloudAmbient=mix(vec3(dot(cloudAmbient,vec3(0.2126,0.7152,0.0722))),cloudAmbient,0.25);
-  vec3 cloudColour=uCloudTint*vec3(0.97,0.98,1.0)*(cloudAmbient+cloudLit*1.5*powder*cloudSunlight);
+  cloudColour=uCloudTint*vec3(0.97,0.98,1.0)*(cloudAmbient+cloudLit*1.5*powder*cloudSunlight);
   // Forward-scattered silver on thin edges when looking toward the sun.
   float silver=cloudPhase(dot(toViewer,-uSun),0.65)*exp(-cloudTau*0.7)*smoothstep(-0.05,0.1,cloudSunDot);
   cloudColour+=uCloudTint*cloudSunlight*silver*3.0;
+  }
 `
