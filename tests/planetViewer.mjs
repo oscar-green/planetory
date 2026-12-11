@@ -190,8 +190,10 @@ export async function run({ browser, origin, artifacts }) {
     expect(new URL(page.url()).searchParams.has('c.clouds')).toBe(false)
 
     // Land colours apply live, and match a fresh build of the same world by day and by night.
+    // Temporal sharpening is off: its history settles over a second or two and
+    // keeps a jitter ripple, which this exact comparison would read as colour.
     for (const extra of ['', '&style=lit&view=night']) {
-      await page.goto(at(`/lab/planet-viewer.html?kind=desert&seed=3&time=600&play=0${extra}`, origin))
+      await page.goto(at(`/lab/planet-viewer.html?kind=desert&seed=3&time=600&play=0&off=temporal${extra}`, origin))
       await ready()
       await openSubject('land')
       const built = await stage(),
