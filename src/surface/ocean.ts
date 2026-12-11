@@ -116,7 +116,8 @@ vec3 seaColour(vec3 n, float below, float moisture, float footprint, Sea sea) {
   water=mix(water,vec3(0.16,0.46,0.5)*bright*1.7,milky*0.6);
   // Shallows: sandy turquoise banks in warm seas, murky green shelves in cold.
   float shallow=1.0-smoothstep(0.0,0.022,below);
-  float reef=terrainNoise(n*90.0+uCloudSeed)*(1.0-smoothstep(0.2,0.6,footprint*90.0))-0.5;
+  // Reef texture only where the banks show.
+  float reef=shallow>0.0?terrainNoise(n*90.0+uCloudSeed)*(1.0-smoothstep(0.2,0.6,footprint*90.0))-0.5:0.0;
   vec3 banks=mix(uOcean*1.5,PLANET_SHALLOWS*bright*1.9,0.55)*(1.0+reef*0.35);
   vec3 murk=mix(uOcean,vec3(0.14,0.24,0.18)*bright*1.6,0.6);
   water=mix(water,mix(banks,murk,cold),shallow*0.85);
