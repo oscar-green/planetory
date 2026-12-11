@@ -369,6 +369,7 @@ export function createPlanetSystem(
   const ready = Promise.race([installed, cancellation]).finally(() => canvas?.removeEventListener('webglcontextlost', lost))
 
   const viewSize = new THREE.Vector2()
+  let canvasAir: THREE.Texture | undefined
   const planeRotation = new THREE.Quaternion()
   let lastTime = 0
   const sun = new THREE.Vector3(),
@@ -400,6 +401,7 @@ export function createPlanetSystem(
       liveUniforms(uniforms, resolved.style)
       view.restyle(after.body, after.style)
       buildCompanions()
+      glow.invalidate()
     },
     update(camera: THREE.Camera, time: number) {
       lastTime = time
@@ -455,6 +457,11 @@ export function createPlanetSystem(
       })
     },
     render(camera: THREE.Camera, target: THREE.WebGLRenderTarget | null = null) {
+      // Scattering tables can arrive several frames after the edit.
+      if (!target && canvasAir !== uniforms.uAirLut?.value) {
+        canvasAir = uniforms.uAirLut?.value
+        glow.invalidate()
+      }
       if (sky) {
         if (target) viewSize.set(target.width, target.height)
         else renderer.getSize(viewSize)

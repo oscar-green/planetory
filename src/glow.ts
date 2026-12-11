@@ -349,6 +349,8 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     rotation: new THREE.Quaternion(),
     surfaceRotation: new THREE.Quaternion(),
     sunlight: new THREE.Vector3(),
+    radius: 0,
+    viewCentre: new THREE.Vector3(),
   }
   const anchorNow = new THREE.Vector2(),
     anchorPoint = new THREE.Vector3(),
@@ -607,36 +609,40 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
         skyHistory.setSize(buffer.width, buffer.height)
         refresh.valid = false
       }
-      if (anchor)
-        anchorNow
-          .set(...(anchor.getWorldPosition(anchorPoint).project(camera).toArray().slice(0, 2) as [number, number]))
-          .multiplyScalar(0.5)
-          .addScalar(0.5)
-      else anchorNow.set(0.5, 0.5)
       camera.getWorldQuaternion(rotationNow)
+      if (anchor) {
+        anchor.getWorldPosition(anchorPoint).applyMatrix4(camera.matrixWorldInverse)
+        centre.copy(anchorPoint).applyMatrix4(camera.projectionMatrix)
+        anchorNow.set(centre.x, centre.y).multiplyScalar(0.5).addScalar(0.5)
+      } else anchorNow.set(0.5, 0.5)
       const now = performance.now(),
         last = refresh.anchors[(refresh.frame + 1) & 1]
       // A stale half is safe only while surface features and the terminator
       // move less than a quarter of a destination pixel. Ordinary spin fits;
       // inspect drags and accelerated clocks must refresh both halves together.
-      let appearancePixels = 0
+      let appearancePixels = 0,
+        radius = 0
+      const perspective = camera instanceof THREE.PerspectiveCamera
       if (anchor instanceof THREE.Mesh && anchor.geometry instanceof THREE.SphereGeometry) {
         anchor.getWorldQuaternion(surfaceRotationNow)
-        const radius =
-          (anchor.geometry.parameters.radius *
-            anchor.getWorldScale(surfaceScale).x *
-            Math.abs(camera.projectionMatrix.elements[5]) *
-            size.y) /
-          2
+        radius = anchor.geometry.parameters.radius * anchor.getWorldScale(surfaceScale).x
+        // A perspective pixel spans more world space at depth. Use the nearest
+        // point on the sphere so a close pass stays conservative.
+        const depth = perspective ? Math.max(1e-6, -anchorPoint.z - radius) : 1
+        const pixels = (radius * Math.max(Math.abs(projection[0]) * size.x, Math.abs(projection[5]) * size.y)) / (2 * depth)
         const material = anchor.material
         const sun = material instanceof THREE.ShaderMaterial ? material.uniforms.uSun?.value : undefined
         if (sun instanceof THREE.Vector3) sunlightNow.copy(sun).applyQuaternion(surfaceRotationNow).normalize()
         else sunlightNow.copy(refresh.sunlight)
-        appearancePixels = radius * Math.max(surfaceRotationNow.angleTo(refresh.surfaceRotation), sunlightNow.angleTo(refresh.sunlight))
+        appearancePixels = pixels * Math.max(surfaceRotationNow.angleTo(refresh.surfaceRotation), sunlightNow.angleTo(refresh.sunlight))
       }
       const whole =
         !refresh.valid ||
         anchor !== refresh.anchor ||
+        Math.abs(radius - refresh.radius) > radius * 1e-9 ||
+        // A translated perspective view changes scale or parallax, even
+        // when the centre stays fixed. A screen-space shift cannot follow it.
+        (perspective && !anchorPoint.equals(refresh.viewCentre)) ||
         appearancePixels > 0.25 ||
         now - refresh.time > 100 ||
         !camera.projectionMatrix.equals(refresh.projection) ||
@@ -650,6 +656,8 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
       }
       refresh.valid = true
       refresh.anchor = anchor
+      refresh.radius = radius
+      refresh.viewCentre.copy(anchorPoint)
       refresh.time = now
       refresh.frame++
       refresh.projection.copy(camera.projectionMatrix)
@@ -728,6 +736,10 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
   }
 
   return {
+    /** A live edit replaces the picture even when the camera and clock stand still. */
+    invalidate() {
+      refresh.valid = temporal.valid = false
+    },
     /**
      * Draw the sky into `destination` (null = canvas, with glow), leaving that target bound.
      * `sharp` objects are drawn behind it at full density.

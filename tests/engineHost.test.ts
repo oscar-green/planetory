@@ -330,3 +330,45 @@ test('supplying the default companion normal preserves moon phases and shadow po
     await system.dispose()
   }
 })
+
+test('half refresh follows projected motion and never splits a camera move or edit', async () => {
+  const host = renderer(true)
+  host.getDrawingBufferSize = size => size.set(1200, 800)
+  const system = createPlanetSystem(host, world, { quality: 'low', sky: false })
+  void system.ready.catch(() => {})
+  const eye = new THREE.PerspectiveCamera(42, 1.5, 0.1, 1000)
+  eye.position.z = system.radius * 3.5
+  // Only inspect the compositor's draw decisions. No worker pixels or GPU required.
+  system.planet.visible = true
+  const half = (time: number, camera: THREE.Camera = eye) => {
+    let split
+    host.render = scene => {
+      if (scene === system.scene) split = host.getRenderTarget()?.scissorTest
+    }
+    system.update(camera, time)
+    system.render(camera)
+    return split
+  }
+  try {
+    expect(half(0)).toBe(false)
+    expect(half(1 / 60)).toBe(true)
+    expect(half(1)).toBe(false)
+    expect(half(1)).toBe(true)
+    eye.position.z = system.radius * 2.9
+    expect(half(1)).toBe(false)
+    expect(half(1)).toBe(true)
+    system.apply({ ...world, colors: { ocean: '#ff4411' } })
+    expect(half(1)).toBe(false)
+    expect(half(1)).toBe(true)
+    system.planet.material.uniforms.uAirLut.value = new THREE.Texture()
+    expect(half(1)).toBe(false)
+    const flat = new THREE.OrthographicCamera(-18, 18, 12, -12, 0.1, 1000)
+    flat.position.z = eye.position.z
+    expect(half(1, flat)).toBe(false)
+    expect(half(1, flat)).toBe(true)
+    system.scene.scale.setScalar(0.7)
+    expect(half(1, flat)).toBe(false)
+  } finally {
+    await system.dispose()
+  }
+})
