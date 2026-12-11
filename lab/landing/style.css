@@ -344,6 +344,7 @@ h2 {
   list-style: none;
 }
 .can li {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 24px 24px 0;
@@ -351,6 +352,26 @@ h2 {
   border-radius: 14px;
   background: linear-gradient(var(--bg), var(--panel));
   overflow: hidden;
+  transition: border-color 0.3s;
+}
+/* A soft light that follows the pointer over a card (features.ts sets --x and --y). */
+.can li::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(280px circle at var(--x, 50%) var(--y, 50%), var(--accent-soft), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.can li:hover {
+  border-color: #48484c;
+}
+.can li:hover::before {
+  opacity: 0.45;
+}
+.can li > * {
+  position: relative;
 }
 .can canvas {
   display: block;
