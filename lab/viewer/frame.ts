@@ -245,7 +245,14 @@ function animate(now: number) {
     if (now - reportAt > 1000) {
       samples.sort((a, b) => a - b)
       post({
-        metrics: { fps: (frameCount * 1000) / (now - reportAt), gpu: samples.length ? samples[samples.length >> 1] : null, prepMs, memory },
+        metrics: {
+          fps: (frameCount * 1000) / (now - reportAt),
+          gpu: samples.length ? samples[samples.length >> 1] : null,
+          // Every frame's GPU time, for percentiles over a whole run.
+          gpuSamples: samples.slice(),
+          prepMs,
+          memory,
+        },
       })
       samples.length = 0
       frameCount = 0
