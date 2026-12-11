@@ -233,6 +233,11 @@ vec4 glowEddies(vec3 n, float footprint, out float variance, out vec4 broad, out
   mat3 turn=mat3(1.0);
   for(int i=0;i<GLOW_EDDY_OCTAVES;i++) {
     float fade=forgeOctaveFade(frequency,footprint*12.0);
+    // A faded octave adds nothing; the first one is still needed for broad.
+    if(i>0&&fade<=0.0) {
+      norm+=amplitude;
+      break;
+    }
     vec4 v=noised(turn*q*frequency+float(i)*17.31);
     sum+=amplitude*fade*v.x;
     g+=amplitude*fade*frequency*(transpose(turn)*v.yzw);
