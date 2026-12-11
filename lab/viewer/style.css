@@ -143,6 +143,16 @@ h1 a {
 .menu .help {
   margin: 4px 6px 2px;
 }
+/* A fixed width: a popover sized by its content shrinks to the room right of its button, which is little on a phone. */
+#share-menu {
+  width: 230px;
+}
+.menu hr {
+  width: 100%;
+  margin: 3px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
 
 /* Stage */
 main {

@@ -1,0 +1,10 @@
+name: Suggest an idea
+description: A feature, a setting or a kind of world you would like to see.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and what would you use it for?
+    validations:
+      required: true
