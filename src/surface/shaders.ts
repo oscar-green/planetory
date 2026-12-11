@@ -349,6 +349,9 @@ ${night ? '  // Melt lies flat over carved valleys.\n  reliefHeight=mix(reliefHe
   if(cloud>0.001) gl_FragColor.rgb=mix(gl_FragColor.rgb,planetDisplay(cloudColour),cloudOpacity*edge);
   ${night ? lavaEmission + solidNightEmission : ''}
   ${solidAirComposite}
+#if defined(PLANET_WEATHER) && CLOUD_VARIANT == 9
+  { float wv=weatherField(weatherFrame(n)); gl_FragColor.rgb=vec3(smoothstep(0.2,0.9,wv))*vec3(1.0,0.9,0.8)+(wv>cloudThreshold()?vec3(0.0,0.1,0.0):vec3(0.0)); }
+#endif
   ${planetSurfaceOutput}
 }`
 }

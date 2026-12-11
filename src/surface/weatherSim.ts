@@ -4,6 +4,7 @@ import { CYCLONE_SLOTS, cyclones } from './clouds.js'
 import { surfaceNoiseLookup } from './detailNoise.js'
 import { createFramePreparation } from '../framePreparation.js'
 import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
+import { lookMultiplier } from './lookTuning.js'
 
 /*
  * Simulated weather: clouds are rendered into a cube map by a few GPU passes
@@ -640,7 +641,9 @@ export function createWeatherSim(options: {
   }
   const snapshotMaterial = new THREE.ShaderMaterial({
     vertexShader: fullScreen,
-    fragmentShader: snapshotFragment,
+    fragmentShader: snapshotFragment
+      .replace('w.y*1.65', `w.y*${(1 + 0.65 * lookMultiplier('cloudStretch')).toFixed(4)}`)
+      .replace('octave(TURN*TURN*p-4.7,4.11)*0.12', `octave(TURN*TURN*p-4.7,4.11)*${(0.12 * lookMultiplier('cloudFine')).toFixed(4)}`),
     uniforms: snapshotUniforms,
     depthTest: false,
     depthWrite: false,
@@ -725,14 +728,17 @@ export function createWeatherSim(options: {
     cube.texture.generateMipmaps = false
   }
 
+  const cycleSeconds = CYCLE_SECONDS * lookMultiplier('cloudCycle')
   function setPhases(index: number) {
+    const CYCLE_SECONDS = cycleSeconds,
+      ageScale = cycleSeconds / 1800
     const u = (index * SNAPSHOT_SECONDS) / CYCLE_SECONDS
     const cycleA = Math.floor(u),
       ageA = u - cycleA
     const cycleB = Math.floor(u + 0.5),
       ageB = u + 0.5 - cycleB
-    snapshotUniforms.uPhaseA.value.set(...cycleOffset(seed, 'a', cycleA), ageA)
-    snapshotUniforms.uPhaseB.value.set(...cycleOffset(seed, 'b', cycleB), ageB)
+    snapshotUniforms.uPhaseA.value.set(...cycleOffset(seed, 'a', cycleA), ageA * ageScale)
+    snapshotUniforms.uPhaseB.value.set(...cycleOffset(seed, 'b', cycleB), ageB * ageScale)
     snapshotUniforms.uWeights.value.set(1 - Math.abs(2 * ageA - 1), 1 - Math.abs(2 * ageB - 1))
     // Storms, spells and the storm swing at the snapshot's own time.
     const at = index * SNAPSHOT_SECONDS,

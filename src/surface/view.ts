@@ -21,6 +21,7 @@ import { gasFlowClock, gasFlowUniforms } from './gasFlow.js'
 import { gasSurfaceFragment } from './gasShaders.js'
 import { createLandDetail, landDetailDefines } from './landDetail.js'
 
+import { lookMultiplier } from './lookTuning.js'
 import { planetFeature } from './features.js'
 import { colourUniforms, type PlanetStyle } from './style.js'
 import { defaultPlanetStyle } from '../kinds.js'
@@ -170,6 +171,7 @@ export function createSurfaceView(
           ...landDetailDefines(tier),
           ...(weatherSim ? { PLANET_WEATHER: 1 } : {}),
           ...(weatherSim && planetFeature('cloudlight') ? { PLANET_CLOUD_LIGHT: 1 } : {}),
+          CLOUD_VARIANT: Math.round(lookMultiplier('cloudVariant')),
         },
   })
   const mesh = new THREE.Mesh(geometry, material)
