@@ -234,17 +234,20 @@ vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, flo
     vec3 across=cross(n,slope)/max(steepness,1e-5);
     // Level ground and crests stay whole; carving saturates on flanks.
     float carve=smoothstep(0.6,5.0,steepness)*${lookLiteral('erosionStrength', 'strength')}*fade*flank;
-    vec4 g=gullyOctave(turn*p*frequency+float(i)*5.3,turn*across);
-#ifdef PLANET_RELIEF
-    // Sharp crests between rounded floors, as on dissected ranges, once resolved.
-    float crest=sqrt(max(0.5-0.5*g.x,0.0)+0.08);
-    g=mix(g,vec4(1.36-2.0*crest,g.yzw*(0.5/crest)),GULLY_CREST*fade);
-#endif
-    sum+=amplitude*0.3*carve*vec4(g.x,transpose(turn)*g.yzw*frequency);
-    creases+=amplitude*carve*g.x;
     carved+=amplitude;
-    // Finer gullies grow on this octave's flanks, not on its crests or floors.
-    flank=mix(1.0,1.0-g.x*g.x,0.8*carve);
+    // Uncarved ground (level, iced or dunes) adds nothing and leaves the flank whole.
+    if(carve!=0.0) {
+      vec4 g=gullyOctave(turn*p*frequency+float(i)*5.3,turn*across);
+#ifdef PLANET_RELIEF
+      // Sharp crests between rounded floors, as on dissected ranges, once resolved.
+      float crest=sqrt(max(0.5-0.5*g.x,0.0)+0.08);
+      g=mix(g,vec4(1.36-2.0*crest,g.yzw*(0.5/crest)),GULLY_CREST*fade);
+#endif
+      sum+=amplitude*0.3*carve*vec4(g.x,transpose(turn)*g.yzw*frequency);
+      creases+=amplitude*carve*g.x;
+      // Finer gullies grow on this octave's flanks, not on its crests or floors.
+      flank=mix(1.0,1.0-g.x*g.x,0.8*carve);
+    }
     amplitude*=gain;frequency*=2.01;turn=FORGE_TURN*turn;
   }
   creases/=max(carved,1e-4);

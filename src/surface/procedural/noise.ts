@@ -53,11 +53,12 @@ vec4 fbmd(vec3 p, float frequency, int octaves, float gain, float footprint) {
   for (int i = 0; i < 12; i++) {
     if (i >= octaves) break;
     float fade = forgeOctaveFade(frequency, footprint);
+    norm += amplitude;
+    // A faded octave adds nothing but still counts in the normalisation.
+    if (fade <= 0.0) break;
     vec4 n = noised(turn * p * frequency + float(i) * 17.31);
     sum += amplitude * fade * vec4(n.x, transpose(turn) * n.yzw * frequency);
-    norm += amplitude;
     amplitude *= gain; frequency *= 2.03; turn = FORGE_TURN * turn;
-    if (fade <= 0.0) break;
   }
   return sum / norm;
 }
@@ -73,6 +74,10 @@ vec4 erodedd(vec3 p, float frequency, int octaves, float footprint) {
   for (int i = 0; i < 12; i++) {
     if (i >= octaves) break;
     float fade = forgeOctaveFade(frequency, footprint);
+    if (fade <= 0.0) {
+      norm += amplitude;
+      break;
+    }
     vec4 n = noised(turn * p * frequency + float(i) * 11.7);
     vec3 g = transpose(turn) * n.yzw * frequency;
     slope += g * amplitude / frequency;
@@ -81,7 +86,6 @@ vec4 erodedd(vec3 p, float frequency, int octaves, float footprint) {
     grad += amplitude * fade * g * damping;
     norm += amplitude;
     amplitude *= 0.5; frequency *= 2.01; turn = FORGE_TURN * turn;
-    if (fade <= 0.0) break;
   }
   return vec4(value, grad) / norm;
 }
