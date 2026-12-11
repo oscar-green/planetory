@@ -71,7 +71,7 @@ ${biomeDetailSampling}
 #define PLANET_RELIEF_OCTAVES 4
 #endif
 #define RELIEF_GAIN ${lookLiteral('reliefGain', '1.3')}
-#define RELIEF_CAP ${lookLiteral('reliefCap', '0.75')}
+#define RELIEF_CAP ${lookLiteral('reliefCap', '0.9')}
 #ifdef PLANET_WEATHER
 ${weatherCloudSampling}
 #else
@@ -187,7 +187,24 @@ void main() {
     // keep the exact canonical sample; fractal detail fades below a pixel.
     float biomeFine=latticeFbm(n+uCloudSeed*0.3+41.0,30.0,PLANET_RELIEF_OCTAVES,0.65,surfaceFootprint)*2.0;
     float biomeVariation=latticeFbm(n+uCloudSeed*0.3-23.0,9.0,4,0.5,surfaceFootprint);
-    vec3 biomeColour=detailedBiomeColour(biome.rgb,n,h,field.g,field.b,biomeFine,biomeVariation,biomeMinimum);
+#ifdef PLANET_EROSION
+    // Gullies carved down the broad slopes, strongest on rugged ranges (landDetail.ts).
+    float mountains,creases;
+    vec3 broad;
+    vec4 hills=landErosion(n,uv,altitude,detail,biome.a,field.g,surfaceFootprint,fieldSlopeVector,mountains,creases,broad);
+#endif
+    // Ground that gathers water is greener at a biome edge: river corridors,
+    // valley floors and gully floors; ridges and crests are drier.
+    vec2 terrainClimate=vec2(0.0);
+#ifdef PLANET_ECOTONES
+#ifdef PLANET_RIVERS
+    terrainClimate.x+=landWater.g*0.2+landWater.b*0.4;
+#endif
+#ifdef PLANET_EROSION
+    terrainClimate+=vec2(-hills.x*0.08-creases*0.05*mountains,hills.x*0.03);
+#endif
+#endif
+    vec3 biomeColour=detailedBiomeColour(biome.rgb,n,h,field.g,field.b,biomeFine,biomeVariation,biomeMinimum,terrainClimate);
     land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     // Broad colour variation breaks flat biome patches: brightness and a slight
     // warm/cool shift at continental and regional scales. Colour only.
@@ -198,10 +215,6 @@ void main() {
     // on high ground, low hills elsewhere. Its gradient is exact, so it lights
     // crisply without the streaks of differentiating the 8-bit lattice.
 #ifdef PLANET_EROSION
-    // Gullies carved down the broad slopes, strongest on rugged ranges (landDetail.ts).
-    float mountains,creases;
-    vec3 broad;
-    vec4 hills=landErosion(n,uv,altitude,detail,biome.a,field.g,surfaceFootprint,fieldSlopeVector,mountains,creases,broad);
     land*=1.0+hills.x*0.1*(0.4+mountains);
     landRelief=hills.yzw*(0.004+0.016*mountains)*0.6;
     // Desert strata and bare rock follow the broad slopes, not every gully wall.

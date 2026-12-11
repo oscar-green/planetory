@@ -17,6 +17,8 @@ export const LOOK_PARAMETERS = [
   { id: 'gullyCrest', feature: 'relief', label: 'Sharp gully crests', min: 0, max: 1 },
   { id: 'localSteer', feature: 'relief', label: 'Gullies follow local slope', min: 0, max: 4 },
   { id: 'reliefCap', feature: 'relief', label: 'Steep slope cap', min: 0.2, max: 4 },
+  { id: 'ecotoneWidth', feature: 'ecotones', label: 'Biome edge width', min: 0.25, max: 3 },
+  { id: 'ecotoneMix', feature: 'ecotones', label: 'Biome edge mosaic', min: 0, max: 3 },
   { id: 'terrainShadow', feature: 'shadows', label: 'Mountain shadow strength', min: 0, max: 1.5 },
   { id: 'cloudCover', feature: 'weather', label: 'Cloud cover', min: 0, max: 2 },
   { id: 'weatherSpeed', feature: 'weather', label: 'Weather speed', min: 0, max: 5 },
