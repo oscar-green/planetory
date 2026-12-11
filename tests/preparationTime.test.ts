@@ -108,7 +108,7 @@ test('omitting initialTime still prepares zero, and an unprepared clock jump req
   }
 })
 
-test.each([true, false])('gas weather needs no clock-dependent bake after ready (float targets: %s)', async float => {
+test.each([true, false])('gas weather follows the clock after ready in bounded steps (float targets: %s)', async float => {
   const recording = recordingRenderer(float)
   const system = createPlanetSystem(recording.renderer, { kind: 'giant', seed: 7 }, { initialTime: 12349.99, sky: false })
   try {
@@ -117,7 +117,21 @@ test.each([true, false])('gas weather needs no clock-dependent bake after ready 
     expect(recording.commands.filter(command => command.scene === system.scene)).toHaveLength(1)
     expect(recording.commands.some(command => command.scene !== system.scene)).toBe(float)
     expect(system.planet.material.uniforms.uGasSimTime.value).toBeCloseTo(12349.99 % 240)
-    for (const time of [12349.99, 12350.01, 12360, 999999, -1]) expect(recording.draw(system, time)).toBe(0)
+    // The prepared step draws nothing more; the next one composes one step and resolves the colour.
+    expect(recording.draw(system, 12349.99)).toBe(0)
+    expect(recording.draw(system, 12350.01)).toBe(float ? 2 : 0)
+    expect(recording.draw(system, 12360)).toBe(0)
+    // A jump rebuilds in yielded slices, never inside the drawing frame.
+    for (const time of [999999, -1]) {
+      const before = recording.commands.length
+      expect(recording.draw(system, time)).toBe(0)
+      await vi.runAllTimersAsync()
+      const rebuild = recording.commands.slice(before)
+      expect(rebuild.length > 0).toBe(float)
+      for (const slot of new Set(rebuild.map(command => command.frame)))
+        expect(rebuild.filter(command => command.frame === slot).length).toBeLessThanOrEqual(16)
+      expect(recording.draw(system, time)).toBe(0)
+    }
   } finally {
     await system.dispose()
     recording.destination.dispose()

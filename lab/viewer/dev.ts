@@ -54,6 +54,8 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     label: 'Gas detail and storms',
     description: 'Fine streaks, storm interiors, collars and polar swirls.',
   },
+  { id: 'gassharp', group: 'Giants', label: 'Sharp gas close up', description: 'Magnified pixels resolve the flowing bands themselves.' },
+  { id: 'gaslive', group: 'Giants', label: 'Live gas weather', description: 'The flow keeps folding with shared time.' },
   { id: 'lookdev', group: 'Colour', label: 'Colour grade', description: 'Per-style land, ocean and light grading.' },
   {
     id: 'night',
