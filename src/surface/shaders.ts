@@ -19,12 +19,15 @@ import { planetFeature } from './features.js'
 /** Cosmetic albedo only. Resolved ridges retain their original lattice values.
  * The unresolved mean is measured from the shared seeded cosmetic lattice. */
 export const SOLID_RIDGE_FILTER = Object.freeze({ start: 0.65, end: 1.3, mean: 0.669 })
-/** GLSL source for cosmetic solid ridge lighting. */
+/** GLSL source for cosmetic solid ridge lighting: the fade, measured outside any branch. */
 export const solidRidgeShading = /* glsl */ `
   vec3 ridgePoint=n*155.0+field.gbr*2.0;
   float ridgeFootprint=max(length(dFdx(ridgePoint)),length(dFdy(ridgePoint)));
   float ridgeFade=1.0-smoothstep(${SOLID_RIDGE_FILTER.start.toFixed(6)},${SOLID_RIDGE_FILTER.end.toFixed(6)},ridgeFootprint);
-  float ridges=mix(${SOLID_RIDGE_FILTER.mean.toFixed(6)},1.0-abs(terrainNoise(ridgePoint)*2.0-1.0),ridgeFade);
+`
+/** The ridges themselves, on land only. */
+const solidRidges = /* glsl */ `
+    float ridges=mix(${SOLID_RIDGE_FILTER.mean.toFixed(6)},1.0-abs(terrainNoise(ridgePoint)*2.0-1.0),ridgeFade);
 `
 
 // The logdepthbuf chunks are empty unless the host's renderer uses a logarithmic depth buffer.
@@ -123,9 +126,11 @@ void main() {
   float h=sampleGeographyField(uv).r;
   float heightWidth=fwidth(h);
   float coast=smoothstep(uSea-max(0.0007,heightWidth),uSea+max(0.0007,heightWidth),h);
-  float detail=terrainDetail(n,field.gbr);
-  ${solidRidgeShading}
   float surfaceFootprint=max(length(dFdx(n)),length(dFdy(n)));
+  // Open water away from the surf uses neither the fine detail nor the shore pattern.
+  bool shoreOrLand=coast>0.0||h>uSea-0.004;
+  float detail=shoreOrLand?terrainDetail(n,field.gbr,surfaceFootprint):0.5;
+  ${solidRidgeShading}
   float altitude=h-uSea;
 #ifdef PLANET_RIVERS
   // Lakes, river-fed moisture and carved valleys (landDetail.ts); open ocean needs none.
@@ -133,7 +138,7 @@ void main() {
   vec3 landWet=vec3(0.0);
 #endif
   // Beaches come and go along the shore instead of outlining every coast.
-  float shoreVariation=smoothstep(0.42,0.62,terrainNoise(n*34.0+field.gbr));
+  float shoreVariation=shoreOrLand?smoothstep(0.42,0.62,terrainNoise(n*34.0+field.gbr)):0.0;
   // Snowfields are recognised by their biome colour; frozen seas by the ice channel.
   float snowfield=1.0-smoothstep(0.08,0.3,distance(biome.rgb,uSnow));
   // Screen widths for biome edges, measured here: derivatives are undefined
@@ -156,7 +161,7 @@ void main() {
     float biomeFine=latticeFbm(n+uCloudSeed*0.3+41.0,30.0,PLANET_RELIEF_OCTAVES,0.65,surfaceFootprint)*2.0;
     float biomeVariation=latticeFbm(n+uCloudSeed*0.3-23.0,9.0,4,0.5,surfaceFootprint);
     vec3 biomeColour=detailedBiomeColour(biome.rgb,n,h,field.g,field.b,biomeFine,biomeVariation,biomeMinimum);
-    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
+${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     // Broad colour variation breaks flat biome patches: brightness and a slight
     // warm/cool shift at continental and regional scales. Colour only.
     float macro=terrainNoise(n*5.0+field.gbr*0.4)*0.6+terrainNoise(n*17.0+3.1)*0.4;

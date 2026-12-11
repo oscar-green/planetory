@@ -86,8 +86,8 @@ ${surfaceNoise}
 #define PLANET_DETAIL_LAYERS 3
 #endif
 // Fine display-only detail cannot affect water, biome coverage, placement or urban growth.
-float terrainDetail(vec3 n, vec3 variation) {
-  float footprint=max(length(dFdx(n)),length(dFdy(n)));
+// footprint: the pixel's size in radians, measured by the caller so this may run in a branch.
+float terrainDetail(vec3 n, vec3 variation, float footprint) {
   vec3 p=n+variation*0.12;
   float a=1.0-smoothstep(0.2,0.65,footprint*90.0);
   float detail=0.5+(terrainNoise(p*90.0)-0.5)*a*0.55;
