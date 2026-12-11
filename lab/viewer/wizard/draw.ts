@@ -356,11 +356,6 @@ export class SheetMap implements Mapper {
     }
     PL = lam
   }
-  /** Screen position of a sheet point (longitude from the sheet's middle, latitude). */
-  point(lam: number, phi: number): [number, number] {
-    this.emit(lam, phi, 0)
-    return [PX, PY]
-  }
   lam(lon: number) {
     const l = lon - this.lon0
     return ((((l + Math.PI) % TAU) + TAU) % TAU) - Math.PI

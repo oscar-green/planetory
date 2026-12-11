@@ -334,50 +334,29 @@ h2 {
   color: var(--muted);
 }
 
-/* "What it does": cards in a 6-column grid, each with a canvas behind its text (features.ts). */
+/* "What it does": a card each, its text over a small drawing (features.ts). */
 .can {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin: 28px 0 0;
   padding: 0;
   list-style: none;
 }
 .can li {
-  position: relative;
-  grid-column: span 2;
-  min-height: 400px;
-  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 24px 0;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: radial-gradient(120% 90% at 70% 100%, #19191a, var(--bg));
+  background: linear-gradient(var(--bg), var(--panel));
   overflow: hidden;
 }
-.can li.wide {
-  grid-column: span 4;
-}
-.can li.half {
-  grid-column: span 3;
-}
 .can canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  transition: opacity 0.8s;
-}
-.can canvas.drawn {
-  opacity: 1;
-}
-.can h3,
-.can p {
-  position: relative;
-  max-width: 20em;
-  pointer-events: none;
-}
-.can .wide p {
-  max-width: 17em;
+  display: block;
+  width: calc(100% + 48px);
+  height: 230px;
+  margin: auto -24px 0;
 }
 h3 {
   font-size: 17px;
@@ -468,12 +447,8 @@ footer .maker {
   .worlds {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .can li,
-  .can li.half {
-    grid-column: span 3;
-  }
-  .can li.wide {
-    grid-column: span 6;
+  .can {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .start {
     grid-template-columns: minmax(0, 1fr);
@@ -514,10 +489,8 @@ footer .maker {
   }
 }
 @media (max-width: 520px) {
-  .can li,
-  .can li.half,
-  .can li.wide {
-    grid-column: span 6;
+  .can {
+    grid-template-columns: minmax(0, 1fr);
   }
   .worlds {
     gap: 10px;
