@@ -125,7 +125,8 @@ export async function checkViewerMotion({ browser, origin, artifacts }) {
     await page.waitForTimeout(150)
     expect(new URL(page.url()).searchParams.has('q')).toBe(false)
     artifacts.summary({ shifts, poleArc: arc, lastPoleStep: lastArc })
-    await open()
+    // The split seam belongs to the half refresh; temporal super-resolution has none.
+    await open('off=temporal')
     const box = await page.locator('#gesture').boundingBox(),
       cx = box.x + box.width / 2,
       cy = box.y + box.height / 2

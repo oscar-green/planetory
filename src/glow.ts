@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { CELESTIAL_EMITTER_LAYER, CELESTIAL_OCCLUDER_LAYER } from './layers.js'
 import { planetFeature } from './surface/features.js'
 import { footprint } from './surface/footprint.js'
-import { devOption } from './runtime.js'
 
 /*
  * The system's own draw: the sky scene, then a glow of its air.
@@ -20,11 +19,14 @@ import { devOption } from './runtime.js'
  * Programs, colours and point-sprite sizes match the full-size draw.
  * Orthographic zoom temporarily reduces the density until the first still frame.
  *
- * On the canvas the reduced sky also refreshes one half per frame (left, then
- * right) into a history buffer: the planet only drifts slowly, so the stretch
- * shifts the older half by the planet's screen motion since it was drawn.
- * Zoom or rotation changes, resizes, frame gaps and render targets redraw it
- * whole.
+ * On the canvas the reduced sky is drawn whole each frame with a sub-pixel
+ * jitter and resolved into a native-size history (temporal super-resolution,
+ * see resolveShader), so a still or slowly turning planet builds up a
+ * native-resolution picture at about the reduced cost. While it runs, the
+ * surface and air shaders filter for native pixels (footprint.ts). With
+ * `planetOff=temporal` the canvas instead refreshes one half of the reduced
+ * sky per frame (left, then right) and shifts the older half by the planet's
+ * screen motion. Render targets and a host's own scene use neither.
  */
 const LEVELS = 6
 const THRESHOLD = 1.0
@@ -109,7 +111,7 @@ const HISTORY_WEIGHT = 6
 const resolveShader = /* glsl */ `
 uniform sampler2D uCurrent, uHistory;
 uniform vec2 uJitter;
-uniform float uHistoryValid, uStability;
+uniform float uHistoryValid, uStability, uStill;
 uniform mat4 uInverseViewProjection, uPreviousViewProjection, uToPrevious;
 uniform vec4 uSphere, uScreenMotion;
 uniform vec3 uCameraPosition, uForward;
@@ -164,7 +166,7 @@ void main() {
       m2 += c * c * b;
       total += b;
     }
-  vec3 mean = m1 / total, spread = sqrt(max(m2 / total - mean * mean, 0.0)) * 1.5 + 0.004;
+  vec3 mean = m1 / total, spread = sqrt(max(m2 / total - mean * mean, 0.0)) * mix(1.5, 2.5, uStill) + 0.004;
   // Today's picture: the stretched, lightly sharpened current frame.
   vec2 uv = at / size, o = 1.0 / size;
   vec3 up = texture2D(uCurrent, uv).rgb;
@@ -175,22 +177,17 @@ void main() {
   vec4 old = vec4(0.0);
   if (uHistoryValid > 0.5 && all(greaterThanEqual(previous, vec2(0.0))) && all(lessThanEqual(previous, vec2(1.0)))) {
     old = history(previous);
-#ifndef DEBUG_NOCLAMP
     old.rgb = clamp(old.rgb, min(up, mean - spread), max(up, mean + spread));
     // Where a sample lands close by and disagrees with history, something moved
     // that reprojection does not follow (drifting cloud): trust history less.
     vec3 miss = abs(sum / max(weight, 1e-4) - old.rgb) / spread;
-    old.a *= mix(1.0, 0.3, smoothstep(0.25, 0.6, weight) * smoothstep(0.4, 1.0, max(miss.r, max(miss.g, miss.b))));
-#endif
+    old.a *= mix(1.0, 0.3, smoothstep(0.6, 0.95, weight) * smoothstep(0.4, 1.0, max(miss.r, max(miss.g, miss.b))));
   }
   // Unstable (fast clock) views lean on today's picture and a short history.
   float most = mix(1.0, ${HISTORY_WEIGHT.toFixed(1)}, uStability), prior = mix(4.0, 0.1, uStability);
   old.a = clamp(old.a, 0.0, most);
   vec3 colour = (old.rgb * old.a + sum + up * prior) / (old.a + weight + prior);
   gl_FragColor = vec4(colour, min(old.a + weight, most));
-#if DEBUG_WEIGHT == 1
-  gl_FragColor.rgb = vec3(old.a / ${HISTORY_WEIGHT.toFixed(1)}, weight, uHistoryValid);
-#endif
 }`
 
 const presentShader = /* glsl */ `
@@ -278,6 +275,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
       uJitter: { value: new THREE.Vector2() },
       uHistoryValid: { value: 0 },
       uStability: { value: 1 },
+      uStill: { value: 0 },
       uInverseViewProjection: { value: new THREE.Matrix4() },
       uPreviousViewProjection: { value: new THREE.Matrix4() },
       uToPrevious: { value: new THREE.Matrix4() },
@@ -288,9 +286,13 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
       uOrtho: { value: 0 },
       uScreenScale: { value: 1 },
     },
-    { blending: THREE.NoBlending, defines: devOption('temporalDebug') === '1' ? { DEBUG_WEIGHT: 1 } : devOption('temporalDebug') === '2' ? { DEBUG_NOCLAMP: 1, DEBUG_WEIGHT: 0 } : { DEBUG_WEIGHT: 0 } },
+    { blending: THREE.NoBlending },
   )
-  const present = material(presentShader, { uInput: { value: null }, uGlow: { value: null }, uStrength: { value: 0 } }, { blending: THREE.NoBlending })
+  const present = material(
+    presentShader,
+    { uInput: { value: null }, uGlow: { value: null }, uStrength: { value: 0 } },
+    { blending: THREE.NoBlending },
+  )
   // The canvas sky's native-size history for temporal super-resolution, drawn alternately.
   const temporal = {
     targets: [] as THREE.WebGLRenderTarget[],
@@ -302,6 +304,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     planet: new THREE.Matrix4(),
     spin: new THREE.Quaternion(),
     stability: 1,
+    still: 0,
     /** The planet's previous centre (x, y) and radius (z) in normalized device coordinates. */
     disc: new THREE.Vector3(),
   }
@@ -463,6 +466,8 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     if (anchor) anchor.getWorldQuaternion(spinNow)
     const spinPixels = anchor === temporal.anchor ? spinNow.angleTo(temporal.spin) * temporal.disc.z * size.y * 0.5 : 0
     temporal.stability += (1 - THREE.MathUtils.smoothstep(spinPixels, 0.25, 0.8) - temporal.stability) * 0.25
+    // A stopped clock changes nothing on purpose but lightning: the clamp can be wide.
+    temporal.still += (1 - THREE.MathUtils.smoothstep(spinPixels, 0.01, 0.05) - temporal.still) * 0.25
     temporal.spin.copy(spinNow)
     // Samples are filtered for the destination's pixels; history averages them.
     footprint.value = THREE.MathUtils.lerp(1, buffer.width / size.x, temporal.stability)
@@ -492,6 +497,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
     u.uJitter.value.copy(jitter)
     u.uHistoryValid.value = valid ? 1 : 0
     u.uStability.value = temporal.stability
+    u.uStill.value = temporal.still
     u.uInverseViewProjection.value.copy(viewProjectionNow).invert()
     u.uPreviousViewProjection.value.copy(temporal.viewProjection)
     const orthographic = (camera as THREE.OrthographicCamera).isOrthographicCamera === true

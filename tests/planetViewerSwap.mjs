@@ -11,6 +11,9 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await expect(page.locator('body')).toHaveAttribute('data-preparing', 'false', { timeout: 120000 })
     await expect(page.locator('iframe')).toHaveCount(1)
   }
+  // Untouched: a swap leak differs by far more, while temporal super-resolution
+  // leaves a still picture with a sub-level jitter ripple (0.01 to 0.03).
+  const UNTOUCHED = 0.1
   try {
     await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=1&time=10000&play=0&view=wide', origin))
     await settled()
@@ -35,18 +38,18 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await page.getByRole('radio', { name: 'Banded giant', exact: true }).click()
     await expect(page.locator('#preparing')).toBeVisible()
     await heldCount(1)
-    expect(await imageDifference(page, still, await picture())).toBeLessThan(0.002)
+    expect(await imageDifference(page, still, await picture())).toBeLessThan(UNTOUCHED)
     // A newer world supersedes the held one, which must never swap in, even when it is let go last.
     await page.getByRole('radio', { name: 'Ice giant', exact: true }).click()
     await heldCount(2)
-    expect(await imageDifference(page, still, await picture())).toBeLessThan(0.002)
+    expect(await imageDifference(page, still, await picture())).toBeLessThan(UNTOUCHED)
     await inside.evaluate(() => window.held[1]())
     await settled()
     const iceGiant = await picture()
     expect(await imageDifference(page, still, iceGiant)).toBeGreaterThan(0.5)
     await inside.evaluate(() => window.held[0]())
     await page.waitForTimeout(600)
-    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(UNTOUCHED)
     expect(Number(await page.locator('body').getAttribute('data-build'))).toBe(builds + 2)
     expect(await shown.evaluate(el => el.isConnected)).toBe(true)
     // A build that fails in place keeps the planet on screen and reports why.
@@ -56,7 +59,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     await inside.evaluate(() => window.held[0]())
     await expect(page.locator('#status')).toContainText('Injected in-place failure')
     await settled()
-    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(UNTOUCHED)
     expect(await shown.evaluate(el => el.isConnected)).toBe(true)
     // A render failure after ready still reports the error and keeps the previous system.
     await hold()
@@ -77,7 +80,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     })
     await expect(page.locator('#status')).toContainText('Injected first draw failure')
     await settled()
-    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(0.002)
+    expect(await imageDifference(page, iceGiant, await picture())).toBeLessThan(UNTOUCHED)
 
     // Cancel and release the candidate in the same JavaScript task. A queued
     // controls message alone cannot cancel the ready continuation in time.

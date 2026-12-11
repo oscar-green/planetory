@@ -106,3 +106,57 @@ export function captureZoomFrame() {
     }
   })
 }
+
+/**
+ * The next real viewer draw against the same frame drawn at native density,
+ * as mean absolute difference per channel (0-255). Trailing or ghosting
+ * history raises it; a sharper picture lowers it.
+ */
+export function captureNativeDifference() {
+  const { renderer, system } = inspectFrame()
+  const render = system.render
+  return new Promise<{ difference: number; actual: string; native: string }>((resolve, reject) => {
+    system.render = (camera, target = null) => {
+      try {
+        render.call(system, camera, target)
+      } finally {
+        system.render = render
+      }
+      try {
+        const canvas = document.createElement('canvas'),
+          context = canvas.getContext('2d')!
+        canvas.width = 480 * devicePixelRatio
+        canvas.height = 400 * devicePixelRatio
+        const capture = () => {
+          const source = renderer.domElement
+          context.drawImage(
+            source,
+            (source.width - canvas.width) / 2,
+            (source.height - canvas.height) / 2,
+            canvas.width,
+            canvas.height,
+            0,
+            0,
+            canvas.width,
+            canvas.height,
+          )
+          return { png: canvas.toDataURL(), pixels: context.getImageData(0, 0, canvas.width, canvas.height).data }
+        }
+        const actual = capture()
+        const native = createCelestialGlow(renderer, { bloom: () => true, skyScale: () => 1 })
+        let reference
+        try {
+          native.render(system.scene, camera, null)
+          reference = capture()
+        } finally {
+          native.dispose()
+        }
+        let sum = 0
+        for (let i = 0; i < actual.pixels.length; i++) if ((i & 3) !== 3) sum += Math.abs(actual.pixels[i] - reference.pixels[i])
+        resolve({ difference: sum / ((actual.pixels.length * 3) / 4), actual: actual.png, native: reference.png })
+      } catch (error) {
+        reject(error)
+      }
+    }
+  })
+}
