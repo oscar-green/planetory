@@ -196,3 +196,35 @@ Then, before you show anything:
 - Warm again when you change materials, lights, renderer settings or output.
 
 This reduces first-frame work. It cannot guarantee a smooth first frame on every driver.
+
+## React Three Fiber
+
+Create the system in an effect and add `system.scene` as a primitive. Checked with React 19 and React Three Fiber 9.
+
+```jsx
+import { useEffect, useState } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { createPlanetSystem } from 'planetory'
+
+export function Planet({ world }) {
+  const renderer = useThree(state => state.gl)
+  const [system, setSystem] = useState(null)
+  useEffect(() => {
+    const next = createPlanetSystem(renderer, world)
+    // `ready` rejects when the effect is cleaned up first.
+    next.ready.then(() => setSystem(next)).catch(() => {})
+    return () => {
+      setSystem(null)
+      void next.dispose()
+    }
+  }, [renderer, world])
+  useFrame(({ camera, clock }) => system?.update(camera, clock.elapsedTime))
+  // A planet of radius 1 at the origin.
+  return system ? <primitive object={system.scene} scale={1 / system.radius} /> : null
+}
+```
+
+- Keep `world` the same object between renders, with a constant or `useMemo`. A new object builds a new planet.
+- Put `<Planet world={world} />` inside your `<Canvas>`, beside your own meshes. They share one depth buffer.
+- To change a planet in place, call `system.apply` as in [live changes](editing.md) instead of passing a new world.
+
