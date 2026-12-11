@@ -227,7 +227,7 @@ async function land(data: PlanetPixels, body: PlanetDefinition) {
   void helped?.catch(() => {})
   const lights = buildSettlements({ field, biomes, weights: data.biomeWeights!, rivers, smooth, width, height, sea, seed }).map
   const settled = performance.now()
-  const tile = reliefTile(shading, width, height, sea)
+  const tile = reliefTile(shading, width, height, sea, body.climate.seed)
   const measured = performance.now()
   let maps: Uint8Array[] | undefined
   if (helped)

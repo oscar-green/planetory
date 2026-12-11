@@ -54,7 +54,7 @@ export function createLandDetail() {
   const empty = {
     rivers: blank(THREE.NearestFilter, [0, 0, 128, 128]),
     water: blank(THREE.LinearFilter, [0, 0, 0, 0]),
-    light: blank(THREE.LinearFilter, [0, 0, 0, 0]),
+    light: blank(THREE.LinearFilter, [0, 0, 0, 128]),
     lights: blank(THREE.NearestFilter, [0, 0, 0, 0]),
     lava: blank(THREE.LinearFilter, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 3),
   }
@@ -175,9 +175,8 @@ vec4 gullyOctave(vec3 q, vec3 across) {
   }
   return sum*inversesqrt(weights);
 }
-/** Broad slope of the carved shading height (height per radian) and ruggedness, from the relief tile. */
-vec3 landSlope(vec3 n, vec2 uv, out float rugged) {
-  vec4 tile=landLightTile(uv,2.0);
+/** Broad slope of the carved shading height (height per radian) and ruggedness, from the relief tile's texel. */
+vec3 landSlope(vec3 n, vec4 tile, out float rugged) {
   vec2 s=tile.rg*2.0-1.0;
   vec2 slope=sign(s)*s*s*${f(SLOPE_RANGE)};
   rugged=tile.b;
@@ -237,10 +236,10 @@ vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, flo
  * rugged ground and high ground. Plains are barely carved; ice sheets and
  * dune seas not at all.
  */
-vec4 landErosion(vec3 n, vec2 uv, float altitude, float detail, float ice, float moisture, float footprint,
+vec4 landErosion(vec3 n, vec4 reliefTile, float altitude, float detail, float ice, float moisture, float footprint,
     out float mountains, out float creases, out vec3 broad) {
   float rugged;
-  vec3 steer=landSlope(n,uv,rugged);
+  vec3 steer=landSlope(n,reliefTile,rugged);
   mountains=max(smoothstep(0.08,0.32,altitude+detail*0.03)*0.7,smoothstep(0.1,0.45,rugged));
   float dunes=uDesert*max(smoothstep(0.32,0.12,moisture),1.0-uVegetation)*(1.0-smoothstep(0.1,0.35,rugged));
   // Uneven rock hardness: some ranges are deeply dissected, others stay smoother.

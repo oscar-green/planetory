@@ -115,7 +115,7 @@ test('horizons are level on flat ground and rise toward a wall', () => {
 
 test('horizon bands join into the same light map as one bake', () => {
   const { field, biomes } = continent(0.8)
-  const whole = buildLandMaps(field, biomes, new Uint8Array(WIDTH * HEIGHT * 8), WIDTH, HEIGHT, SEA, 7)
+  const whole = buildLandMaps(field, biomes, new Uint8Array(WIDTH * HEIGHT * 8), WIDTH, HEIGHT, SEA, 7, 7)
   assert.ok(validLandMaps(whole, WIDTH, HEIGHT))
   const { shading, smooth, outflow } = buildDrainage(field, biomes, WIDTH, HEIGHT, SEA, 7)
   const relief = shadingRelief(shading, SEA)
@@ -133,7 +133,7 @@ test('horizon bands join into the same light map as one bake', () => {
   const bands = edges
     .slice(1)
     .map((end, index) => ({ first: edges[index], end, rows: bakeHorizonRows(relief, WIDTH, HEIGHT, edges[index], end) }))
-  const joined = assembleLight(bands, reliefTile(shading, WIDTH, HEIGHT, SEA), glow)
+  const joined = assembleLight(bands, reliefTile(shading, WIDTH, HEIGHT, SEA, 7), glow)
   assert.deepEqual(joined, whole.light)
 })
 

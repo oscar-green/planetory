@@ -108,7 +108,16 @@ function reference() {
   const definition = parsePlanetBody(body) as PlanetDefinition
   const whole = generatePlanetPixels(definition)
   const { field, biomes, biomeWeights, width, height } = whole
-  const land = buildLandMaps(field as Uint8Array, biomes!, biomeWeights!, width, height, definition.terrain.sea, definition.terrain.seed)
+  const land = buildLandMaps(
+    field as Uint8Array,
+    biomes!,
+    biomeWeights!,
+    width,
+    height,
+    definition.terrain.sea,
+    definition.terrain.seed,
+    definition.climate.seed,
+  )
   return { field, biomes, biomeWeights, land, air: solidAirTables(air) }
 }
 function assertSame(replies: Reply[], whole: ReturnType<typeof reference>) {

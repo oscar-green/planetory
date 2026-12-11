@@ -28,7 +28,7 @@ import { buildLava } from './lava.js'
  * so gullies, valleys and shadows describe one terrain.
  */
 
-export const LAND_MAPS_VERSION = 5
+export const LAND_MAPS_VERSION = 6
 /** Height of the canonical field in planet radii, as the shader's bump uses it. */
 export const LAND_RELIEF = 0.034
 export const HORIZON_DIRECTIONS = 8
@@ -49,7 +49,7 @@ export const LIGHT_TILES = 4
  *   depths as fractions of LAKE_DEPTH and VALLEY_DEPTH.
  * - light (filtered, LIGHT_WIDTH x LIGHT_TILES*LIGHT_TILE_HEIGHT): tiles 0 and 1 hold eight horizon
  *   elevations (east, north-east, north, ... south-east); tile 2 holds the shading height's east/north slope
- *   (R, G) and ruggedness (B, local relief range); tile 3 is the sea-glow map for bioluminescent seas
+ *   (R, G), ruggedness (B, local relief range) and the climate's temperature noise (A); tile 3 is the sea-glow map for bioluminescent seas
  *   (seaGlow.ts).
  * - lights (texel fetch only, field size): the settlement map for night lights (settlements.ts).
  * - lava (half the field's width, 1.5 times its height): the lava map's area and line tiles (lava.ts).
@@ -454,8 +454,11 @@ export function bakeHorizonRows(relief: Float32Array, fieldWidth: number, fieldH
   return out
 }
 
-/** The relief tile: east/north slope of the shading height and local ruggedness, at light-map size. */
-export function reliefTile(shading: Float32Array, fieldWidth: number, fieldHeight: number, sea: number) {
+/**
+ * The relief tile: east/north slope of the shading height, local ruggedness and the
+ * climate's temperature noise (the biome detail's per-pixel climate), at light-map size.
+ */
+export function reliefTile(shading: Float32Array, fieldWidth: number, fieldHeight: number, sea: number, climateSeed: number) {
   const width = LIGHT_WIDTH,
     height = LIGHT_TILE_HEIGHT,
     scale = fieldWidth / width
@@ -509,7 +512,9 @@ export function reliefTile(shading: Float32Array, fieldWidth: number, fieldHeigh
       out[o] = encode(east)
       out[o + 1] = encode(north)
       out[o + 2] = Math.round(Math.min(1, rugged[fy * fieldWidth + fx] / 0.25) * 255)
-      out[o + 3] = 255
+      // Same noise, scale and octaves as the generator's temperature (tectonic.ts).
+      const lon = ((x + 0.5) / width - 0.5) * Math.PI * 2
+      out[o + 3] = Math.round(fbm([Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)], 3.2, climateSeed, 3) * 255)
     }
   }
   return out
@@ -539,6 +544,7 @@ export function buildLandMaps(
   height: number,
   sea: number,
   seed: number,
+  climateSeed: number,
   valleyStrength = 1,
 ) {
   const { rivers, water, shading, smooth, filled, outflow } = buildDrainage(field, biomes, width, height, sea, seed, valleyStrength)
@@ -546,6 +552,6 @@ export function buildLandMaps(
   const lava = buildLava({ field, biomes, smooth, filled, width, height, sea, seed }).map
   const glow = buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWidth: LIGHT_WIDTH, tileHeight: LIGHT_TILE_HEIGHT })
   const rows = bakeHorizonRows(shadingRelief(shading, sea), width, height, 0, LIGHT_TILE_HEIGHT)
-  const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea), glow)
+  const light = assembleLight([{ first: 0, end: LIGHT_TILE_HEIGHT, rows }], reliefTile(shading, width, height, sea, climateSeed), glow)
   return { version: LAND_MAPS_VERSION, rivers, water, light, lights, lava } satisfies LandMaps
 }

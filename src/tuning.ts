@@ -15,6 +15,7 @@ export type ValleyRequest = {
   sea: number
   seed: number
   valleyStrength: number
+  climateSeed: number
 }
 
 /**
@@ -39,6 +40,7 @@ export async function prepareLookMaps(planet: THREE.Mesh, body: PlanetBody, data
     // The surface worker's seed, so drainage and settlements match the maps they replace.
     seed: body.terrain.seed,
     valleyStrength: valleys,
+    climateSeed: body.climate.seed,
   }
   const worker =
     crossOriginWorker('./tuningWorker.js', import.meta.url) ?? new Worker(new URL('./tuningWorker.js', import.meta.url), { type: 'module' })

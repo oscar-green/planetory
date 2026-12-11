@@ -370,7 +370,7 @@ function coarseInputs(plan: Pick<TerrainPlan, 'definition' | 'island'>, batch: B
   fbm(Coarse.CoastWarp, 6.5, seed ^ 0x9e3779, 2, true)
   fbm(Coarse.BeltStrength, 9, seed ^ 0x7a3d1, 2)
   fbm(Coarse.OldMask, 2.3, seed ^ 0x1b873593, 2)
-  // Same temperature noise as the renderer's per-pixel climate (biomeDetail.ts).
+  // Same temperature noise as the renderer's baked climate (reliefTile in landMaps.ts).
   fbm(Coarse.Temperature, 3.2, definition.climate.seed, 3)
   fbm(Coarse.Moisture, 2.9, definition.climate.seed ^ 0x159ac, 4)
   fbm(Coarse.CloudWarp, 2.1, seed ^ 0x873593, 2, true)

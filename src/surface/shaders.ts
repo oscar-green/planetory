@@ -160,7 +160,9 @@ void main() {
     // keep the exact canonical sample; fractal detail fades below a pixel.
     float biomeFine=latticeFbm(n+uCloudSeed*0.3+41.0,30.0,PLANET_RELIEF_OCTAVES,0.65,surfaceFootprint)*2.0;
     float biomeVariation=latticeFbm(n+uCloudSeed*0.3-23.0,9.0,4,0.5,surfaceFootprint);
-    vec3 biomeColour=detailedBiomeColour(biome.rgb,n,h,field.g,field.b,biomeFine,biomeVariation,biomeMinimum);
+    // Slopes, ruggedness and the climate's temperature noise (landMaps.ts).
+    vec4 reliefTile=landLightTile(uv,2.0);
+    vec3 biomeColour=detailedBiomeColour(biome.rgb,n,h,field.g,field.b,biomeFine,biomeVariation,biomeMinimum,reliefTile.a);
 ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     // Broad colour variation breaks flat biome patches: brightness and a slight
     // warm/cool shift at continental and regional scales. Colour only.
@@ -174,7 +176,7 @@ ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     // Gullies carved down the broad slopes, strongest on rugged ranges (landDetail.ts).
     float mountains,creases;
     vec3 broad;
-    vec4 hills=landErosion(n,uv,altitude,detail,biome.a,field.g,surfaceFootprint,mountains,creases,broad);
+    vec4 hills=landErosion(n,reliefTile,altitude,detail,biome.a,field.g,surfaceFootprint,mountains,creases,broad);
     land*=1.0+hills.x*0.1*(0.4+mountains);
     landRelief=hills.yzw*(0.004+0.016*mountains)*0.6;
     // Desert strata and bare rock follow the broad slopes, not every gully wall.
