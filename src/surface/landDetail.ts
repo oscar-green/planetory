@@ -39,6 +39,8 @@ export function landDetailDefines(tier: string): Record<string, number> {
   if (planetFeature('erosion')) defines.PLANET_EROSION = 1
   if (planetFeature('rivers')) defines.PLANET_RIVERS = 1
   if (planetFeature('shadows') && tier !== 'low') defines.PLANET_TERRAIN_SHADOWS = 1
+  if (planetFeature('relief')) defines.PLANET_RELIEF = 1
+  if (planetFeature('ecotones')) defines.PLANET_ECOTONES = 1
   return defines
 }
 
@@ -117,7 +119,7 @@ vec4 landLightTile(vec2 uv, float tile) {
   float v=clamp(uv.y,${f(0.5 / LIGHT_TILE_HEIGHT)},${f(1 - 0.5 / LIGHT_TILE_HEIGHT)});
   return textureLod(uLandLight,vec2(uv.x,(v+tile)/${LIGHT_TILES.toFixed(1)}),0.0);
 }
-#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)
+#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)||defined(PLANET_RELIEF)
 uniform highp sampler2D uRivers;
 uniform sampler2D uLandWater;
 vec3 landEast(vec3 n) {
@@ -234,10 +236,12 @@ vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, flo
  * rugged ground and high ground. Plains are barely carved; ice sheets and
  * dune seas not at all.
  */
-vec4 landErosion(vec3 n, vec2 uv, float altitude, float detail, float ice, float moisture, float footprint,
+vec4 landErosion(vec3 n, vec2 uv, float altitude, float detail, float ice, float moisture, float footprint, vec3 localSlope,
     out float mountains, out float creases, out vec3 broad) {
   float rugged;
-  vec3 steer=landSlope(n,uv,rugged);
+  // The broad slope, plus the exact local one where known: a range a few
+  // texels wide is lost in the broad tile, so its flanks would stay uncarved.
+  vec3 steer=landSlope(n,uv,rugged)+localSlope*0.5;
   mountains=max(smoothstep(0.08,0.32,altitude+detail*0.03)*0.7,smoothstep(0.1,0.45,rugged));
   float dunes=uDesert*max(smoothstep(0.32,0.12,moisture),1.0-uVegetation)*(1.0-smoothstep(0.1,0.35,rugged));
   // Uneven rock hardness: some ranges are deeply dissected, others stay smoother.

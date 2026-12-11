@@ -13,6 +13,8 @@ export const LOOK_PARAMETERS = [
   { id: 'rivers', feature: 'rivers', label: 'River visibility', min: 0, max: 2 },
   { id: 'lakes', feature: 'rivers', label: 'Lake visibility', min: 0, max: 2 },
   { id: 'valleys', feature: 'rivers', label: 'Valley depth', min: 0, max: 3 },
+  { id: 'reliefGain', feature: 'relief', label: 'Gentle slope lift', min: 0, max: 4 },
+  { id: 'reliefCap', feature: 'relief', label: 'Steep slope cap', min: 0.2, max: 4 },
   { id: 'terrainShadow', feature: 'shadows', label: 'Mountain shadow strength', min: 0, max: 1.5 },
   { id: 'cloudCover', feature: 'weather', label: 'Cloud cover', min: 0, max: 2 },
   { id: 'weatherSpeed', feature: 'weather', label: 'Weather speed', min: 0, max: 5 },

@@ -60,6 +60,29 @@ vec4 sampleGeographyField(vec2 uv) {
   }
   return vec4(h,0.0,0.0,0.0);
 }
+/** Derivatives of the B-spline weights. */
+vec4 geographySlopeWeights(float f) {
+  return vec4(-0.5*(1.0-f)*(1.0-f),1.5*f*f-2.0*f,-1.5*f*f+f+0.5,0.5*f*f);
+}
+/**
+ * The exact gradient of the canonical cubic height, in field units per texel
+ * (x east, y north). Lighting only: a separate sum, so the height above is
+ * untouched. Smooth at any magnification, unlike screen-space derivatives,
+ * which are constant over each 2x2 pixel quad and step at grazing sun.
+ */
+vec2 geographyGradient(vec2 uv) {
+  ivec2 size=textureSize(uField,0);
+  vec2 p=uv*vec2(size)-0.5,f=fract(p);ivec2 i=ivec2(floor(p));
+  vec4 wx=geographyWeights(f.x),wy=geographyWeights(f.y),dx=geographySlopeWeights(f.x),dy=geographySlopeWeights(f.y);
+  ivec4 xs=(((i.x+ivec4(-1,0,1,2))%size.x)+size.x)%size.x;
+  ivec4 ys=clamp(i.y+ivec4(-1,0,1,2),0,size.y-1);
+  vec2 g=vec2(0.0);
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++) {
+    float t=texelFetch(uField,ivec2(xs[x],ys[y]),0).r;
+    g+=t*vec2(dx[x]*wy[y],wx[x]*dy[y]);
+  }
+  return g;
+}
 `
 
 export const surfaceNoise = /* glsl */ `

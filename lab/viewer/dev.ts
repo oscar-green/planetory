@@ -14,6 +14,18 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
   { id: 'erosion', group: 'Terrain', label: 'Carved mountain ranges', description: 'Downhill gullies, bare rock and snowy ridges.' },
   { id: 'rivers', group: 'Terrain', label: 'Rivers and lakes', description: 'Drainage, valley floors, wetlands and inland water.' },
   {
+    id: 'relief',
+    group: 'Terrain',
+    label: 'Smooth relief light',
+    description: 'Exact slopes of the height, softened on steep flanks and lifted on plains; ranges break into spurs.',
+  },
+  {
+    id: 'ecotones',
+    group: 'Terrain',
+    label: 'Natural biome edges',
+    description: 'Gradual biome transitions broken up by terrain, drainage and fine texture.',
+  },
+  {
     id: 'shadows',
     group: 'Terrain',
     label: 'Mountain shadows',
