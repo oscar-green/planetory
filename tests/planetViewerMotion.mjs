@@ -121,9 +121,29 @@ export async function checkViewerMotion({ browser, origin, artifacts }) {
     await touch('pointerup', 81, 530, 300)
     await page.waitForTimeout(150)
     expect(new URL(page.url()).searchParams.has('q')).toBe(true)
+    // Chrome's favicon requests appear in DevTools, outside Playwright's page request events.
+    const network = await context.newCDPSession(page)
+    await network.send('Network.enable')
+    await network.send('Network.setCacheDisabled', { cacheDisabled: true })
+    const atlasRequests = []
+    network.on('Network.requestWillBeSent', ({ request }) => {
+      if (new URL(request.url).pathname === '/tidal-atlas.svg') atlasRequests.push(request.url)
+    })
     await gesture.dblclick()
-    await page.waitForTimeout(150)
-    expect(new URL(page.url()).searchParams.has('q')).toBe(false)
+    await expect.poll(readQ).toEqual([0, 0, 0, 1])
+    // A held mouse press on a selection starts a native drag on macOS and cancels the orbit.
+    await page.mouse.down()
+    await page.waitForTimeout(500)
+    const centreX = poleBox.x + poleBox.width / 2,
+      centreY = poleBox.y + poleBox.height / 2
+    await page.mouse.move(centreX + 30, centreY, { steps: 4 })
+    await expect.poll(readQ).not.toEqual([0, 0, 0, 1])
+    const halfway = readQ()
+    await page.mouse.move(centreX + 60, centreY, { steps: 4 })
+    await page.mouse.up()
+    await expect.poll(readQ).not.toEqual(halfway)
+    expect(atlasRequests).toEqual([])
+    await network.detach()
     artifacts.summary({ shifts, poleArc: arc, lastPoleStep: lastArc })
     await open()
     const box = await page.locator('#gesture').boundingBox(),

@@ -1338,6 +1338,8 @@ const distance = () => {
   return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0
 }
 gesture.onpointerdown = e => {
+  // A double-click selection would let the browser take over the next orbit as a text drag.
+  e.preventDefault()
   if (e.isTrusted) gesture.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
 }
