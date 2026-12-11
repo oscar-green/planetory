@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { checkViewerSwap } from './planetViewerSwap.mjs'
+import { checkViewerSwap, clockSeconds } from './planetViewerSwap.mjs'
 import { checkViewerMotion } from './planetViewerMotion.mjs'
 import { expect } from 'playwright/test'
 import { assertNoErrors, at, watchPage, imageDifference } from './review.mjs'
@@ -76,7 +76,9 @@ export async function run({ browser, origin, artifacts }) {
   try {
     await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=1&time=600', origin))
     await ready()
-    await expect.poll(() => Number(new URL(page.url()).searchParams.get('time'))).toBeGreaterThan(600)
+    // The clock runs on screen; the address leaves it out while playing, so it stays still.
+    await expect.poll(async () => clockSeconds(await page.locator('#time').textContent())).toBeGreaterThan(600)
+    await expect.poll(() => new URL(page.url()).searchParams.has('time')).toBe(false)
     await expect(page.locator('#time')).toHaveText(/^0:1\d:\d\d$/)
     await page.getByRole('button', { name: 'Pause', exact: true }).click()
     await expect(page.locator('#metrics')).toContainText('GPU')

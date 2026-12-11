@@ -1344,18 +1344,13 @@ gesture.onwheel = e => {
   changed()
 }
 
-let previous = performance.now(),
-  lastSaved = previous
+let previous = performance.now()
 function tick(now: number) {
   if (ready && state.playing && !wizard.open) {
     state.time += Math.min(0.1, (now - previous) / 1000) * state.speed
     send()
     const clock = document.getElementById('time')
     if (clock) clock.textContent = clockText(state.time)
-    if (now - lastSaved > 500) {
-      persist()
-      lastSaved = now
-    }
   }
   previous = now
   requestAnimationFrame(tick)

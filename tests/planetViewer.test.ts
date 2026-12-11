@@ -18,7 +18,12 @@ test('viewer settings round-trip through the address bar, naming the world and o
     '?kind=giant&style=violet&seed=420&bands=14&c.band1=ff8800&rings=1.3:2:0.6:c8b89a&view=close&time=350.25&speed=300&play=1&quality=low&q=0,0.6,0,0.8&zoom=2&off=air,rivers&p.erosionStrength=0.25&p.exposure=2',
   )
   assert.equal(state.problem, undefined)
-  assert.deepEqual(readSettings(settingsQuery(state).toString()), state)
+  // The clock is kept only while paused: the address stays still while the planet plays.
+  assert.equal(state.time, 350.25)
+  assert.equal(settingsQuery(state).has('time'), false)
+  assert.deepEqual(readSettings(settingsQuery(state).toString()), { ...state, time: 0 })
+  const still = { ...state, playing: false }
+  assert.deepEqual(readSettings(settingsQuery(still).toString()), still)
   assert.equal(state.world.kind, 'giant')
   assert.equal(state.world.bands, 14)
   assert.equal(state.world.colors?.band1, '#ff8800')
