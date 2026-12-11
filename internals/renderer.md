@@ -101,8 +101,19 @@ its initial faces in yielded slices before `ready` resolves;
 cancellation retains inputs until compilation settles. The surface reads cloud along the view
 ray at the cloud-top shell, casts its shadow along the sun ray and lights tops
 from a coarser mip; per-pixel octaves keep edges sharp when magnified. Fine
-billows remain inside existing cloud masses and fade when unresolved, without
-creating clouds in clear regions. Shared noise is cosmetic: it cannot supply
+detail remains inside existing cloud masses and fades when unresolved, without
+creating clouds in clear regions. That detail is round domes on three scales
+(overlapping spherical caps on a jittered lattice): they break thin cloud into
+cumulus fields and lump the tops of decks. Opacity is the cloud's albedo, so
+thin cloud is grey and lets the ground through while thick cores are bright;
+a crisp edge comes first. Tops are lit from the smooth height's slope toward the
+sun and shaded by a four-tap march toward the sun over that height at coarser
+mips (two on medium), with a soft multiply-scattered lobe so shade stays
+blue-grey. Close up each puff casts its own shadow. A thin cirrus veil, combed
+along the wind, rides higher round the margins of large systems. Advection
+phases live 15 minutes: shear stretches the pattern for as long as a phase
+lives, and 30 minute phases printed streaks and combs round storms. Night
+clouds take only the sky's faint fill, darker and bluer than by day. Shared noise is cosmetic: it cannot supply
 canonical height or land/water. Direct cloud light respects ring/moon shadows
 while ambient night fill remains. Cloud ambient light uses a restrained world
 grade independently of ground skylight; air composites over both. Ground
@@ -159,7 +170,7 @@ the land/water decision. `low` draws no river lines or terrain shadows and fewer
 gully octaves.
 
 Every renderer feature (`cost`, `ocean`, `limbfix`, `air`, `lookdev`, `weather`,
-`cloudlight`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
+`cloudlight`, `cloudshape`, `cirrus`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
 default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
 for comparison ([features.ts](../src/surface/features.ts)). The off
 switch keeps the plate geography; it does not restore the retired generator.

@@ -29,6 +29,18 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     label: 'Sculpted cloud light',
     description: 'Raised cloud tops, billows and cast shadows; needs weather.',
   },
+  {
+    id: 'cloudshape',
+    group: 'Clouds',
+    label: 'Cumulus and self-shadowing',
+    description: 'Puffy domes, thickness-graded opacity, tops shaded toward the sun, per-puff shadows; less smear. Needs sculpted light.',
+  },
+  {
+    id: 'cirrus',
+    group: 'Clouds',
+    label: 'Cirrus veil',
+    description: 'A thin, fibrous high layer round large systems; needs sculpted light.',
+  },
   { id: 'gassim', group: 'Giants', label: 'Flowing gas bands', description: 'Prepared flow folds and mixes the cloud bands.' },
   {
     id: 'gasflow',

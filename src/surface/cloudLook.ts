@@ -6,8 +6,15 @@ import { weatherSimSampling } from './weatherSim.js'
  * planet sphere: the cloud at each pixel is read where the view ray crosses the
  * cloud-top shell (parallax), its cast shadow where the sun ray crosses it, and
  * its tops are lit from a smooth height read from a coarser mip of the same
- * texture. Thresholds, ragged edges and fine billows stay per pixel, so clouds
+ * texture. Thresholds, ragged edges and fine detail stay per pixel, so clouds
  * keep crisp edges at any magnification.
+ *
+ * With the cloudshape feature (the default) the fine detail is round domes on
+ * three scales that break thin cloud into cumulus and lump the tops of decks;
+ * opacity follows the cloud's albedo, so thickness reads as brightness; tops
+ * are shaded by a short march toward the sun over the smooth height
+ * (self-shadowing), and close up each puff casts its own shadow. The cirrus
+ * feature adds a thin fibrous veil higher up, from the same snapshot.
  *
  * Expects the solid planet shader's helpers: terrainNoise, noised, airTint and
  * gradeFill and gradeExposure.
@@ -41,7 +48,7 @@ float cloudDetail(vec3 p, float frequency, float footprint) {
 vec3 cloudStreets(vec3 w) {
   return vec3(w.x,w.y*1.65,w.z)*15.0+uCloudSeed;
 }
-#if CLOUD_VARIANT >= 2
+#ifdef PLANET_CLOUD_SHAPE
 /** Round domes, the tops of convective cells: overlapping spherical caps on a
  * jittered lattice (the 2x2x2 cells around p; jitter and radius are bounded so
  * no other cell reaches it), meeting in creases. Returns the tallest cap's
@@ -84,8 +91,10 @@ float cloudWeather(vec3 n, float lift, float footprint, out vec4 detail) {
   // creases into cells, lobes and small puffs.
   vec3 q=vec3(p.x,p.y*(1.0/1.65),p.z);
   q=CLOUD_TURN*q+(vec3(terrainNoise(q*3.1+1.7),terrainNoise(q*3.1-4.1),terrainNoise(q*3.1+8.3))-0.5)*(0.6/CLOUD_CELLS);
-  vec4 puffs=cloudDomes(q,CLOUD_CELLS,footprint)+cloudDomes(CLOUD_TURN*q+3.1,CLOUD_CELLS*2.37,footprint)*0.7
-    +cloudDomes(CLOUD_TURN2*q-5.8,CLOUD_CELLS*5.31,footprint)*0.45;
+  vec4 puffs=cloudDomes(q,CLOUD_CELLS,footprint)+cloudDomes(CLOUD_TURN*q+3.1,CLOUD_CELLS*2.37,footprint)*0.7;
+#if PLANET_DETAIL_LAYERS >= 3
+  puffs+=cloudDomes(CLOUD_TURN2*q-5.8,CLOUD_CELLS*5.31,footprint)*0.45;
+#endif
   float above=weather-threshold;
   float thin=1.0-smoothstep(0.0,0.14,above);
   float amount=mix(0.06,CLOUD_BREAKUP,thin);
@@ -179,12 +188,6 @@ vec3 cloudDetailSlope(vec3 n, int octaves) {
   vec3 gp=vec3(gw.x*uCloudDrift.x+gw.z*uCloudDrift.y,gw.y,-gw.x*uCloudDrift.y+gw.z*uCloudDrift.x);
   return gp-n*dot(gp,n);
 }
-/** A street-coordinate gradient as a tangent slope in the planet frame at n. */
-vec3 cloudPlanetSlope(vec3 g, vec3 n) {
-  vec3 gw=vec3(g.x*15.0,g.y*24.75,g.z*15.0);
-  vec3 gp=vec3(gw.x*uCloudDrift.x+gw.z*uCloudDrift.y,gw.y,-gw.x*uCloudDrift.y+gw.z*uCloudDrift.x);
-  return gp-n*dot(gp,n);
-}
 /** Henyey-Greenstein phase for scattering angle cosine c. */
 float cloudPhase(float c, float g) {
   float g2=g*g;
@@ -207,7 +210,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
   float landShare=smoothstep(uSea-0.03,uSea+0.08,h);
   float cloudLiftHere=cloudLift(vec3(landShare,field.g,smoothstep(0.08,0.3,altitude)*0.8),abs(n.y));
   float cloudFeather;
-#if CLOUD_VARIANT >= 2
+#ifdef PLANET_CLOUD_SHAPE
   vec4 cloudRelief;
   float cloudDense=cloudDensity(cloudN,cloudLiftHere,cloudFeather,cloudRelief);
 #else
@@ -215,7 +218,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
 #endif
   float cloudCover=smoothstep(0.0,cloudFeather,cloudDense)*smoothstep(0.0,0.08,uClouds);
   float cloudTau=cloudDense*12.0*cloudCover;
-#if CLOUD_VARIANT >= 2
+#ifdef PLANET_CLOUD_SHAPE
   // A crisp edge, then thickness: thin cloud reflects less (two-stream albedo
   // R = tau/(tau+c)) and the ground shows through it, dimmed on the way down
   // and up again. Over the ground that is opacity 1-(1-R)^2 with colour
@@ -230,7 +233,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
   // Mip level where one weather texel spans about a pixel; lighting and
   // shadow read coarser than that, so their slopes stay smooth.
   float cloudLod=max(log2(surfaceFootprint/WEATHER_TEXEL),0.0);
-#if CLOUD_VARIANT >= 3 && PLANET_DETAIL_LAYERS >= 2
+#if defined(PLANET_CIRRUS) && PLANET_DETAIL_LAYERS >= 2
   // Cirrus: a thin veil high above, from the same snapshot. It spreads round
   // the margins of large systems (a coarse mip of the field) and is combed
   // into fibres along the wind by averaging fine noise down the wind.
@@ -261,7 +264,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
   vec3 shadowN=normalize(n+uSun*min(cloudShellDistance(n,uSun,CLOUD_TOP),CLOUD_SHADOW_REACH));
   float shadowDense=max(0.0,weatherNear(weatherFrame(shadowN),cloudLod+1.0)+cloudLiftHere-cloudThreshold()-0.015);
   float shadowTau=shadowDense*7.0*smoothstep(0.0,0.08,uClouds);
-#if CLOUD_VARIANT >= 2
+#if defined(PLANET_CLOUD_SHAPE) && PLANET_DETAIL_LAYERS >= 2
   // Close up, cast the per-pixel cloud itself, so each puff drops its own
   // shadow. The branch is coherent: the footprint varies smoothly on screen.
   vec3 cloudStreetPoint=cloudStreets(weatherFrame(cloudN));
@@ -280,7 +283,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
 `
 
 export const cloudLookShading = () => /* glsl */ `
-#if CLOUD_VARIANT >= 2
+#ifdef PLANET_CLOUD_SHAPE
   float cloudSunDot=dot(cloudN,uSun);
   // The sun's heading along the deck. Only the slope toward it changes how a top is lit.
   vec3 sunAlong=uSun-cloudN*cloudSunDot;
@@ -364,7 +367,7 @@ export const cloudLookShading = () => /* glsl */ `
   // Forward-scattered silver on thin edges when looking toward the sun.
   float silver=cloudPhase(dot(toViewer,-uSun),0.65)*exp(-cloudTau*0.7)*smoothstep(-0.05,0.1,cloudSunDot);
   cloudColour+=uCloudTint*cloudSunlight*silver*3.0;
-#if CLOUD_VARIANT >= 3 && PLANET_DETAIL_LAYERS >= 2
+#if defined(PLANET_CIRRUS) && PLANET_DETAIL_LAYERS >= 2
   // Cirrus over the low cloud: sunlit a little longer, as it is higher.
   float cirrusSunDot=dot(cirrusN,uSun);
   vec3 cirrusColour=uCloudTint*(cloudAmbient+airTint(cirrusSunDot,0.3*min(uAirDensity,1.0))*shadow*gradeExposure()

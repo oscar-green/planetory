@@ -6,6 +6,8 @@ export type PlanetFeature =
   | 'gasflow'
   | 'weather'
   | 'cloudlight'
+  | 'cloudshape'
+  | 'cirrus'
   | 'ocean'
   | 'air'
   | 'lookdev'
