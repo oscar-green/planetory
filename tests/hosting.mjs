@@ -64,6 +64,8 @@ try {
   assert.ok(report.air > 60, `air glows beside the limb from close by (${report.air})`)
   assert.ok(report.space < 16, `space beyond the air is dark (${report.space})`)
   assert.ok(report.ground > 30, `the surface is lit (${report.ground})`)
+  assert.ok(report.terrain.matches > 100 && report.terrain.reversed < report.terrain.matches * 0.01, 'north slope disagrees with height')
+  assert.ok(report.terrain.jump <= 1, 'fading in a detail band changed the contrast of the coarser terrain')
   console.log('hosting: a system draws the same moved, scaled, under host lights, with any tone mapping, depth buffer and post-processing')
 } finally {
   await browser.close()

@@ -265,6 +265,39 @@ try {
   // Stars belong to the system's own draw, behind a perspective camera too. A host's scene gets none.
   report.sceneStars = cornerLights(close)
   report.stars = cornerLights(await picture(earth, () => earth.render(camera)))
+
+  // Inspect the surface helpers on the GPU, without clouds, tone mapping or
+  // the camera motion that would otherwise move the samples during a zoom.
+  const ground = earth.planet.material
+  ground.fragmentShader =
+    ground.fragmentShader.slice(0, ground.fragmentShader.lastIndexOf('void main()')) +
+    `
+    void main() {
+      vec3 n=normalize(vDirection);
+      vec2 uv=sphereUv(n);
+      vec2 dv=vec2(0.0,0.07/float(textureSize(uField,0).y));
+      float rise=sampleGeographyField(uv+dv).r-sampleGeographyField(uv-dv).r;
+      float north=slopeVector(n,geographyGradient(uv)).y;
+      // Straddle the second band's cutoff. Its weight is almost zero on both sides.
+      float fp=0.6/(30.0*2.03);
+      float a=latticeFbm(n,30.0,6,0.65,fp*0.999);
+      float b=latticeFbm(n,30.0,6,0.65,fp*1.001);
+      gl_FragColor=vec4(abs(rise)>0.00015 ? (north*rise>0.0 ? 1.0 : 0.5) : 0.0,abs(a-b),0.0,1.0);
+    }`
+  ground.needsUpdate = true
+  const slopes = await picture(earth, own)
+  let matches = 0,
+    reversed = 0,
+    jump = 0
+  // Only inspect the central patch, fully inside the disc.
+  for (let y = HEIGHT / 2 - 40; y < HEIGHT / 2 + 40; y++)
+    for (let x = WIDTH / 2 - 40; x < WIDTH / 2 + 40; x++) {
+      const i = (y * WIDTH + x) * 4
+      if (slopes[i] === 255) matches++
+      else if (slopes[i] > 0) reversed++
+      jump = Math.max(jump, slopes[i + 1])
+    }
+  report.terrain = { matches, reversed, jump }
   await earth.dispose()
   scene.remove(earth.scene)
 

@@ -38,6 +38,8 @@ test('quality changes preserve Wet world geography and weather in one opaque sur
         assert.equal(((view.mesh.children[0] as THREE.Mesh).material as THREE.Material).side, THREE.BackSide)
         assert.equal(view.mesh.material.transparent, false)
         assert.equal(view.mesh.material.defines.PLANET_DETAIL_LAYERS, { low: 1, medium: 2, high: 3 }[tier])
+        assert.equal('PLANET_CRAGS' in view.mesh.material.defines, tier !== 'low')
+        assert.equal('PLANET_BILLOWS' in view.mesh.material.defines, tier !== 'low')
         view.update(new THREE.Vector3(0, 0, 1), new THREE.OrthographicCamera(), 12345)
         const uniforms = view.mesh.material.uniforms
         assert.ok(!('uHaze' in uniforms))

@@ -108,7 +108,7 @@ float beachCover(float altitude, float width) {
 vec3 slopeVector(vec3 n, vec2 slopeTexel) {
   vec2 size=vec2(textureSize(uField,0));
   float across=length(n.xz);
-  vec3 east=across>1e-5?vec3(-n.z,0.0,n.x)/across:vec3(0.0,0.0,1.0),north=cross(n,east);
+  vec3 east=landEast(n),north=cross(east,n);
   // The rows pinch toward the poles, where east-west slopes are unreliable.
   vec2 slope=slopeTexel*size*vec2(1.0/(6.28318530718*max(across,0.05)),1.0/3.14159265359);
   return (east*slope.x+north*slope.y)*smoothstep(0.02,0.08,across);
@@ -257,6 +257,11 @@ ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     float beach=beachCover(altitude,beachFootprint)*(1.0-biome.a)*(1.0-uTar)*shoreVariation;
     land=mix(land,uSand,beach*0.7);
     landIce=glacierSurface(land,n,max(snowfield,peakSnow),iceRelief,1.0,surfaceFootprint);
+#ifdef PLANET_CRAGS
+    float outcrop=mountains*smoothstep(0.01,0.18,steep);
+    float rockiness=mix(0.005,0.017,outcrop)*(1.0-uDesert*(1.0-smoothstep(0.07,0.17,altitude)));
+    landRelief+=cragSlope(n,surfaceFootprint)*rockiness;
+#endif
 #ifdef PLANET_RIVERS
     landIce.rgb=drainageSurface(landIce.rgb,n,uv,landWater,altitude,max(max(snowfield,peakSnow),biome.a),
       uDesert*max(smoothstep(0.32,0.12,field.g),1.0-uVegetation),surfaceFootprint,landWet);

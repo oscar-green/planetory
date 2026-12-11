@@ -37,6 +37,7 @@ import type { PlanetPixels } from './data.js'
 export function landDetailDefines(tier: string): Record<string, number> {
   const defines: Record<string, number> = {}
   if (planetFeature('erosion')) defines.PLANET_EROSION = 1
+  if (tier !== 'low' && planetFeature('crags')) defines.PLANET_CRAGS = 1
   if (planetFeature('rivers')) defines.PLANET_RIVERS = 1
   if (planetFeature('shadows') && tier !== 'low') defines.PLANET_TERRAIN_SHADOWS = 1
   if (planetFeature('relief')) defines.PLANET_RELIEF = 1
@@ -136,6 +137,8 @@ vec4 sampleSeaGlow(vec2 uv) {
 #if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)||defined(PLANET_RELIEF)
 uniform highp sampler2D uRivers;
 uniform sampler2D uLandWater;
+// sphereUv measures longitude from +X towards +Z. At the equator
+// east cross radial therefore points up the texture, towards +Y.
 vec3 landEast(vec3 n) {
   vec3 east=vec3(-n.z,0.0,n.x);
   float length2=dot(east,east);
@@ -154,6 +157,32 @@ vec4 sampleLandWater(vec2 uv) {
   vec2 g1=w2+w3,a=(i-0.5+w1/(w0+w1))/size,b=(i+1.5+w3/g1)/size;
   return mix(mix(textureLod(uLandWater,a,0.0),textureLod(uLandWater,vec2(b.x,a.y),0.0),g1.x),
     mix(textureLod(uLandWater,vec2(a.x,b.y),0.0),textureLod(uLandWater,b,0.0),g1.x),g1.y);
+}
+#endif
+
+#ifdef PLANET_CRAGS
+/** Split broad slopes into crags. Sum the rotated bands before forming
+ * ridges so a finer band breaks up an existing crest. The footprint changes
+ * amplitude only. The gradient includes the frequency of each band. */
+vec3 cragSlope(vec3 n, float footprint) {
+  const float base=285.0;
+  if(footprint*base>=0.36) return vec3(0.0);
+  // Bend the lattice with a coarser, fixed field to hide straight cell rows.
+  vec3 p=n+vec3(0.003,-0.002,0.004)*terrainNoise(n*157.0+uCloudSeed);
+  float frequency=base,weight=1.0;
+  mat3 turn=FORGE_TURN*FORGE_TURN;
+  vec4 rock=vec4(0.0);
+  for(int i=0;i<PLANET_DETAIL_LAYERS;i++) {
+    float fade=1.0-smoothstep(0.10,0.36,frequency*footprint);
+    if(fade<=0.0) break;
+    vec4 band=noised(turn*p*frequency+uCloudSeed+float(i)*7.31);
+    rock+=vec4(band.x,band.yzw*turn*frequency)*(weight*fade);
+    weight*=0.49;
+    turn=FORGE_TURN*turn;
+    frequency*=2.13;
+  }
+  // Slope of -sqrt(x*x+epsilon), in units of the first band.
+  return -rock.yzw*rock.x*inversesqrt(rock.x*rock.x+0.028)/base;
 }
 #endif
 
@@ -199,7 +228,7 @@ vec3 landSlope(vec3 n, vec2 uv, out float rugged) {
   vec2 s=tile.rg*2.0-1.0;
   vec2 slope=sign(s)*s*s*${f(SLOPE_RANGE)};
   rugged=tile.b;
-  vec3 east=landEast(n),north=cross(n,east);
+  vec3 east=landEast(n),north=cross(east,n);
   // The field's rows pinch toward the poles, where its slopes are unreliable.
   return (east*slope.x+north*slope.y)*smoothstep(0.12,0.35,length(n.xz));
 }
@@ -234,7 +263,7 @@ vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, flo
     vec3 across=cross(n,slope)/max(steepness,1e-5);
     // Level ground and crests stay whole; carving saturates on flanks.
     float carve=smoothstep(0.6,5.0,steepness)*${lookLiteral('erosionStrength', 'strength')}*fade*flank;
-    carved+=amplitude;
+    carved+=amplitude*fade;
     // Uncarved ground (level, iced or dunes) adds nothing and leaves the flank whole.
     if(carve!=0.0) {
       vec4 g=gullyOctave(turn*p*frequency+float(i)*5.3,turn*across);
@@ -250,7 +279,8 @@ vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, flo
     }
     amplitude*=gain;frequency*=2.01;turn=FORGE_TURN*turn;
   }
-  creases/=max(carved,1e-4);
+  // Keep the first gully's fade even when its local amplitude is below one.
+  creases/=max(carved,mix(1.0,0.6,coarse));
   // A fixed scale for every tier, so dropping fine octaves never changes the coarse ones.
   broad/=2.0;
   return sum/2.0;
@@ -447,7 +477,7 @@ vec2 terrainShadow(vec3 n, vec2 uv, vec3 sun, float lift, float wrap) {
   hb=atan(tb*inversesqrt(1.0+tb*tb/(RELIEF_CAP*RELIEF_CAP)));
 #endif
   float horizons[8]=float[8](ha.x,ha.y,ha.z,ha.w,hb.x,hb.y,hb.z,hb.w);
-  vec3 east=landEast(n),north=cross(n,east);
+  vec3 east=landEast(n),north=cross(east,n);
   vec3 across=sun-n*dot(n,sun);
   float slot=mod(atan(dot(across,north),dot(across,east))*${f(HORIZON_DIRECTIONS / (Math.PI * 2))}+8.0,8.0);
   int i0=int(floor(slot));

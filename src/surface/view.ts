@@ -173,6 +173,7 @@ export function createSurfaceView(
           ...landDetailDefines(tier),
           ...(weatherSim ? { PLANET_WEATHER: 1 } : {}),
           ...(weatherSim && planetFeature('cloudlight') ? { PLANET_CLOUD_LIGHT: 1 } : {}),
+          ...(weatherSim && tier !== 'low' && planetFeature('billows') ? { PLANET_BILLOWS: 1 } : {}),
         },
   })
   const mesh = new THREE.Mesh(geometry, material)

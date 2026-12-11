@@ -212,3 +212,26 @@ All browser measurements above used Chromium through ANGLE Metal on one Apple M5
 1. **Cloud shapes from orbit.** Seed 7 shows large smooth white streaks across several solid kinds. Compare wind shear and cloud-top lighting separately in [weatherSim.ts](../src/surface/weatherSim.ts) and [cloudLook.ts](../src/surface/cloudLook.ts). Judge the same storms in motion and at dusk. Keep an eye on the spiral structure the shorter advection experiment lost.
 2. **River patterns at close range.** The seed 7 continents view at 1.6 radii shows parallel channels on the central plain. Inspect the eight-way downhill choices across filled flats in [landMaps.ts](../src/surface/landMaps.ts). Check drainage continuity, river mouths and downstream settlement changes before changing the cached maps.
 3. **Low-end frame and preparation cost.** Repeat the camera test on mobile and Windows, including slow orbit, rapid clock changes and a fixed orientation with moving weather. Time the fallback mip build on the main thread. If it delays interaction, move that work to the surface worker. Keep the existing default tier until these measurements cover both motion quality and memory.
+
+## Zoom experiments
+
+Try seed 7 on medium or high, pause the clock and zoom from 1× to 8×. In the development Lab, toggle **Close-up rock relief** and **Close-up cloud light** independently, or append `&off=crags,billows` to an existing world URL. Leave simulated weather and sculpted cloud light enabled for the cloud comparison.
+
+- [Rock relief](../src/surface/landDetail.ts) adds two fixed scales on medium and three on high. A broad warp breaks up the grid. Combining the bands before shaping a ridge keeps finer features connected. The effect is strongest on steep mountain flanks and fades across low desert basins. It changes the shading only.
+- [Cloud light](../src/surface/cloudLook.ts) follows the same drifting noise as cloud density. Medium lights a second band and high lights a third. The slopes fade sooner than the density to avoid sparkling. An earlier, stronger version left dark pits in storm tops.
+- Both use the projected footprint of a pixel, including the temporal resolution correction. Rock sampling starts around a projected radius of 792 pixels at the centre of an orthographic disc. The oblique limb resolves less. Neither experiment adds a draw, texture, cache entry or generator setting. Low skips both.
+
+### Two corrections for all quality levels
+
+The terrain's north tangent pointed south. Latitude increases towards +Y, so the correct tangent is east crossed with the radial vector. Correcting it aligns light, gully steering and horizon selection. On high continents with clouds disabled, a finite difference of height along latitude disagreed with the old slope at all 162,239 sampled land pixels above the noise threshold. It agreed at all of them after the change.
+
+The previous fractal noise divisor stepped when another octave entered the loop, even when that octave contributed almost nothing. The divisor now fades with the numerator, with a floor so the first band still fades out. This also applies to the shared noise used by ice and moons. The [browser checks](../tests/hosting.js) compare slopes to actual height samples and straddle a detail cutoff.
+
+In a fixed 120×96 patch of high continents centred at (0.06, 0.24) planet radii, 200 equal logarithmic steps in pixel footprint simulated projected radii from 300 to 4800 pixels. The largest mean absolute RGB change between adjacent steps fell from 1.88 to 0.15 levels out of 255 after smoothing the divisor. A cloudy patch at (−0.26, 0.09) went from 0.33 to 0.11. With both experiments on, moving the camera zoom to 6000 pixels and back to 400, 1600, 3200 and 4800 reproduced the pixels exactly at fixed time in both patches.
+
+### Cost
+
+Compared the complete solid fragment shader against `4851186` on the same prepared seed 7 continents scene. Chromium, ANGLE Metal, Apple M5 Max, 1200×800 sRGB target, orthographic camera, no stars or compositor. Each GPU timer query enclosed 80 draws after eight warm-ups. Each run alternated six batches per shader, waiting for completion between batches.
+
+- In two runs, high land close-ups at 4000 pixels radius cost an extra 0.02–0.13 ms per draw by median batch time. High cloudy close-ups ranged from unchanged to +0.16 ms. Medium land added about 0.10 ms.
+- The whole disc at 370 pixels radius varied by −0.01 to +0.06 ms on high and +0.11 to +0.16 ms on medium. The large spread between batches makes the small differences uncertain. These are isolated draw costs on one desktop GPU. Mobile, Windows and frame pacing under load remain unmeasured.

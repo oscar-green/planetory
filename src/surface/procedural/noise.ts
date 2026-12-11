@@ -53,14 +53,14 @@ vec4 fbmd(vec3 p, float frequency, int octaves, float gain, float footprint) {
   for (int i = 0; i < 12; i++) {
     if (i >= octaves) break;
     float fade = forgeOctaveFade(frequency, footprint);
-    norm += amplitude;
-    // A faded octave adds nothing but still counts in the normalisation.
     if (fade <= 0.0) break;
+    // Same continuous weighting as latticeFbm, including the first-band fade.
+    norm += amplitude * fade;
     vec4 n = noised(turn * p * frequency + float(i) * 17.31);
     sum += amplitude * fade * vec4(n.x, transpose(turn) * n.yzw * frequency);
     amplitude *= gain; frequency *= 2.03; turn = FORGE_TURN * turn;
   }
-  return sum / norm;
+  return sum / max(1.0, norm);
 }
 /*
  * Erosion-like fBm: each octave is damped by the slope accumulated so far, so
@@ -74,20 +74,17 @@ vec4 erodedd(vec3 p, float frequency, int octaves, float footprint) {
   for (int i = 0; i < 12; i++) {
     if (i >= octaves) break;
     float fade = forgeOctaveFade(frequency, footprint);
-    if (fade <= 0.0) {
-      norm += amplitude;
-      break;
-    }
+    if (fade <= 0.0) break;
     vec4 n = noised(turn * p * frequency + float(i) * 11.7);
     vec3 g = transpose(turn) * n.yzw * frequency;
     slope += g * amplitude / frequency;
     float damping = 1.0 / (1.0 + dot(slope, slope) * 2.5);
     value += amplitude * fade * n.x * damping;
     grad += amplitude * fade * g * damping;
-    norm += amplitude;
+    norm += amplitude * fade;
     amplitude *= 0.5; frequency *= 2.01; turn = FORGE_TURN * turn;
   }
-  return vec4(value, grad) / norm;
+  return vec4(value, grad) / max(1.0, norm);
 }
 /** Sharp ridges: 1 - |n|, squared, with gradient. */
 vec4 ridged(vec4 n) {

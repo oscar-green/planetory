@@ -100,13 +100,14 @@ float latticeFbm(vec3 p, float frequency, int octaves, float gain, float footpri
   for(int i=0;i<12;i++) {
     if(i>=octaves) break;
     float fade=forgeOctaveFade(frequency,footprint);
-    norm+=amplitude;
-    // A faded octave adds nothing but still counts in the normalisation.
     if(fade<=0.0) break;
+    // Fade the divisor too, or adding a nearly invisible band dims every
+    // larger feature at once. Keep the first band's own fade intact.
+    norm+=amplitude*fade;
     sum+=amplitude*fade*(terrainNoise(turn*p*frequency+float(i)*17.31)*2.0-1.0);
     amplitude*=gain;frequency*=2.03;turn=FORGE_TURN*turn;
   }
-  return sum/norm;
+  return sum/max(1.0,norm);
 }
 `
 

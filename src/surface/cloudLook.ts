@@ -92,12 +92,21 @@ float cloudTop(vec3 n, float lod, float lift) {
 }
 /** Planet-frame slope of the per-pixel detail octaves on cloud tops, from the
  * noise's exact gradient, so close-up billows are lit without the 2x2 pixel
- * blocks of screen-space slopes. Amplitudes and fades match cloudDensity's. */
-vec3 cloudDetailSlope(vec3 n, int octaves, float footprint) {
+ * blocks of screen-space slopes. Fine slopes fade before the density. */
+vec3 cloudDetailSlope(vec3 n, float footprint) {
   vec3 p=cloudStreets(weatherFrame(n));
   // d/dp of a*(N((M*p+c)*k)-0.5) is a*k*transpose(M)*grad N; noised() returns 2*grad N.
   vec3 g=(noised((CLOUD_TURN3*p+2.3)*8.21).yzw*CLOUD_TURN3)*(0.5*8.21*0.1*(1.0-smoothstep(0.18,0.65,footprint*8.21)));
-  if(octaves>1) g+=(noised((CLOUD_TURN2*p+5.8)*16.47).yzw*CLOUD_TURN2)*(0.5*16.47*0.03*(1.0-smoothstep(0.1,0.3,footprint*16.47)));
+#ifdef PLANET_BILLOWS
+  // Follow the same two billows as the density. A lit slope needs more
+  // pixels than the density itself, especially on the stretched limb.
+  float fine=1.0-smoothstep(0.10,0.33,footprint*16.47);
+  if(fine>0.0) g+=(noised((CLOUD_TURN2*p+5.8)*16.47).yzw*CLOUD_TURN2)*(0.5*16.47*0.048*fine);
+  float micro=1.0-smoothstep(0.10,0.33,footprint*32.99);
+  if(PLANET_DETAIL_LAYERS>=3 && micro>0.0) g+=(noised((CLOUD_TURN*p-9.2)*32.99).yzw*CLOUD_TURN)*(0.5*32.99*0.016*micro);
+#else
+  if(PLANET_DETAIL_LAYERS>=3) g+=(noised((CLOUD_TURN2*p+5.8)*16.47).yzw*CLOUD_TURN2)*(0.5*16.47*0.03*(1.0-smoothstep(0.1,0.3,footprint*16.47)));
+#endif
   // Back through the street stretch to the weather frame, then to the planet frame.
   vec3 gw=vec3(g.x*15.0,g.y*24.75,g.z*15.0);
   vec3 gp=vec3(gw.x*uCloudDrift.x+gw.z*uCloudDrift.y,gw.y,-gw.x*uCloudDrift.y+gw.z*uCloudDrift.x);
@@ -154,7 +163,7 @@ export const cloudLookShading = () => /* glsl */ `
   vec3 cloudStreetPoint=cloudStreets(weatherFrame(cloudN));
   float cloudStreetFootprint=max(length(dFdx(cloudStreetPoint)),length(dFdy(cloudStreetPoint)));
 #endif
-  // Only cloud that shows is lit: the tops cost six weather reads and two noise gradients.
+  // Only cloud that shows is lit: skip the top reads and noise gradients in clear sky.
   if(cloud>0.001) {
   float cloudSunDot=dot(cloudN,uSun);
   float topReach=0.12;
@@ -170,9 +179,8 @@ export const cloudLookShading = () => /* glsl */ `
   float top=cloudTop(cloudN,topLod,cloudLiftHere);
   vec2 topSlope=vec2(cloudTop(normalize(cloudN+topEast*topStep),topLod,cloudLiftHere)-top,
                      cloudTop(normalize(cloudN+topNorth*topStep),topLod,cloudLiftHere)-top)/topStep;
-  // Billows on the tops: exact slopes of the per-pixel detail, two octaves on
-  // high and one on medium.
-  vec3 billowSlope=cloudDetailSlope(cloudN,PLANET_DETAIL_LAYERS>=3?2:1,cloudStreetFootprint)*smoothstep(0.0,0.15,cloudDense);
+  // Billows on the tops follow the weather frame as the cloud drifts.
+  vec3 billowSlope=cloudDetailSlope(cloudN,cloudStreetFootprint)*smoothstep(0.0,0.15,cloudDense);
   cloudNormal=normalize(n-(topEast*topSlope.x+topNorth*topSlope.y)*${lookLiteral('cloudRelief', '0.012')}-billowSlope*${lookLiteral('cloudRelief', '0.005')});
   }
 #endif

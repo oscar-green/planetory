@@ -280,7 +280,7 @@ const SOLID_SUBJECTS: readonly Subject[] = [
     icon: 'land',
     numbers: ['plates', 'desert', 'vegetation'],
     colours: ['desert', 'tundra', 'rock', 'grass', 'forest', 'jungle'],
-    features: ['erosion', 'rivers', 'shadows'],
+    features: ['erosion', 'crags', 'rivers', 'shadows'],
   },
   { id: 'sea', title: 'Sea', icon: 'sea', numbers: ['seaLevel'], colours: ['ocean', 'shallows', 'tar'], features: ['ocean', 'orbitsea'] },
   {
@@ -289,7 +289,7 @@ const SOLID_SUBJECTS: readonly Subject[] = [
     icon: 'sky',
     numbers: ['cloudCover', 'storms', 'weatherChange', 'airDensity', 'dust'],
     colours: ['air', 'clouds'],
-    features: ['air', 'limbfix', 'weather', 'cloudlight'],
+    features: ['air', 'limbfix', 'weather', 'cloudlight', 'billows'],
   },
   {
     id: 'night',
