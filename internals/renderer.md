@@ -158,8 +158,30 @@ lifts peaks out of the baked shadow. Lakes and rivers stay land for placement an
 the land/water decision. `low` draws no river lines or terrain shadows and fewer
 gully octaves.
 
+Relief is lit from the exact gradient of the canonical cubic height (the same
+16 texels the height reads), plus forward differences of the valley map, not
+from screen-space derivatives: those are constant over each 2x2 pixel quad, so
+at grazing sun they stepped into blocks near the poles and combed along ranges,
+and they changed with render density. A range is only one to three field
+texels wide, so its flanks are far steeper than the hills around it: the
+tilt, fine relief included, passes a soft clamp (proportional below a cap,
+approaching it above) and the baked horizons are compressed the same way, so
+flanks keep some light, shadows agree with shading, and gentle slopes are
+lifted a little so plains are not flat at midday. Gullies follow the broad
+slope plus a share of the exact local one, so narrow ranges are carved too,
+and resolved gullies have sharp crests between rounded floors.
+
+Biome edges are ecotones, not lines: the detail blend keeps the canonical
+transition width under a wide fractal and regional perturbation, so a broad
+zone becomes a soft-edged mosaic of both biomes. River corridors, valley and
+gully floors push toward the wetter biome and ridges toward the drier and
+colder one; bare rock keeps narrower, crisper edges. The canonical colour
+still decides the layout (the exact blend is subtracted as before), and the
+palette stays live.
+
 Every renderer feature (`cost`, `ocean`, `limbfix`, `air`, `lookdev`, `weather`,
-`cloudlight`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
+`cloudlight`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`, `relief`,
+`ecotones`) is on by
 default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
 for comparison ([features.ts](../src/surface/features.ts)). The off
 switch keeps the plate geography; it does not restore the retired generator.
