@@ -8,6 +8,7 @@ export type PlanetFeature =
   | 'cloudlight'
   | 'cloudshape'
   | 'cirrus'
+  | 'cloudfine'
   | 'ocean'
   | 'air'
   | 'lookdev'

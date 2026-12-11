@@ -172,6 +172,7 @@ export function createSurfaceView(
           ...(weatherSim && planetFeature('cloudlight') ? { PLANET_CLOUD_LIGHT: 1 } : {}),
           ...(weatherSim && planetFeature('cloudlight') && planetFeature('cloudshape') ? { PLANET_CLOUD_SHAPE: 1 } : {}),
           ...(weatherSim && planetFeature('cloudlight') && planetFeature('cirrus') ? { PLANET_CIRRUS: 1 } : {}),
+          ...(planetFeature('cloudfine') ? { PLANET_CLOUD_FINE: 1 } : {}),
         },
   })
   const mesh = new THREE.Mesh(geometry, material)

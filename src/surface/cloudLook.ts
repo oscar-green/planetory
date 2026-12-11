@@ -49,6 +49,13 @@ vec3 cloudStreets(vec3 w) {
   return vec3(w.x,w.y*1.65,w.z)*15.0+uCloudSeed;
 }
 #ifdef PLANET_CLOUD_SHAPE
+// The cloud detail budget: the fine extras (third dome octave, the long sun
+// march, per-puff shadows) only on high and only with the cloudfine feature.
+#if defined(PLANET_CLOUD_FINE) || PLANET_DETAIL_LAYERS < 3
+#define CLOUD_LAYERS PLANET_DETAIL_LAYERS
+#else
+#define CLOUD_LAYERS 2
+#endif
 /** Round domes, the tops of convective cells: overlapping spherical caps on a
  * jittered lattice (the 2x2x2 cells around p; jitter and radius are bounded so
  * no other cell reaches it), meeting in creases. Returns the tallest cap's
@@ -92,7 +99,7 @@ float cloudWeather(vec3 n, float lift, float footprint, out vec4 detail) {
   vec3 q=vec3(p.x,p.y*(1.0/1.65),p.z);
   q=CLOUD_TURN*q+(vec3(terrainNoise(q*3.1+1.7),terrainNoise(q*3.1-4.1),terrainNoise(q*3.1+8.3))-0.5)*(0.6/CLOUD_CELLS);
   vec4 puffs=cloudDomes(q,CLOUD_CELLS,footprint)+cloudDomes(CLOUD_TURN*q+3.1,CLOUD_CELLS*2.37,footprint)*0.7;
-#if PLANET_DETAIL_LAYERS >= 3
+#if CLOUD_LAYERS >= 3
   puffs+=cloudDomes(CLOUD_TURN2*q-5.8,CLOUD_CELLS*5.31,footprint)*0.45;
 #endif
   float above=weather-threshold;
@@ -264,7 +271,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
   vec3 shadowN=normalize(n+uSun*min(cloudShellDistance(n,uSun,CLOUD_TOP),CLOUD_SHADOW_REACH));
   float shadowDense=max(0.0,weatherNear(weatherFrame(shadowN),cloudLod+1.0)+cloudLiftHere-cloudThreshold()-0.015);
   float shadowTau=shadowDense*7.0*smoothstep(0.0,0.08,uClouds);
-#if defined(PLANET_CLOUD_SHAPE) && PLANET_DETAIL_LAYERS >= 2
+#if defined(PLANET_CLOUD_SHAPE) && CLOUD_LAYERS >= 2 && (defined(PLANET_CLOUD_FINE) || PLANET_DETAIL_LAYERS < 3)
   // Close up, cast the per-pixel cloud itself, so each puff drops its own
   // shadow. The branch is coherent: the footprint varies smoothly on screen.
   vec3 cloudStreetPoint=cloudStreets(weatherFrame(cloudN));
@@ -299,7 +306,7 @@ export const cloudLookShading = () => /* glsl */ `
   // Self-shadowing: march toward the sun over the top height, reading coarser
   // mips farther out (a cone), and sum how far the sun ray runs below other tops.
   float climb=cloudSunDot/max(sunAlongLength,0.05)/CLOUD_HEIGHT,marched=0.0;
-  for(int i=0;i<(PLANET_DETAIL_LAYERS>=3?4:2);i++) {
+  for(int i=0;i<(CLOUD_LAYERS>=3?4:2);i++) {
     float d=CLOUD_MARCH*exp2(float(i));
     float h=cloudTop(normalize(cloudN+sunAlong*d),max(topLod,log2(d/WEATHER_TEXEL)),cloudLiftHere);
     cloudDepth+=max(0.0,h-top-d*climb)*(d-marched)/CLOUD_MARCH;

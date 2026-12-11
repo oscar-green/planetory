@@ -41,6 +41,12 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     label: 'Cirrus veil',
     description: 'A thin, fibrous high layer round large systems; needs sculpted light.',
   },
+  {
+    id: 'cloudfine',
+    group: 'Clouds',
+    label: 'Fine cumulus (high)',
+    description: 'Third dome octave, longer sun march and per-puff shadows on high; off costs about what the old clouds did.',
+  },
   { id: 'gassim', group: 'Giants', label: 'Flowing gas bands', description: 'Prepared flow folds and mixes the cloud bands.' },
   {
     id: 'gasflow',
