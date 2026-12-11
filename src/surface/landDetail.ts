@@ -119,6 +119,20 @@ vec4 landLightTile(vec2 uv, float tile) {
   float v=clamp(uv.y,${f(0.5 / LIGHT_TILE_HEIGHT)},${f(1 - 0.5 / LIGHT_TILE_HEIGHT)});
   return textureLod(uLandLight,vec2(uv.x,(v+tile)/${LIGHT_TILES.toFixed(1)}),0.0);
 }
+/** The sea-glow tile (seaGlow.ts) as a cubic B-spline (bilinear on low); level 0, so it may run inside branches. Day seas and night glow both read it. */
+vec4 sampleSeaGlow(vec2 uv) {
+#if PLANET_DETAIL_LAYERS < 2
+  return landLightTile(uv,3.0);
+#else
+  const vec2 size=vec2(${LIGHT_WIDTH.toFixed(1)},${LIGHT_TILE_HEIGHT.toFixed(1)});
+  vec2 p=uv*size-0.5,i=floor(p),f=fract(p);
+  vec2 w0=pow(1.0-f,vec2(3.0))/6.0,w1=(3.0*f*f*f-6.0*f*f+4.0)/6.0;
+  vec2 w2=(-3.0*f*f*f+3.0*f*f+3.0*f+1.0)/6.0,w3=f*f*f/6.0;
+  vec2 g1=w2+w3,a=(i-0.5+w1/(w0+w1))/size,b=(i+1.5+w3/g1)/size;
+  return mix(mix(landLightTile(a,3.0),landLightTile(vec2(b.x,a.y),3.0),g1.x),
+    mix(landLightTile(vec2(a.x,b.y),3.0),landLightTile(b,3.0),g1.x),g1.y);
+#endif
+}
 #if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)||defined(PLANET_RELIEF)
 uniform highp sampler2D uRivers;
 uniform sampler2D uLandWater;
@@ -387,7 +401,15 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   // Tar worlds: the big channels carry tar down to the tar seas.
   channel=mix(channel,tar,uTar*smoothstep(0.45,0.75,lines.y));
   float lakeIce=smoothstep(0.1,0.4,frozen);
+#ifdef PLANET_ORBIT_SEA
+  // Deep lakes are as dark as the sea, a little greener; their shelving margins
+  // show a silty, weedy bottom tinted by the ground around them.
+  float lakeShallow=exp(-max(waterMap.r-0.05,0.0)*5.0);
+  vec3 lakeColour=mix(uOcean*vec3(0.24,0.36,0.42),mix(land*0.5,uOcean*1.1+vec3(0.03,0.06,0.03),0.55),lakeShallow*0.85);
+  lakeColour=mix(lakeColour,ice,lakeIce);
+#else
   vec3 lakeColour=mix(mix(uOcean*0.7,uOcean*1.15+vec3(0.02,0.05,0.04),smoothstep(0.05,0.02,waterMap.r)),ice,lakeIce);
+#endif
   lakeColour=mix(lakeColour,tar,uTar);
   land=mix(land,open,marsh*pools*0.6);
   land=mix(land,channel,${lookLiteral('rivers', 'river')}*mix(0.9,0.6,dry));

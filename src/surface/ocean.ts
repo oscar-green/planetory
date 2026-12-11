@@ -5,9 +5,11 @@ import { CYCLONE_SLOTS } from './clouds.js'
  * Ocean colour and light. Presentation only: it colours and lights pixels the
  * canonical classification already calls water, and never moves a coast.
  *
- * Colour: depth (shelf to abyss), temperature (grey-green polar seas), coastal
- * sediment, plankton and milky blooms traced along warped current eddies, and
- * broken pack ice at the edge of the canonical sea ice.
+ * Colour (PLANET_ORBIT_SEA): even deep water by temperature and nutrients, the
+ * bottom through shallow water by depth and shelf breadth, silt plumes and
+ * blooms where the baked sea-glow tile puts nutrients, and broken pack ice at
+ * the edge of the canonical sea ice. Without it, the older look: depth bands
+ * and plankton thresholded along the eddies.
  *
  * Light: the sun glint follows Cox and Munk's (1954) wave-slope statistics. Wind
  * comes from a zonal climatology (doldrums, trades, horse latitudes, westerlies),
@@ -93,8 +95,67 @@ Sea seaState(vec3 n, float footprint) {
   sea.mss=mix(clean,slick,clamp(slicks,0.0,1.0))*grain*${lookLiteral('glintSize', '0.7')};
   return sea;
 }
+#ifdef PLANET_ORBIT_SEA
+/**
+ * Water colour as orbit shows it. Open water is one even, dark colour from the
+ * authored ocean that shifts gently with temperature and nutrients and never
+ * shows the depth past the shelf or a hard edge. Colour comes from causes the
+ * surface worker baked into the sea-glow tile (seaGlow.ts): river plumes carried
+ * along the coast are silty near the mouth and green further on, blooms grow
+ * only where nutrients are, and bright banks need a broad shallow shelf. The
+ * bottom shows through shallow water by depth along the view path.
+ */
+vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Sea sea) {
+  float lat=abs(n.y);
+  float cold=smoothstep(0.45,0.85,lat+(0.95-uWarmth)*0.8);
+  float bright=length(uOcean);
+  // Glow (sqrt), its wide haze (sqrt), travel from the river mouth and shelf breadth.
+  vec4 baked=sampleSeaGlow(uv);
+  float fed=baked.r*baked.r,haze=baked.g*baked.g,young=1.0-smoothstep(0.03,0.3,baked.b),broad=smoothstep(0.03,0.4,baked.a);
+  // Warm gyres hold the deepest, clearest blue; cold, upwelling and river-fed
+  // water is greener and greyer. The eddies only nudge it.
+  vec3 water=uOcean*vec3(0.15,0.2,0.34);
+  float productive=clamp(cold*0.75+(1.0-smoothstep(0.0,0.12,lat))*0.2+haze*0.8+sea.eddy*0.12,0.0,1.0);
+  vec3 green=mix(uOcean*vec3(0.12,0.24,0.26),vec3(dot(water,vec3(0.3333)))*vec3(0.85,1.1,1.0)*1.2,cold);
+  water=mix(water,green,productive*0.5);
+  // Shelf seas are lighter and greener than the ocean, broad ones far out.
+  float shelfSea=exp(-below/(0.012+0.03*broad))*(0.5+0.5*broad);
+  water=mix(water,mix(uOcean*vec3(0.42,0.66,0.74),PLANET_SHALLOWS*bright*0.8,0.3),shelfSea*0.75);
+  // Blooms: only where nutrients are, in some regions at a time, as soft pale
+  // swirls along the eddies. A filament widens to a pixel and fades by cover.
+  float season=smoothstep(0.42,0.72,terrainNoise(n*2.3+uCloudSeed*0.37+3.0));
+  float pixel=footprint*45.0;
+  float swirl=(1.0-smoothstep(0.0,0.1+pixel,abs(sea.eddy-0.1)))*min(1.0,0.1/(0.1+pixel));
+  float bloom=clamp(cold*smoothstep(0.35,0.65,lat)*0.7+fed*2.5,0.0,1.0)*season*(smoothstep(-0.15,0.45,sea.eddy)*0.5+swirl*0.5);
+  vec3 milky=mix(uOcean*1.3,vec3(0.2,0.5,0.52)*bright*1.6,0.6);
+  vec3 algae=mix(uOcean,vec3(0.1,0.42,0.3)*bright*1.4,0.6);
+  water=mix(water,mix(milky,algae,cold),bloom*0.45);
+  // Silt near the mouths, carried along the coast by the baked plume.
+  float silt=smoothstep(0.02,0.45,fed)*young*smoothstep(0.25,0.6,moisture+fed)*(0.6+0.8*smoothstep(-0.3,0.4,sea.eddy));
+  vec3 sediment=mix(vec3(0.26,0.18,0.055)*(0.6+0.4*min(bright*4.0,2.0)),uOcean,0.1);
+  // The bottom through shallow water: broad shelves are sand and carbonate
+  // banks that light up well offshore; steep coasts drop off within a texel.
+  // Clear warm water shows the bottom deepest; silt and cold seas hide it.
+  float resolved=1.0-smoothstep(0.15,0.5,footprint*240.0);
+  float bars=resolved>0.0?latticeFbm(n+uCloudSeed*0.13,240.0,3,0.55,footprint)*resolved:0.0;
+  float clarity=(1.0-cold*0.6)*(1.0-silt*0.7);
+  float reach=mix(0.004,0.014,broad)*clarity*(0.75+0.5*terrainNoise(n*11.0+uCloudSeed*0.2));
+  float muv=max(dot(n,toViewer),0.1);
+  float depth=max(below*(1.0-bars*0.6),0.0);
+  float seen=exp(-depth/max(reach,1e-4)*(0.5+0.5/muv));
+  float sand=clamp(0.35+broad*0.8+(terrainNoise(n*23.0-uCloudSeed*0.4)-0.5)*0.7,0.0,1.0)*(1.0-cold*0.7);
+  vec3 floorColour=mix(mix(uOcean*0.9,vec3(0.06,0.12,0.08)*bright*2.0,0.4),mix(uOcean*1.5,PLANET_SHALLOWS*bright*1.9,0.55),sand)*(1.0+bars*0.25);
+  water=mix(water,floorColour,seen*0.85);
+  water=mix(water,sediment,min(silt,1.0)*0.6*(1.0-cold*0.4));
+  // Less of the light below gets out at grazing angles; the sky's reflection
+  // takes over there (oceanLight).
+  water*=1.0-pow(1.0-muv,5.0)*0.9;
+  float foam=min(0.2,2.95e-6*pow(sea.speed,3.52));
+  return mix(water,vec3(0.72,0.76,0.78),foam);
+}
+#else
 /** Water colour by depth, temperature, sediment and plankton. */
-vec3 seaColour(vec3 n, float below, float moisture, float footprint, Sea sea) {
+vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Sea sea) {
   float lat=abs(n.y);
   float cold=smoothstep(0.45,0.85,lat+(0.95-uWarmth)*0.8);
   float bright=length(uOcean);
@@ -127,12 +188,13 @@ vec3 seaColour(vec3 n, float below, float moisture, float footprint, Sea sea) {
   float foam=min(0.2,2.95e-6*pow(sea.speed,3.52));
   return mix(water,vec3(0.72,0.76,0.78),foam);
 }
+#endif
 /** Open water at canonical height h: its albedo and the sea state for its glint.
  * surf: the shore's surf line, 0 offshore. */
-vec3 oceanWater(vec3 n, float h, float moisture, float surf, float footprint, out Sea sea) {
+vec3 oceanWater(vec3 n, vec2 uv, float h, float moisture, float surf, float footprint, out Sea sea) {
   float below=max(uSea-h,0.0);
   sea=seaState(n,footprint);
-  vec3 water=seaColour(n,below,moisture,footprint,sea);
+  vec3 water=seaColour(n,uv,below,moisture,footprint,sea);
   // Breakers only where the wind drives them onto the shore.
   water=mix(water,vec3(0.75,0.8,0.82),surf*0.22*smoothstep(2.0,9.0,sea.speed)*(1.0-uTar));
   if(uTar>0.5) {

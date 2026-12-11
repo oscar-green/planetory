@@ -274,7 +274,7 @@ ${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts
 #ifdef PLANET_OCEAN
   // Ocean colour by depth, temperature, biology and wind (ocean.ts).
   float surf=smoothstep(uSea-0.004,uSea-0.0005,h)*smoothstep(0.006,0.002,heightWidth)*(0.6+0.4*detail)*shoreVariation;
-  water=oceanWater(n,h,field.g,surf,surfaceFootprint,sea);
+  water=oceanWater(n,uv,h,field.g,surf,surfaceFootprint,sea);
   seaIceAmount=seaIceCover(biome.a,n,surfaceFootprint);
 #else
   float depth=smoothstep(uSea-0.12,uSea,h);

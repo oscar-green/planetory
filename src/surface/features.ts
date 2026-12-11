@@ -7,6 +7,7 @@ export type PlanetFeature =
   | 'weather'
   | 'cloudlight'
   | 'ocean'
+  | 'orbitsea'
   | 'air'
   | 'lookdev'
   | 'cost'

@@ -32,6 +32,12 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     description: 'Ranges block sunlight near the terminator (medium and high quality).',
   },
   { id: 'ocean', group: 'Water', label: 'Living oceans', description: 'Wind-shaped glints, currents, shelves and sea ice.' },
+  {
+    id: 'orbitsea',
+    group: 'Water',
+    label: 'Seas as seen from orbit',
+    description: 'Even deep water, depth-lit shelves, baked plumes and blooms; needs living oceans.',
+  },
   { id: 'air', group: 'Air', label: 'Scattering atmosphere', description: 'Prepared air light, twilight and a soft limb.' },
   { id: 'limbfix', group: 'Air', label: 'Smooth planet edge', description: 'Fades unresolved relief near the limb.' },
   { id: 'weather', group: 'Clouds', label: 'Simulated weather', description: 'Moving fronts, cyclones and cloud decks.' },
