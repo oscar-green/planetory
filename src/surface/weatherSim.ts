@@ -37,15 +37,19 @@ import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
 
 /** Shared seconds between snapshots; motion within one is well below a texel. */
 const SNAPSHOT_SECONDS = 10
-/** Seconds of shared time for one advection phase to age from 0 to 1. */
-const CYCLE_SECONDS = 1800
+/** Shared seconds that wind speeds are measured in: the wind turns the pattern this many radians per WIND_SECONDS. */
+const WIND_SECONDS = 1800
+/** Shared seconds for one advection phase to age from 0 to 1. Shear stretches
+ * the pattern for as long as a phase lives, into streaks and combs round the
+ * storms, so phases live half of WIND_SECONDS. */
+const CYCLE_SECONDS = 900
 const TRACE_STEPS = 8
 const VELOCITY_SIZE = 96
 /** Faces drawn per snapshot slot: the snapshot's six, then six of its small wind cube. */
 const SLOT_FACES = 12
 /** Every tier uses one resolution so quality changes keep the same sky. */
 export const WEATHER_SIZE = 384
-/** Wind is stored as RGBA8 on every device: speeds within +-WIND_RANGE radians per cycle. */
+/** Wind is stored as RGBA8 on every device: speeds within +-WIND_RANGE radians per WIND_SECONDS. */
 const WIND_RANGE = 1.5
 const LOWS_PER_HEMISPHERE = 7
 /** Wall-clock milliseconds a live cover or storminess edit takes to grow or shrink the storms. */
@@ -58,7 +62,7 @@ const CYCLONE_GENERATION = 420,
 const CALM = 0.15
 /** Over this part of its life (1 when filled in) a dead storm's swirl dissolves into the plain pattern. */
 const DISSOLVE = [0.75, 1.1] as const
-/** Clock seconds at full strength that wind a storm as far as the steady wind winds in one cycle. */
+/** Clock seconds at full strength that wind a storm as far as the steady wind winds in WIND_SECONDS. */
 const SPIN_SECONDS = 400
 /** Lows spin and cloud less than tropical cyclones. */
 const LOW_STRENGTH = 0.6
@@ -211,7 +215,7 @@ export function weatherStorms(
         on = centre[3] === 0 ? 0 : 1
       centres.push(centre)
       strength.push(on * scale)
-      life.push([on, ...phaseStarts.map(start => (on * scale * (time - start)) / CYCLE_SECONDS), 1.2] as [number, number, number, number])
+      life.push([on, ...phaseStarts.map(start => (on * scale * (time - start)) / WIND_SECONDS), 1.2] as [number, number, number, number])
       continue
     }
     const active = tropical ? slot < cycloneCount : unit('quiet') * storminess * (1 + 0.5 * drama) >= 0.2
@@ -286,11 +290,11 @@ uniform vec4 uStorms[${STORM_SLOTS}];
 uniform vec4 uStormLife[${STORM_SLOTS}];
 float sq(float x) { return x*x; }
 float stormStrength(int i) { return uStormLife[i].x*(i<${CYCLONE_SLOTS}?1.0:${LOW_STRENGTH.toFixed(1)}); }
-/** Spin about a storm centre at squared distance d2 (in radii), radians per cycle at full strength.
+/** Spin about a storm centre at squared distance d2 (in radii), radians per WIND_SECONDS at full strength.
  * Fast core, slow skirt: the shear winds the pattern into spiral arms. */
 float stormSpin(float d2) { return 4.0*exp(-d2*1.2)+0.8*exp(-d2*0.25); }`
 
-/** Wind in radians per cycle. Tangent and divergence-free by construction:
+/** Wind in radians per WIND_SECONDS. Tangent and divergence-free by construction:
  * zonal rotation about the axis, the surface curl of a noise stream function,
  * and rotation about each storm centre with a falloff that depends only on
  * distance from that centre. Snapshots trace the steady part (uStormWind 0)
@@ -731,8 +735,9 @@ export function createWeatherSim(options: {
       ageA = u - cycleA
     const cycleB = Math.floor(u + 0.5),
       ageB = u + 0.5 - cycleB
-    snapshotUniforms.uPhaseA.value.set(...cycleOffset(seed, 'a', cycleA), ageA)
-    snapshotUniforms.uPhaseB.value.set(...cycleOffset(seed, 'b', cycleB), ageB)
+    // Ages in wind units: the trace covers the distance the wind blows over the phase's life.
+    snapshotUniforms.uPhaseA.value.set(...cycleOffset(seed, 'a', cycleA), (ageA * CYCLE_SECONDS) / WIND_SECONDS)
+    snapshotUniforms.uPhaseB.value.set(...cycleOffset(seed, 'b', cycleB), (ageB * CYCLE_SECONDS) / WIND_SECONDS)
     snapshotUniforms.uWeights.value.set(1 - Math.abs(2 * ageA - 1), 1 - Math.abs(2 * ageB - 1))
     // Storms, spells and the storm swing at the snapshot's own time.
     const at = index * SNAPSHOT_SECONDS,
