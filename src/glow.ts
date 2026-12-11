@@ -108,6 +108,8 @@ void main() {
 // position and size. History is clamped to the current neighbourhood, so what
 // changes on purpose (lightning, glint, clouds) does not trail.
 const HISTORY_WEIGHT = 6
+// A stopped clock changes nothing but lightning: history may run longer.
+const STILL_WEIGHT = 24
 const resolveShader = /* glsl */ `
 uniform sampler2D uCurrent, uHistory;
 uniform vec2 uJitter;
@@ -177,15 +179,17 @@ void main() {
   vec4 old = vec4(0.0);
   if (uHistoryValid > 0.5 && all(greaterThanEqual(previous, vec2(0.0))) && all(lessThanEqual(previous, vec2(1.0)))) {
     old = history(previous);
-    old.a *= ${HISTORY_WEIGHT.toFixed(1)};
+    old.a *= ${STILL_WEIGHT.toFixed(1)};
     old.rgb = clamp(old.rgb, min(up, mean - spread), max(up, mean + spread));
     // Where a sample lands close by and disagrees with history, something moved
     // that reprojection does not follow (drifting cloud): trust history less.
+    // With the clock stopped, disagreement is mostly thin rivers falling
+    // between samples, so it costs less; the clamp still catches lightning.
     vec3 miss = abs(sum / max(weight, 1e-4) - old.rgb) / spread;
-    old.a *= mix(1.0, 0.3, smoothstep(0.6, 0.95, weight) * smoothstep(0.4, 1.0, max(miss.r, max(miss.g, miss.b))));
+    old.a *= mix(1.0, mix(0.3, 0.8, uStill), smoothstep(0.6, 0.95, weight) * smoothstep(0.4, 1.0, max(miss.r, max(miss.g, miss.b))));
   }
   // Unstable (fast clock) views lean on today's picture and a short history.
-  float most = mix(1.0, ${HISTORY_WEIGHT.toFixed(1)}, uStability), prior = mix(4.0, 0.1, uStability);
+  float most = mix(1.0, mix(${HISTORY_WEIGHT.toFixed(1)}, ${STILL_WEIGHT.toFixed(1)}, uStill), uStability), prior = mix(4.0, 0.1, uStability);
   old.a = clamp(old.a, 0.0, most);
   vec3 colour = (old.rgb * old.a + sum + up * prior) / (old.a + weight + prior);
   // Eight bits a channel: rounding at random, in proportion, keeps small
@@ -194,7 +198,7 @@ void main() {
   uint k = (h.x ^ h.y ^ h.z) * 2654435769u;
   uvec4 bits = uvec4(k, k * 1664525u + 1013904223u, k * 22695477u + 1u, k * 1103515245u + 12345u);
   vec4 noise = vec4(bits >> 8u) / 16777216.0;
-  gl_FragColor = clamp(vec4(colour, min(old.a + weight, most) / ${HISTORY_WEIGHT.toFixed(1)}) + (noise - 0.5) / 255.0, 0.0, 1.0);
+  gl_FragColor = clamp(vec4(colour, min(old.a + weight, most) / ${STILL_WEIGHT.toFixed(1)}) + (noise - 0.5) / 255.0, 0.0, 1.0);
 }`
 
 const presentShader = /* glsl */ `
