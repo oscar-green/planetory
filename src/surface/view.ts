@@ -161,9 +161,11 @@ export function createSurfaceView(
     // Gas has no terrain-detail layers; unused tier defines would compile
     // identical weather shaders as three different programs.
     defines: gas
-      ? flow && tier === 'low'
-        ? { GAS_FLOW_LOW: 1 }
-        : {}
+      ? {
+          ...(flow && tier === 'low' ? { GAS_FLOW_LOW: 1 } : {}),
+          // Cosmetic: low keeps the one colour fetch when magnified.
+          ...(tier === 'low' ? { GAS_SIM_FAR: 1 } : {}),
+        }
       : {
           PLANET_DETAIL_LAYERS: tier === 'low' ? 1 : tier === 'medium' ? 2 : 3,
           ...solidSurfaceDefines(),

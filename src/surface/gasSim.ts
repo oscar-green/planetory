@@ -9,7 +9,6 @@ import { forgeNoise } from './procedural/noise.js'
 import { gasLookShading } from './worldLooks.js'
 import { createFramePreparation } from '../framePreparation.js'
 import { planetFeature } from './features.js'
-import { devOption } from '../runtime.js'
 import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
 
 /*
@@ -127,13 +126,14 @@ void main() {
   gl_FragColor=vec4(cross(p,grad),1.0);
 }`
 
-/** Catmull-Rom origin lookup (16 texel fetches): no creases at map texels when magnified. */
+/** Cubic B-spline origin lookup (16 texel fetches): no creases or overshoot at map texels when magnified. */
 const simMapCubic = /* glsl */ `
 vec3 simMapCubic(highp sampler2D map, vec3 p) {
   ivec2 size=textureSize(map,0);
   vec2 texel=simUv(p)*vec2(size)-0.5, i=floor(texel), f=texel-i;
-  vec4 wx=vec4(f.x*(-0.5+f.x*(1.0-0.5*f.x)),1.0+f.x*f.x*(-2.5+1.5*f.x),f.x*(0.5+f.x*(2.0-1.5*f.x)),f.x*f.x*(-0.5+0.5*f.x));
-  vec4 wy=vec4(f.y*(-0.5+f.y*(1.0-0.5*f.y)),1.0+f.y*f.y*(-2.5+1.5*f.y),f.y*(0.5+f.y*(2.0-1.5*f.y)),f.y*f.y*(-0.5+0.5*f.y));
+  vec2 g=1.0-f;
+  vec4 wx=vec4(g.x*g.x*g.x,4.0-6.0*f.x*f.x+3.0*f.x*f.x*f.x,4.0-6.0*g.x*g.x+3.0*g.x*g.x*g.x,f.x*f.x*f.x)/6.0;
+  vec4 wy=vec4(g.y*g.y*g.y,4.0-6.0*f.y*f.y+3.0*f.y*f.y*f.y,4.0-6.0*g.y*g.y+3.0*g.y*g.y*g.y,f.y*f.y*f.y)/6.0;
   ivec4 xs=(ivec4(int(i.x))+ivec4(-1,0,1,2)+size.x)%size.x;
   ivec4 ys=clamp(ivec4(int(i.y))+ivec4(-1,0,1,2),0,size.y-1);
   SimBlend b=simBlendStart(texelFetch(map,ivec2(xs.y,ys.y),0).xyz);
@@ -252,8 +252,9 @@ vec3 gasSimAlbedo(vec3 n) {
   vec3 albedo=c.rgb*c.rgb;
   ${
     sharp
-      ? `vec2 size=vec2(textureSize(uGasSimColour,0));
-  float sharp=(1.0-smoothstep(0.35,0.7,max(length(dx*size),length(dy*size))))*uGasSimLive.w;
+      ? `#ifndef GAS_SIM_FAR
+  vec2 size=vec2(textureSize(uGasSimColour,0));
+  float sharp=(1.0-smoothstep(0.25,0.45,max(length(dx*size),length(dy*size))))*uGasSimLive.w;
   // Derivatives inside are only undefined where the weight is already zero.
   if(sharp>0.0) {
     #ifdef GAS_PERCEPTUAL_OPTIONAL
@@ -267,7 +268,8 @@ vec3 gasSimAlbedo(vec3 n) {
     gasPerceptual=false;
     #endif
     albedo=mix(albedo,near,sharp);
-  }`
+  }
+  #endif`
       : ''
   }
   return albedo;
@@ -573,7 +575,6 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
       }
       stats.bakeMs = performance.now() - started
       stats.status = 'ready'
-      if (devOption('lookTuning')) console.info('gas bake', JSON.stringify(stats))
     }
     pending = run()
       .catch(error => {

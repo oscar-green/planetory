@@ -48,24 +48,51 @@ Gas worlds have bands and storms but no buildable surface. Surface views and the
 share a prepared cloud texture: seeded spherical advection supplies folded bands,
 while perceptually blended colour, filtered fine streaks, spiral storm interiors,
 collars, wakes and polar cyclones supply cosmetic detail. Resolution and advection
-steps stay the same across quality tiers. Low omits animated fine streaks; high
-adds a subtle two-sample drift to the baked cloud deck. These cosmetic fields may
-change appearance and are not canonical geography or a cross-device pixel promise.
-The saved gas definition and canonical CPU weather sampler remain unchanged.
-Devices without renderable float colour targets use the canonical cloud shader
-with the available cosmetic detail. Ring detail preserves the coarse profile and
-seeded identity. Gas programs do not multiply for solid-only settings.
+steps stay the same across quality tiers. Low omits animated fine streaks and the
+magnified per-pixel look. These cosmetic fields may change appearance and are not
+canonical geography or a cross-device pixel promise. The saved gas definition and
+canonical CPU weather sampler remain unchanged. Devices without renderable float
+colour targets use the canonical cloud shader with the available cosmetic detail.
+Ring detail preserves the coarse profile and seeded identity. Gas programs do not
+multiply for solid-only settings.
 
-Gas preparation runs before `ready` resolves, in yielded
-slices with bounded pass counts. After resolve the wind and two of the three
-origin maps are released; each surface keeps its mipmapped colour texture and the
-final origin map (1024×512 RGBA32F, 8 MiB on every tier). That map is all the
-resolve pass needs beyond uniforms and the weather field, so a palette, contrast,
-streaks or haze edit re-runs only resolve (about 1 ms on the GPU, drawn from the
-mesh's `onBeforeRender`) instead of the ~500 ms bake, and matches a fresh build
-exactly. A bake still running reads the new uniforms itself. Context loss
-invalidates the texture immediately. Rebuilding waits for interrupted compilation to settle;
-disposal keeps shader inputs alive until pending compilation settles.
+Gas weather is a pure function of shared time and seed
+([gasSim.ts](../src/surface/gasSim.ts)). Time is cut into 12.5 s steps; each
+step composes one short back-trace along a piecewise-steady curl wind (a new
+seeded field every 32 steps) onto an origin map. A young map holds the current
+half cycle of 96 steps and restarts from the identity; a frozen map holds the
+half cycle before, so frozen∘young is gas twice as old. The look cross-fades from
+the old gas to the young as the young map ages, and at a restart the young map
+becomes the frozen one with the picture unchanged. The two share their recent
+folds, so the fade does not double edges, and between steps each pixel moves the
+rest of the way along the retained wind, so nothing pops. Origins blend in
+latitude and unwrapped longitude: gas sheared along a jet sits at longitudes far
+apart in neighbouring texels, and blending chords pulled it off its latitude, a
+zigzag at every shear line that each step mixed in further. Storm spirals turn at
+their own rate. With `gaslive` off time is held at step 0, which is the old single
+bake.
+
+Gas preparation runs before `ready` resolves, in yielded slices of at most eight
+passes: up to two half cycles of steps for the prepared time (100 to 194 passes).
+After ready the next step costs one compose and one resolve; a jump in time
+rebuilds in the same slices while the last colour stays on screen. Each surface
+keeps its mipmapped colour texture, the wind (1024×512 RGBA16F) and three origin
+maps (young, frozen and a spare, 1024×512 RGBA32F, 8 MiB each): about 39 MiB, 20 MiB
+more than one frozen bake. Those maps are all the resolve pass needs beyond
+uniforms and the weather field, so a palette, contrast, streaks or haze edit
+re-runs only resolve (about 1 ms on the GPU, drawn from the mesh's
+`onBeforeRender`) and matches a fresh build exactly. A bake still running reads
+the new uniforms itself. Context loss invalidates the texture immediately.
+Rebuilding waits for interrupted compilation to settle; disposal keeps shader
+inputs alive until pending compilation settles.
+
+Magnified gas does not read the colour texture alone. Once a colour texel covers
+more than about three pixels the surface evaluates the look itself at the pixel's
+origin (a B-spline lookup of the maps, so no creases at map texels, and the
+palette averaged over the pixel's footprint), so band edges and folds stay crisp
+close up. Under-resolved shear lines, where neighbouring map texels hold gas
+from far apart, still show faint beading at the closest zoom; fading them to the
+colour texture by local stretch made blocky patches.
 
 Live edits reach a built surface through one seam, `SurfaceView.restyle(body,
 style)`: it takes a body and style that differ from the built ones only in
@@ -159,7 +186,7 @@ the land/water decision. `low` draws no river lines or terrain shadows and fewer
 gully octaves.
 
 Every renderer feature (`cost`, `ocean`, `limbfix`, `air`, `lookdev`, `weather`,
-`cloudlight`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
+`cloudlight`, `gassim`, `gasflow`, `gassharp`, `gaslive`, `erosion`, `rivers`, `shadows`) is on by
 default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
 for comparison ([features.ts](../src/surface/features.ts)). The off
 switch keeps the plate geography; it does not restore the retired generator.

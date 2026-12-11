@@ -95,7 +95,7 @@ test('gas shader source stays identical while low quality selects its reduced de
     setVisualQualityTier('high')
   }
   assert.equal(shaders[0].source, shaders[1].source)
-  assert.deepEqual(shaders[0].defines, { GAS_FLOW_LOW: 1 })
+  assert.deepEqual(shaders[0].defines, { GAS_FLOW_LOW: 1, GAS_SIM_FAR: 1 })
   assert.deepEqual(shaders[1].defines, {})
   assert.deepEqual(shaders[1], shaders[2])
 })
