@@ -196,6 +196,8 @@ varying vec2 vUv;
 uniform highp sampler2D uOrigin, uGasSimFrozen;
 uniform vec4 uGasSimLive; // sub-step, young weight, young map is the identity, maps valid
 uniform vec3 uGasLook;
+// This pass bakes at the map's own resolution, outside the temporal draw.
+const float uFootprint=1.0;
 ${equirect}
 ${surfaceNoiseLookup}
 ${flow ? `#define GAS_PERCEPTUAL_PALETTE\n${gasFlowPalette}` : ''}
@@ -231,8 +233,8 @@ ${equirect}
 ${sharp ? `uniform highp sampler2D uOrigin, uGasSimFrozen;\n${simMapCubic}\n${simLook()}` : ''}
 vec3 gasSimAlbedo(vec3 n) {
   vec2 uv=simUv(n);
-  vec2 dx=dFdx(uv),dy=dFdy(uv);
-  dx.x-=round(dx.x); dy.x-=round(dy.x);
+  vec2 dx,dy;
+  gasGradients(uv,dx,dy);
   vec3 m=n;
   if(uGasSimLive.x>0.0) {
     m=normalize(n-texture(uGasSimWind,uv).xyz*uGasSimLive.x);

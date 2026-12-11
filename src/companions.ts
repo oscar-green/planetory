@@ -176,12 +176,13 @@ float vicinityRingShade(vec3 position) {
   float facing = dot(uRingNormal, uSunDirection);
   if (abs(facing) < 1e-4) return 1.0;
   float distance = dot(uRingNormal, -position) / facing;
-  if (distance <= 0.0) return 1.0;
   vec3 hit = position + uSunDirection * distance;
   float across = (length(hit) - uRingInner) / (uRingOuter - uRingInner);
-  if (across <= 0.0 || across >= 1.0) return 1.0;
-  // The finest level: this lookup sits behind branches, where a mip level cannot be derived.
-  return 1.0 - textureLod(uRingTexture, vec2(across, 0.5), 0.0).a;
+  // Measure before any per-pixel exit. At grazing sun, many ringlets can
+  // cast into one pixel. Use the ring's existing mipmaps to average them.
+  float dx = dFdx(across), dy = dFdy(across);
+  if (distance <= 0.0 || across <= 0.0 || across >= 1.0) return 1.0;
+  return 1.0 - textureGrad(uRingTexture, vec2(across, 0.5), vec2(dx, 0.0), vec2(dy, 0.0)).a;
 }
 `
 

@@ -193,6 +193,45 @@ try {
     deep.domElement.remove()
   }
 
+  // Put the weather map's longitude seam one pixel right of centre. Moving
+  // the view by one pixel changes which derivative quads straddle the wrap.
+  parent.position.set(0, 0, 0)
+  camera.position.set(0, 0, 3 * giant.radius)
+  camera.lookAt(0, 0, 0)
+  options.orientation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 + 0.006)
+  options.sun = new THREE.Vector3(0.6, 0.11, 1)
+  options.companionPlane = new THREE.Vector3(0, 1, 0)
+  giant.ring.visible = false
+  for (const moon of giant.moons) moon.visible = false
+  // Inspect the high-DPI samples before the temporal resolve blends them.
+  const footprint = giant.planet.material.uniforms.uFootprint
+  footprint.value = 0.45
+  const centred = await picture(giant, own)
+  camera.setViewOffset(WIDTH, HEIGHT, 1, 0, WIDTH, HEIGHT)
+  const shifted = await picture(giant, own)
+  camera.clearViewOffset()
+  footprint.value = 1
+  let seamError = 0
+  for (let y = 0; y < HEIGHT; y++)
+    for (let c = 0; c < 3; c++) {
+      const i = (y * WIDTH + WIDTH / 2) * 4 + c
+      seamError += Math.abs(centred[i] - shifted[i - 4])
+    }
+  report.gasSeam = seamError / (HEIGHT * 3)
+
+  // Edge-on ring, grazing sun. Every shadow pixel spans many ringlets, so
+  // alternating opaque and clear texels should look like their mean opacity.
+  giant.ring.visible = true
+  const map = giant.ring.material.map
+  const shadow = alpha => {
+    for (let i = 0; i < map.image.width; i++) map.image.data[i * 4 + 3] = alpha(i)
+    map.needsUpdate = true
+    return picture(giant, own)
+  }
+  const mean = await shadow(() => 128)
+  report.shadowContrast = difference(mean, await shadow(() => 0)).mean
+  report.shadowAlias = difference(mean, await shadow(i => (i % 2) * 255)).mean
+
   parent.remove(giant.scene)
   await giant.dispose()
 

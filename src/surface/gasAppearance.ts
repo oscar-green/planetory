@@ -38,11 +38,18 @@ uniform vec3 uGasStormNormal[10], uGasStormTangent[10], uGasStormBitangent[10], 
 #ifdef GAS_PERCEPTUAL_OPTIONAL
 bool gasPerceptual=false;
 #endif
+// Surface derivatives already include uFootprint. A jump across the longitude
+// seam is one scaled turn, not a whole texture's worth of detail in one pixel.
+void gasGradients(vec2 uv, out vec2 dx, out vec2 dy) {
+  dx=dFdx(uv); dy=dFdy(uv);
+  dx.x-=round(dx.x/uFootprint)*uFootprint;
+  dy.x-=round(dy.x/uFootprint)*uFootprint;
+}
 vec4 gasWeather(vec3 p) {
   float longitude=dot(p.xz,p.xz)>1e-12?atan(p.z,p.x):0.0;
   vec2 uv=vec2(longitude/6.28318530718+0.5,atan(p.y,length(p.xz))/3.14159265359+0.5);
-  vec2 dx=dFdx(uv),dy=dFdy(uv);
-  dx.x-=round(dx.x); dy.x-=round(dy.x);
+  vec2 dx,dy;
+  gasGradients(uv,dx,dy);
   // Gradients include the storm warp, so compressed noise minifies correctly.
   vec2 size=vec2(textureSize(uGasWeather,0));
   float footprint=max(length(dx*size),length(dy*size));
