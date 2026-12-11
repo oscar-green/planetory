@@ -39,6 +39,8 @@ export function landDetailDefines(tier: string): Record<string, number> {
   if (planetFeature('erosion')) defines.PLANET_EROSION = 1
   if (planetFeature('rivers')) defines.PLANET_RIVERS = 1
   if (planetFeature('shadows') && tier !== 'low') defines.PLANET_TERRAIN_SHADOWS = 1
+  if (planetFeature('relief')) defines.PLANET_RELIEF = 1
+  if (planetFeature('ecotones')) defines.PLANET_ECOTONES = 1
   return defines
 }
 
@@ -117,7 +119,21 @@ vec4 landLightTile(vec2 uv, float tile) {
   float v=clamp(uv.y,${f(0.5 / LIGHT_TILE_HEIGHT)},${f(1 - 0.5 / LIGHT_TILE_HEIGHT)});
   return textureLod(uLandLight,vec2(uv.x,(v+tile)/${LIGHT_TILES.toFixed(1)}),0.0);
 }
-#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)
+/** The sea-glow tile (seaGlow.ts) as a cubic B-spline (bilinear on low); level 0, so it may run inside branches. Day seas and night glow both read it. */
+vec4 sampleSeaGlow(vec2 uv) {
+#if PLANET_DETAIL_LAYERS < 2
+  return landLightTile(uv,3.0);
+#else
+  const vec2 size=vec2(${LIGHT_WIDTH.toFixed(1)},${LIGHT_TILE_HEIGHT.toFixed(1)});
+  vec2 p=uv*size-0.5,i=floor(p),f=fract(p);
+  vec2 w0=pow(1.0-f,vec2(3.0))/6.0,w1=(3.0*f*f*f-6.0*f*f+4.0)/6.0;
+  vec2 w2=(-3.0*f*f*f+3.0*f*f+3.0*f+1.0)/6.0,w3=f*f*f/6.0;
+  vec2 g1=w2+w3,a=(i-0.5+w1/(w0+w1))/size,b=(i+1.5+w3/g1)/size;
+  return mix(mix(landLightTile(a,3.0),landLightTile(vec2(b.x,a.y),3.0),g1.x),
+    mix(landLightTile(vec2(a.x,b.y),3.0),landLightTile(b,3.0),g1.x),g1.y);
+#endif
+}
+#if defined(PLANET_EROSION)||defined(PLANET_RIVERS)||defined(PLANET_TERRAIN_SHADOWS)||defined(PLANET_RELIEF)
 uniform highp sampler2D uRivers;
 uniform sampler2D uLandWater;
 vec3 landEast(vec3 n) {
@@ -149,6 +165,8 @@ vec4 sampleLandWater(vec2 uv) {
 #else
 #define EROSION_GULLY_OCTAVES 1
 #endif
+#define GULLY_CREST ${lookLiteral('gullyCrest', '1.0')}
+#define LOCAL_STEER ${lookLiteral('localSteer', '0.25')}
 /**
  * One gully octave in lattice space: plane waves across direction across, one
  * random phase per cell corner, blended with smooth corner weights and
@@ -216,12 +234,20 @@ vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, flo
     vec3 across=cross(n,slope)/max(steepness,1e-5);
     // Level ground and crests stay whole; carving saturates on flanks.
     float carve=smoothstep(0.6,5.0,steepness)*${lookLiteral('erosionStrength', 'strength')}*fade*flank;
-    vec4 g=gullyOctave(turn*p*frequency+float(i)*5.3,turn*across);
-    sum+=amplitude*0.3*carve*vec4(g.x,transpose(turn)*g.yzw*frequency);
-    creases+=amplitude*carve*g.x;
     carved+=amplitude;
-    // Finer gullies grow on this octave's flanks, not on its crests or floors.
-    flank=mix(1.0,1.0-g.x*g.x,0.8*carve);
+    // Uncarved ground (level, iced or dunes) adds nothing and leaves the flank whole.
+    if(carve!=0.0) {
+      vec4 g=gullyOctave(turn*p*frequency+float(i)*5.3,turn*across);
+#ifdef PLANET_RELIEF
+      // Sharp crests between rounded floors, as on dissected ranges, once resolved.
+      float crest=sqrt(max(0.5-0.5*g.x,0.0)+0.08);
+      g=mix(g,vec4(1.36-2.0*crest,g.yzw*(0.5/crest)),GULLY_CREST*fade);
+#endif
+      sum+=amplitude*0.3*carve*vec4(g.x,transpose(turn)*g.yzw*frequency);
+      creases+=amplitude*carve*g.x;
+      // Finer gullies grow on this octave's flanks, not on its crests or floors.
+      flank=mix(1.0,1.0-g.x*g.x,0.8*carve);
+    }
     amplitude*=gain;frequency*=2.01;turn=FORGE_TURN*turn;
   }
   creases/=max(carved,1e-4);
@@ -234,10 +260,12 @@ vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, flo
  * rugged ground and high ground. Plains are barely carved; ice sheets and
  * dune seas not at all.
  */
-vec4 landErosion(vec3 n, vec2 uv, float altitude, float detail, float ice, float moisture, float footprint,
+vec4 landErosion(vec3 n, vec2 uv, float altitude, float detail, float ice, float moisture, float footprint, vec3 localSlope,
     out float mountains, out float creases, out vec3 broad) {
   float rugged;
-  vec3 steer=landSlope(n,uv,rugged);
+  // The broad slope, plus the exact local one where known: a range a few
+  // texels wide is lost in the broad tile, so its flanks would stay uncarved.
+  vec3 steer=landSlope(n,uv,rugged)+localSlope*LOCAL_STEER;
   mountains=max(smoothstep(0.08,0.32,altitude+detail*0.03)*0.7,smoothstep(0.1,0.45,rugged));
   float dunes=uDesert*max(smoothstep(0.32,0.12,moisture),1.0-uVegetation)*(1.0-smoothstep(0.1,0.35,rugged));
   // Uneven rock hardness: some ranges are deeply dissected, others stay smoother.
@@ -376,7 +404,15 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   // Tar worlds: the big channels carry tar down to the tar seas.
   channel=mix(channel,tar,uTar*smoothstep(0.45,0.75,lines.y));
   float lakeIce=smoothstep(0.1,0.4,frozen);
+#ifdef PLANET_ORBIT_SEA
+  // Deep lakes are as dark as the sea, a little greener; their shelving margins
+  // show a silty, weedy bottom tinted by the ground around them.
+  float lakeShallow=exp(-max(waterMap.r-0.05,0.0)*5.0);
+  vec3 lakeColour=mix(uOcean*vec3(0.24,0.36,0.42),mix(land*0.5,uOcean*1.1+vec3(0.03,0.06,0.03),0.55),lakeShallow*0.85);
+  lakeColour=mix(lakeColour,ice,lakeIce);
+#else
   vec3 lakeColour=mix(mix(uOcean*0.7,uOcean*1.15+vec3(0.02,0.05,0.04),smoothstep(0.05,0.02,waterMap.r)),ice,lakeIce);
+#endif
   lakeColour=mix(lakeColour,tar,uTar);
   land=mix(land,open,marsh*pools*0.6);
   land=mix(land,channel,${lookLiteral('rivers', 'river')}*mix(0.9,0.6,dry));
@@ -403,6 +439,13 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
 vec2 terrainShadow(vec3 n, vec2 uv, vec3 sun, float lift, float wrap) {
   vec4 ha=landLightTile(uv,0.0)*${f(HORIZON_RANGE)}+${f(HORIZON_MIN)};
   vec4 hb=landLightTile(uv,1.0)*${f(HORIZON_RANGE)}+${f(HORIZON_MIN)};
+#ifdef PLANET_RELIEF
+  // The horizons were baked from the full relief; compress them like the slopes
+  // that light the ground (reliefNormal), so shadows and shading agree.
+  vec4 ta=RELIEF_GAIN*tan(ha),tb=RELIEF_GAIN*tan(hb);
+  ha=atan(ta*inversesqrt(1.0+ta*ta/(RELIEF_CAP*RELIEF_CAP)));
+  hb=atan(tb*inversesqrt(1.0+tb*tb/(RELIEF_CAP*RELIEF_CAP)));
+#endif
   float horizons[8]=float[8](ha.x,ha.y,ha.z,ha.w,hb.x,hb.y,hb.z,hb.w);
   vec3 east=landEast(n),north=cross(n,east);
   vec3 across=sun-n*dot(n,sun);
@@ -411,7 +454,11 @@ vec2 terrainShadow(vec3 n, vec2 uv, vec3 sun, float lift, float wrap) {
   float horizon=mix(horizons[i0],horizons[(i0+1)&7],fract(slot));
   float elevation=asin(clamp(dot(n,sun),-1.0,1.0));
   // Taller horizons are usually further away, so their shadow edges are softer.
+#ifdef PLANET_RELIEF
+  float penumbra=0.035*(1.0+3.0*max(horizon,0.0));
+#else
   float penumbra=0.02*(1.0+3.0*max(horizon,0.0));
+#endif
   // The air's twilight wrap reaches a little past the horizon, as it does past
   // the terminator, so level ground keeps the same terminator.
   float lit=smoothstep(-penumbra,penumbra,elevation-horizon+lift+wrap);

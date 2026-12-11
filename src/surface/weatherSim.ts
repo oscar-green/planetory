@@ -4,7 +4,6 @@ import { CYCLONE_SLOTS, cyclones } from './clouds.js'
 import { surfaceNoiseLookup } from './detailNoise.js'
 import { createFramePreparation } from '../framePreparation.js'
 import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
-import { planetFeature } from './features.js'
 
 /*
  * Simulated weather: clouds are rendered into a cube map by a few GPU passes
@@ -42,8 +41,8 @@ const SNAPSHOT_SECONDS = 10
 const WIND_SECONDS = 1800
 /** Shared seconds for one advection phase to age from 0 to 1. Shear stretches
  * the pattern for as long as a phase lives, into streaks and combs round the
- * storms; with cloudshape, phases live half as long at the same wind speed. */
-const cycleSeconds = () => (planetFeature('cloudshape') ? 900 : WIND_SECONDS)
+ * storms, so phases live half of WIND_SECONDS. */
+const CYCLE_SECONDS = 900
 const TRACE_STEPS = 8
 const VELOCITY_SIZE = 96
 /** Faces drawn per snapshot slot: the snapshot's six, then six of its small wind cube. */
@@ -730,21 +729,20 @@ export function createWeatherSim(options: {
     cube.texture.generateMipmaps = false
   }
 
-  const cycle = cycleSeconds()
   function setPhases(index: number) {
-    const u = (index * SNAPSHOT_SECONDS) / cycle
+    const u = (index * SNAPSHOT_SECONDS) / CYCLE_SECONDS
     const cycleA = Math.floor(u),
       ageA = u - cycleA
     const cycleB = Math.floor(u + 0.5),
       ageB = u + 0.5 - cycleB
     // Ages in wind units: the trace covers the distance the wind blows over the phase's life.
-    snapshotUniforms.uPhaseA.value.set(...cycleOffset(seed, 'a', cycleA), (ageA * cycle) / WIND_SECONDS)
-    snapshotUniforms.uPhaseB.value.set(...cycleOffset(seed, 'b', cycleB), (ageB * cycle) / WIND_SECONDS)
+    snapshotUniforms.uPhaseA.value.set(...cycleOffset(seed, 'a', cycleA), (ageA * CYCLE_SECONDS) / WIND_SECONDS)
+    snapshotUniforms.uPhaseB.value.set(...cycleOffset(seed, 'b', cycleB), (ageB * CYCLE_SECONDS) / WIND_SECONDS)
     snapshotUniforms.uWeights.value.set(1 - Math.abs(2 * ageA - 1), 1 - Math.abs(2 * ageB - 1))
     // Storms, spells and the storm swing at the snapshot's own time.
     const at = index * SNAPSHOT_SECONDS,
       spell = spellMotion(seed, at)
-    placeStorms(at, [cycleA * cycle, (cycleB - 0.5) * cycle])
+    placeStorms(at, [cycleA * CYCLE_SECONDS, (cycleB - 0.5) * CYCLE_SECONDS])
     snapshotUniforms.uStormSwing.value = stormSwing(seed, at, change)
     snapshotUniforms.uSpellA.value.fromArray(spell.a)
     snapshotUniforms.uSpellB.value.fromArray(spell.b)

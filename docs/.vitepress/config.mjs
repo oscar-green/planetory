@@ -16,6 +16,7 @@ const ICONS = {
   '/troubleshooting':
     'M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15M10 6.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M4.7 4.7l2.8 2.8M12.5 12.5l2.8 2.8M15.3 4.7l-2.8 2.8M7.5 12.5l-2.8 2.8',
   '/examples': 'M7 5l-4.5 5L7 15M13 5l4.5 5L13 15M11.2 3.5l-2.4 13',
+  '/license': 'M10 3v14M6.5 17h7M4 5.5h12M4 5.5l-2.2 5.5a2.4 2.4 0 0 0 4.4 0zM16 5.5l-2.2 5.5a2.4 2.4 0 0 0 4.4 0z',
   '/api-planetory':
     'M7.5 3.5c-1.5 0-2 .7-2 2v2.2c0 1-.6 1.8-1.8 2.3c1.2.5 1.8 1.3 1.8 2.3v2.2c0 1.3.5 2 2 2M12.5 3.5c1.5 0 2 .7 2 2v2.2c0 1 .6 1.8 1.8 2.3c-1.2.5-1.8 1.3-1.8 2.3v2.2c0 1.3-.5 2-2 2',
   '/api-generator':
@@ -81,6 +82,7 @@ export default defineConfig({
           ['Bundlers and workers', '/workers'],
           ['Troubleshooting', '/troubleshooting'],
           ['Examples', '/examples'],
+          ['License and credit', '/license'],
         ]),
       },
       {

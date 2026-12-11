@@ -38,7 +38,7 @@ export type PlanetSystemOptions = {
   /**
    * Clock time in seconds for the first visible update, finite and defaulting to 0.
    * ready prepares solid weather at this time and ahead of it in yielded steps.
-   * Use the same clock in update; gas animation needs no clock-dependent rebake.
+   * Use the same clock in update; gas weather is also prepared for this time.
    */
   initialTime?: number
   /** Saved geography, validated and matched to the world's solid/gas type. World palette overrides still apply. */

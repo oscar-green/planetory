@@ -51,3 +51,13 @@ The static output is `site/`. A host must map `/docs/name` to `/docs/name.html`.
 - `npm run test:browser`: every example draws a planet, and the guide works in development and as a static site. It also draws one system moved, scaled, under a host's lights and from close by, and compares the pictures.
 - `npm run test:install`: packs the package, installs it in an empty project with the commands from the start page, and draws a planet with Vite, and with Planetory and three.js loaded from another origin, as from a CDN.
 - `npm run test:compatibility`: draws the same planets with the oldest supported three.js release and the newest published one, and compares them with the installed release. Add `-- --all` for every release in between. Run it before changing the peer range.
+
+## Releases
+
+1. Add a section for the new version at the top of [CHANGELOG.md](CHANGELOG.md): what changed for users, and anything that looks or behaves differently.
+2. Run `npm version patch` (or `minor`), then `git push --follow-tags`.
+3. Run `npm publish`.
+
+The pushed tag becomes a GitHub release with that section as its notes. `npm test` fails while the package version has no section.
+
+The README's pictures are files in `lab/landing/`, linked by their address on GitHub. `node scripts/landingShots.mjs` redraws the stills and `node scripts/readmeLoop.mjs` the moving one.

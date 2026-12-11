@@ -453,6 +453,16 @@ footer {
 footer span {
   margin-right: auto;
 }
+footer .invite {
+  flex-basis: 100%;
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+footer .invite a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .icon-link {
   display: inline-flex;
   align-items: center;

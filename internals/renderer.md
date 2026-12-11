@@ -48,24 +48,51 @@ Gas worlds have bands and storms but no buildable surface. Surface views and the
 share a prepared cloud texture: seeded spherical advection supplies folded bands,
 while perceptually blended colour, filtered fine streaks, spiral storm interiors,
 collars, wakes and polar cyclones supply cosmetic detail. Resolution and advection
-steps stay the same across quality tiers. Low omits animated fine streaks; high
-adds a subtle two-sample drift to the baked cloud deck. These cosmetic fields may
-change appearance and are not canonical geography or a cross-device pixel promise.
-The saved gas definition and canonical CPU weather sampler remain unchanged.
-Devices without renderable float colour targets use the canonical cloud shader
-with the available cosmetic detail. Ring detail preserves the coarse profile and
-seeded identity. Gas programs do not multiply for solid-only settings.
+steps stay the same across quality tiers. Low omits animated fine streaks and the
+magnified per-pixel look. These cosmetic fields may change appearance and are not
+canonical geography or a cross-device pixel promise. The saved gas definition and
+canonical CPU weather sampler remain unchanged. Devices without renderable float
+colour targets use the canonical cloud shader with the available cosmetic detail.
+Ring detail preserves the coarse profile and seeded identity. Gas programs do not
+multiply for solid-only settings.
 
-Gas preparation runs before `ready` resolves, in yielded
-slices with bounded pass counts. After resolve the wind and two of the three
-origin maps are released; each surface keeps its mipmapped colour texture and the
-final origin map (1024×512 RGBA32F, 8 MiB on every tier). That map is all the
-resolve pass needs beyond uniforms and the weather field, so a palette, contrast,
-streaks or haze edit re-runs only resolve (about 1 ms on the GPU, drawn from the
-mesh's `onBeforeRender`) instead of the ~500 ms bake, and matches a fresh build
-exactly. A bake still running reads the new uniforms itself. Context loss
-invalidates the texture immediately. Rebuilding waits for interrupted compilation to settle;
-disposal keeps shader inputs alive until pending compilation settles.
+Gas weather is a pure function of shared time and seed
+([gasSim.ts](../src/surface/gasSim.ts)). Time is cut into 12.5 s steps; each
+step composes one short back-trace along a piecewise-steady curl wind (a new
+seeded field every 32 steps) onto an origin map. A young map holds the current
+half cycle of 96 steps and restarts from the identity; a frozen map holds the
+half cycle before, so frozen∘young is gas twice as old. The look cross-fades from
+the old gas to the young as the young map ages, and at a restart the young map
+becomes the frozen one with the picture unchanged. The two share their recent
+folds, so the fade does not double edges, and between steps each pixel moves the
+rest of the way along the retained wind, so nothing pops. Origins blend in
+latitude and unwrapped longitude: gas sheared along a jet sits at longitudes far
+apart in neighbouring texels, and blending chords pulled it off its latitude, a
+zigzag at every shear line that each step mixed in further. Storm spirals turn at
+their own rate. With `gaslive` off time is held at step 0, which is the old single
+bake.
+
+Gas preparation runs before `ready` resolves, in yielded slices of at most eight
+passes: up to two half cycles of steps for the prepared time (100 to 194 passes).
+After ready the next step costs one compose and one resolve; a jump in time
+rebuilds in the same slices while the last colour stays on screen. Each surface
+keeps its mipmapped colour texture, the wind (1024×512 RGBA16F) and three origin
+maps (young, frozen and a spare, 1024×512 RGBA32F, 8 MiB each): about 39 MiB, 20 MiB
+more than one frozen bake. Those maps are all the resolve pass needs beyond
+uniforms and the weather field, so a palette, contrast, streaks or haze edit
+re-runs only resolve (about 1 ms on the GPU, drawn from the mesh's
+`onBeforeRender`) and matches a fresh build exactly. A bake still running reads
+the new uniforms itself. Context loss invalidates the texture immediately.
+Rebuilding waits for interrupted compilation to settle; disposal keeps shader
+inputs alive until pending compilation settles.
+
+Magnified gas does not read the colour texture alone. Once a colour texel covers
+more than about three pixels the surface evaluates the look itself at the pixel's
+origin (a B-spline lookup of the maps, so no creases at map texels, and the
+palette averaged over the pixel's footprint), so band edges and folds stay crisp
+close up. Under-resolved shear lines, where neighbouring map texels hold gas
+from far apart, still show faint beading at the closest zoom; fading them to the
+colour texture by local stretch made blocky patches.
 
 Live edits reach a built surface through one seam, `SurfaceView.restyle(body,
 style)`: it takes a body and style that differ from the built ones only in
@@ -93,7 +120,9 @@ Solid weather is simulated into a cube texture
 ([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,
 divergence-free wind of jets, eddies, cyclones and travelling lows advects a
 seeded pattern whose fronts, comma tails, convective clusters and clear
-subtropics are its sources and sinks. Each snapshot is a pure function of shared
+subtropics are its sources and sinks. Two advection phases cross-fade, each
+living 15 minutes: shear stretches the pattern for as long as a phase lives,
+and longer phases comb it into streaks round the storms. Each snapshot is a pure function of shared
 time and the planet's cloud seed, at one resolution on every tier, so late joins,
 quality changes and context restoration show the same sky; snapshots ahead of
 need are drawn one cube face per frame. Preparation compiles weather and bakes
@@ -101,24 +130,24 @@ its initial faces in yielded slices before `ready` resolves;
 cancellation retains inputs until compilation settles. The surface reads cloud along the view
 ray at the cloud-top shell, casts its shadow along the sun ray and lights tops
 from a coarser mip; per-pixel octaves keep edges sharp when magnified. Fine
-detail remains inside existing cloud masses and fades when unresolved, without
-creating clouds in clear regions. That detail is round domes on three scales
-(overlapping spherical caps on a jittered lattice): they break thin cloud into
-cumulus fields and lump the tops of decks. Opacity is the cloud's albedo, so
-thin cloud is grey and lets the ground through while thick cores are bright;
-a crisp edge comes first. Tops are lit from the smooth height's slope toward the
-sun and shaded by a four-tap march toward the sun over that height at coarser
-mips (two on medium), with a soft multiply-scattered lobe so shade stays
-blue-grey. Close up each puff casts its own shadow. On high, `cloudfine` adds
-the third dome octave, the four-tap march and per-puff shadows; off, high uses
-medium's cloud budget. A thin cirrus veil, combed
-along the wind, rides higher round the margins of large systems. Advection
-phases live 15 minutes: shear stretches the pattern for as long as a phase
-lives, and 30 minute phases printed streaks and combs round storms. Night
-clouds take only the sky's faint fill, darker and bluer than by day. Shared noise is cosmetic: it cannot supply
+billows remain inside existing cloud masses and fade when unresolved, without
+creating clouds in clear regions. With `cloudshape`, cloud turns into puffs
+once they span more than a few pixels, fading in by footprint so zooming is
+continuous; below that the translucent layered look is unchanged. Puffs are
+round domes on two or three scales (overlapping spherical caps on a jittered
+lattice) that break thin cloud into cumulus, in rows along the trade winds,
+open cells in cold air poleward and smooth sheets in the subtropical decks,
+varying in size by region. Resolved puffs take opacity from their albedo, so
+thin cloud is grey and thick cores bright; a march toward the sun over the
+smooth tops shades them, with a soft multiply-scattered lobe so shade stays
+blue-grey, and on high each puff casts its own shadow. `cloudfine` gates the
+third dome octave, the four-tap march (two otherwise) and per-puff shadows on
+high. With `cirrus`, a thin veil combed along the wind rides higher round the
+margins of large systems. Shared noise is cosmetic: it cannot supply
 canonical height or land/water. Direct cloud light respects ring/moon shadows
 while ambient night fill remains. Cloud ambient light uses a restrained world
-grade independently of ground skylight; air composites over both. Ground
+grade independently of ground skylight: night clouds take only the sky's faint
+fill, darker than by day and tinted by the air; air composites over both. Ground
 coupling reads the current canonical height and moisture, including plate terrain;
 no weather snapshot is pinned to a former terrain field.
 Moon detail is drawn by the moon's shader in the moon's own frame
@@ -154,6 +183,18 @@ the newest air is asked for, so a drag never queues stale builds; the worker
 keeps a few recent tables, not every colour it was shown.
 Fine relief fades out near the limb, where it can no longer be resolved.
 
+Open water reads as it does from orbit: one even, dark colour from the
+authored ocean that shifts gently with temperature and nutrients, with no
+depth showing past the shelf and no hard edges. Its variety comes from the
+sea-glow tile (below), sampled the same way the night glow samples it: silt
+plumes follow the baked river plumes along the coast and turn green as they
+age, blooms grow only where nutrients are, and the tile's fourth channel holds
+shelf breadth, so bright sand banks spread over broad shelves and steep coasts
+drop off within a texel. The bottom shows through shallow water by depth along
+the view path; less light leaves the water toward the limb, where the sky's
+reflection takes over. Lakes are depth-shaded the same way. The earlier eddy
+marbling read as oil or camouflage; `?planetOff=orbitsea` shows it.
+
 Land detail on solid worlds is cosmetic and reads one terrain
 ([landMaps.ts](../src/surface/landMaps.ts),
 [landDetail.ts](../src/surface/landDetail.ts)). The worker floods
@@ -171,8 +212,30 @@ lifts peaks out of the baked shadow. Lakes and rivers stay land for placement an
 the land/water decision. `low` draws no river lines or terrain shadows and fewer
 gully octaves.
 
-Every renderer feature (`cost`, `ocean`, `limbfix`, `air`, `lookdev`, `weather`,
-`cloudlight`, `cloudshape`, `cirrus`, `cloudfine`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
+Relief is lit from the exact gradient of the canonical cubic height (the same
+16 texels the height reads), plus forward differences of the valley map, not
+from screen-space derivatives: those are constant over each 2x2 pixel quad, so
+at grazing sun they stepped into blocks near the poles and combed along ranges,
+and they changed with render density. A range is only one to three field
+texels wide, so its flanks are far steeper than the hills around it: the
+tilt, fine relief included, passes a soft clamp (proportional below a cap,
+approaching it above) and the baked horizons are compressed the same way, so
+flanks keep some light, shadows agree with shading, and gentle slopes are
+lifted a little so plains are not flat at midday. Gullies follow the broad
+slope plus a share of the exact local one, so narrow ranges are carved too,
+and resolved gullies have sharp crests between rounded floors.
+
+Biome edges are ecotones, not lines: the detail blend keeps the canonical
+transition width under a wide fractal and regional perturbation, so a broad
+zone becomes a soft-edged mosaic of both biomes. River corridors, valley and
+gully floors push toward the wetter biome and ridges toward the drier and
+colder one; bare rock keeps narrower, crisper edges. The canonical colour
+still decides the layout (the exact blend is subtracted as before), and the
+palette stays live.
+
+Every renderer feature (`cost`, `ocean`, `orbitsea`, `limbfix`, `air`, `lookdev`, `weather`,
+`cloudlight`, `cloudshape`, `cirrus`, `cloudfine`, `gassim`, `gasflow`, `gassharp`, `gaslive`, `erosion`, `rivers`, `shadows`, `relief`,
+`ecotones`) is on by
 default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
 for comparison ([features.ts](../src/surface/features.ts)). The off
 switch keeps the plate geography; it does not restore the retired generator.
@@ -231,7 +294,8 @@ parcels traced from each river mouth fan out, turn along the coast and bend
 with seeded eddies: great rivers send long plumes, sheltered bays and wide
 shelves hold the glow, dry or steep coasts stay dark and small enclosed seas
 are capped. The map is the fourth tile of the land light map, so it needs no
-sampler: mean glow, a wide haze of it and how far the water has travelled.
+sampler: mean glow, a wide haze of it, how far the water has travelled and
+shelf breadth, which the day ocean reads.
 Inside that soft footprint the shader draws the plankton that colours the
 water by day, on the same eddies: a milky wash, swirls, filaments along the
 eddies' contours, then beads and (not on `low`) sparks. Every term averages

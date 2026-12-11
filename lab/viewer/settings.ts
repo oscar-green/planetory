@@ -92,14 +92,16 @@ export function readSettings(search: string): Settings & { problem?: string } {
  * The shareable address-bar query. It always names the world, because an
  * address without one opens the wizard; other defaults are omitted.
  */
+/** The address for these settings. The clock is kept only while paused: playing, it ticks, and the address should stay still. */
 export function settingsQuery(s: Settings): URLSearchParams {
   const d = defaults(),
     q = worldToParams(s.world)
-  for (const key of ['view', 'time', 'speed', 'zoom'] as const) if (s[key] !== d[key]) q.set(key, String(s[key]))
+  for (const key of ['view', 'speed', 'zoom'] as const) if (s[key] !== d[key]) q.set(key, String(s[key]))
   const orientation = orientationText(s.orientation)
   if (orientation !== '0,0,0,1') q.set('q', orientation)
   if (s.quality !== d.quality) q.set('quality', s.quality)
   if (!s.playing) q.set('play', '0')
+  if (!s.playing && s.time) q.set('time', String(s.time))
   if (!s.sky) q.set('sky', '0')
   if (s.off.length)
     q.set(
@@ -121,6 +123,7 @@ const fieldLabel = (key: string) =>
 export function copySettings(s: Settings): string {
   const q = settingsQuery(s),
     lines = ['Planetory']
+  if (s.time) q.set('time', String(s.time))
   if (JSON.stringify(s.world) === JSON.stringify(defaults().world)) {
     q.delete('kind')
     q.delete('seed')

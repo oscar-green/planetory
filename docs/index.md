@@ -53,5 +53,6 @@ renderer.setAnimationLoop(time => {
 - [Bundlers and workers](workers.md): esbuild and other bundlers.
 - [Troubleshooting](troubleshooting.md)
 - [Examples](examples.md)
+- [License and credit](license.md): commercial use, what to ship and how to credit.
 
 Reference: [planetory](api-planetory.md), [planetory/generator](api-generator.md), [planetory/worker](api-worker.md).

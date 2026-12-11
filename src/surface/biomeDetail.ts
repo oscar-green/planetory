@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { devOption } from '../runtime.js'
+import { lookLiteral } from './lookTuning.js'
 import type { PlanetDefinition } from '../generator/definition.js'
 
 /*
@@ -32,6 +33,8 @@ export function biomeDetailUniforms(body: PlanetDefinition) {
 }
 
 export const biomeDetailSampling = /* glsl */ `
+#define ECOTONE_WIDTH ${lookLiteral('ecotoneWidth', '1.0')}
+#define ECOTONE_MIX ${lookLiteral('ecotoneMix', '1.0')}
 uniform float uBiomeDetail;
 uniform uint uClimateSeed;
 uniform vec4 uClimate;
@@ -71,7 +74,9 @@ float biomeStep(float a, float b, float x, float sharpness, float minimum) {
 vec3 biomeBlend(float temperature, float moisture, float altitude, float ridge, float sharpness, vec3 minimum, float growth) {
   float snow=1.0-biomeStep(0.12,0.27,temperature,sharpness,minimum.x);
   float tundra=(1.0-snow)*(1.0-biomeStep(0.25,0.4,temperature,sharpness,minimum.x));
-  float rock=(1.0-snow-tundra)*biomeStep(0.31,0.59,altitude,sharpness,minimum.z)*biomeStep(0.62,0.92,ridge,sharpness,minimum.z)*0.86;
+  // Bare rock keeps crisp edges: outcrops end abruptly, vegetation thins out.
+  float rockSharpness=min(sharpness,0.4);
+  float rock=(1.0-snow-tundra)*biomeStep(0.31,0.59,altitude,rockSharpness,minimum.z)*biomeStep(0.62,0.92,ridge,rockSharpness,minimum.z)*0.86;
   float available=max(0.0,1.0-snow-tundra-rock);
   float vegetation=biomeStep(0.19,0.49,moisture,sharpness,minimum.y)*growth;
   float forestMix=biomeStep(0.46,0.72,moisture,sharpness,minimum.y);
@@ -87,7 +92,8 @@ vec3 biomeBlend(float temperature, float moisture, float altitude, float ridge, 
  * altitude, measured by the caller outside any branch, so edges never get
  * narrower than about a pixel.
  */
-vec3 detailedBiomeColour(vec3 canonical, vec3 n, float elevation, float moisture, float ridge, float fine, float variation, vec3 minimum) {
+vec3 detailedBiomeColour(vec3 canonical, vec3 n, float elevation, float moisture, float ridge, float fine, float variation, vec3 minimum,
+    vec2 terrain) {
   if(uBiomeDetail<0.5) return canonical;
   float altitude=max(0.0,(elevation-uSea)/(1.0-uSea));
   float temperature=clamp(uClimate.x-uClimate.y*pow(abs(n.y),1.65)-altitude*uClimate.z
@@ -96,7 +102,18 @@ vec3 detailedBiomeColour(vec3 canonical, vec3 n, float elevation, float moisture
   // Fractal perturbation breaks edges into fingers without moving positions.
   // Barren looks drop vegetation here; subtracting the exact blend also
   // removes the canonical map's faint green.
+#ifdef PLANET_ECOTONES
+  // Ecotones: a moderately narrow step under a wide fractal and regional
+  // perturbation gives a mosaic of both biomes across a broad zone instead of
+  // a line; terrain (moisture x, altitude y) steers which side wins where.
+  float spread=ECOTONE_MIX;
+  vec3 crisp=biomeBlend(temperature+(fine*0.08+variation*0.06)*spread,clamp(moisture+(fine*0.2+variation*0.16)*spread+terrain.x,0.0,1.0),
+    altitude+fine*0.06+terrain.y,ridge+fine*0.14,ECOTONE_WIDTH,minimum,uVegetation);
+  // Wetter ground is a little darker, as in valley floors.
+  crisp*=1.0-clamp(terrain.x,-0.2,0.3)*0.4;
+#else
   vec3 crisp=biomeBlend(temperature+fine*0.06,clamp(moisture+fine*0.12,0.0,1.0),altitude+fine*0.06,ridge+fine*0.14,0.25,minimum,uVegetation);
+#endif
   // Sub-biome variation: wetter ground is lusher and darker, drier ground paler.
   float lush=clamp((moisture+fine*0.04-0.5)*2.5,-1.0,1.0);
   crisp*=(1.0-lush*0.07)*(0.92+variation*0.16);
