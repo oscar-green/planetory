@@ -99,8 +99,12 @@ vec4 glacierSurface(vec3 albedo, vec3 n, float ice, float relief, float onLand, 
   // Soft crevasse troughs in icefalls, where steep ice approaches the rock;
   // the sheet's slope bends them into parallel arcs.
   float icefall=smoothstep(0.12,0.3,exposure)*(1.0-smoothstep(0.33,0.37,exposure))*onLand;
-  vec4 crack=noised(n*85.0+sheet.yzw*0.6+7.7);
-  float crevasse=exp(-pow(glacierLine(crack)/0.09,2.0))*icefall*(1.0-smoothstep(0.2,0.6,footprint*85.0*3.0));
+  float crevasse=0.0;
+  // Each noise below is evaluated only where its weight is above zero.
+  if(icefall>0.0&&footprint*85.0*3.0<0.6) {
+    vec4 crack=noised(n*85.0+sheet.yzw*0.6+7.7);
+    crevasse=exp(-pow(glacierLine(crack)/0.09,2.0))*icefall*(1.0-smoothstep(0.2,0.6,footprint*85.0*3.0));
+  }
   surface=mix(surface,vec3(0.42,0.62,0.8)*max(luma,0.5),crevasse*0.3);
   float rock=smoothstep(0.35,0.39,exposure)*onLand;
   // Snow-dusted rims, darker bare rock where it is steepest.
@@ -110,12 +114,15 @@ vec4 glacierSurface(vec3 albedo, vec3 n, float ice, float relief, float onLand, 
   float low=smoothstep(0.05,-0.3,sheet.x);
   float pools=latticeFbm(n+uCloudSeed*0.3-9.0,22.0,5,0.6,footprint)+fine*0.12;
   float lake=smoothstep(0.32,0.38,pools-(1.0-low)*0.3+(1.0-onLand)*0.04);
-  vec4 channel=fbmd(n+uCloudSeed*0.4-4.1,30.0,3,0.5,footprint);
-  float stream=(1.0-smoothstep(0.0005,0.0011,glacierLine(channel)))*low
-    *(1.0-smoothstep(0.2,0.6,footprint/0.0008))*onLand;
+  float stream=0.0;
+  if(low>0.0&&onLand>0.0&&footprint/0.0008<0.6) {
+    vec4 channel=fbmd(n+uCloudSeed*0.4-4.1,30.0,3,0.5,footprint);
+    stream=(1.0-smoothstep(0.0005,0.0011,glacierLine(channel)))*low
+      *(1.0-smoothstep(0.2,0.6,footprint/0.0008))*onLand;
+  }
   // Sea ice breaks into floes along straight cracks of dark open water.
   float lead=0.0;
-  if(onLand<0.5) {
+  if(onLand<0.5&&footprint*18.0/0.03<0.6) {
     vec3 floe;
     vec2 cracks=voronoi(n*18.0+uCloudSeed*0.3+21.0,floe);
     lead=(1.0-smoothstep(0.015,0.035,cracks.y-cracks.x+fine*0.01))*(1.0-onLand)

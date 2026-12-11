@@ -15,16 +15,20 @@ import { landDetailSampling } from './landDetail.js'
 import { colourSampling } from './style.js'
 import { planetOutput, planetSurfaceOutput } from './output.js'
 import { planetFeature } from './features.js'
+import { lookLiteral } from './lookTuning.js'
 
 /** Cosmetic albedo only. Resolved ridges retain their original lattice values.
  * The unresolved mean is measured from the shared seeded cosmetic lattice. */
 export const SOLID_RIDGE_FILTER = Object.freeze({ start: 0.65, end: 1.3, mean: 0.669 })
-/** GLSL source for cosmetic solid ridge lighting. */
+/** GLSL source for cosmetic solid ridge lighting: the fade, measured outside any branch. */
 export const solidRidgeShading = /* glsl */ `
   vec3 ridgePoint=n*155.0+field.gbr*2.0;
   float ridgeFootprint=max(length(dFdx(ridgePoint)),length(dFdy(ridgePoint)));
   float ridgeFade=1.0-smoothstep(${SOLID_RIDGE_FILTER.start.toFixed(6)},${SOLID_RIDGE_FILTER.end.toFixed(6)},ridgeFootprint);
-  float ridges=mix(${SOLID_RIDGE_FILTER.mean.toFixed(6)},1.0-abs(terrainNoise(ridgePoint)*2.0-1.0),ridgeFade);
+`
+/** The ridges themselves, on land only. */
+const solidRidges = /* glsl */ `
+    float ridges=mix(${SOLID_RIDGE_FILTER.mean.toFixed(6)},1.0-abs(terrainNoise(ridgePoint)*2.0-1.0),ridgeFade);
 `
 
 // The logdepthbuf chunks are empty unless the host's renderer uses a logarithmic depth buffer.
@@ -69,6 +73,8 @@ ${biomeDetailSampling}
 #else
 #define PLANET_RELIEF_OCTAVES 4
 #endif
+#define RELIEF_GAIN ${lookLiteral('reliefGain', '1.3')}
+#define RELIEF_CAP ${lookLiteral('reliefCap', '0.9')}
 #ifdef PLANET_WEATHER
 ${weatherCloudSampling}
 #else
@@ -97,6 +103,29 @@ float beachCover(float altitude, float width) {
   float low=max(altitude-width*0.5,0.0),high=max(altitude+width*0.5,low+1e-6);
   return (beachIntegral(high)-beachIntegral(low))/(high-low);
 }
+#ifdef PLANET_RELIEF
+/** A slope in field units per texel (east, north) as a tangent vector in field units per radian. */
+vec3 slopeVector(vec3 n, vec2 slopeTexel) {
+  vec2 size=vec2(textureSize(uField,0));
+  float across=length(n.xz);
+  vec3 east=across>1e-5?vec3(-n.z,0.0,n.x)/across:vec3(0.0,0.0,1.0),north=cross(n,east);
+  // The rows pinch toward the poles, where east-west slopes are unreliable.
+  vec2 slope=slopeTexel*size*vec2(1.0/(6.28318530718*max(across,0.05)),1.0/3.14159265359);
+  return (east*slope.x+north*slope.y)*smoothstep(0.02,0.08,across);
+}
+/**
+ * Normal from the height's slope in field units per texel (east, north).
+ * Ranges are only a few texels wide, so their flanks are far steeper than the
+ * hills around them: steep tilts are compressed toward a cap and gentle ones
+ * lifted, so flanks keep some light and plains are not flat at midday.
+ */
+vec3 reliefNormal(vec3 n, vec2 slopeTexel, float strength, vec3 fine) {
+  vec3 tilt=slopeVector(n,slopeTexel)*strength*RELIEF_GAIN+fine;
+  // A soft clamp: proportional below the cap, approaching it above.
+  float t=length(tilt)/RELIEF_CAP;
+  return normalize(n-tilt*inversesqrt(1.0+t*t));
+}
+#endif
 vec3 bumpNormal(vec3 n, float h, float strength) {
   vec3 dx=dFdx(n),dy=dFdy(n),r1=cross(dy,n),r2=cross(n,dx);
   float det=dot(dx,r1);
@@ -121,11 +150,19 @@ void main() {
   // This is the only land/water decision. All quality tiers use the same texels,
   // explicit B-spline reconstruction and sea level as the CPU placement sampler.
   float h=sampleGeographyField(uv).r;
+#ifdef PLANET_RELIEF
+  vec2 fieldSlope=geographyGradient(uv);
+  vec3 fieldSlopeVector=slopeVector(n,fieldSlope);
+#else
+  vec3 fieldSlopeVector=vec3(0.0);
+#endif
   float heightWidth=fwidth(h);
   float coast=smoothstep(uSea-max(0.0007,heightWidth),uSea+max(0.0007,heightWidth),h);
-  float detail=terrainDetail(n,field.gbr);
-  ${solidRidgeShading}
   float surfaceFootprint=max(length(dFdx(n)),length(dFdy(n)));
+  // Open water away from the surf uses neither the fine detail nor the shore pattern.
+  bool shoreOrLand=coast>0.0||h>uSea-0.004;
+  float detail=shoreOrLand?terrainDetail(n,field.gbr,surfaceFootprint):0.5;
+  ${solidRidgeShading}
   float altitude=h-uSea;
 #ifdef PLANET_RIVERS
   // Lakes, river-fed moisture and carved valleys (landDetail.ts); open ocean needs none.
@@ -133,7 +170,7 @@ void main() {
   vec3 landWet=vec3(0.0);
 #endif
   // Beaches come and go along the shore instead of outlining every coast.
-  float shoreVariation=smoothstep(0.42,0.62,terrainNoise(n*34.0+field.gbr));
+  float shoreVariation=shoreOrLand?smoothstep(0.42,0.62,terrainNoise(n*34.0+field.gbr)):0.0;
   // Snowfields are recognised by their biome colour; frozen seas by the ice channel.
   float snowfield=1.0-smoothstep(0.08,0.3,distance(biome.rgb,uSnow));
   // Screen widths for biome edges, measured here: derivatives are undefined
@@ -155,8 +192,25 @@ void main() {
     // keep the exact canonical sample; fractal detail fades below a pixel.
     float biomeFine=latticeFbm(n+uCloudSeed*0.3+41.0,30.0,PLANET_RELIEF_OCTAVES,0.65,surfaceFootprint)*2.0;
     float biomeVariation=latticeFbm(n+uCloudSeed*0.3-23.0,9.0,4,0.5,surfaceFootprint);
-    vec3 biomeColour=detailedBiomeColour(biome.rgb,n,h,field.g,field.b,biomeFine,biomeVariation,biomeMinimum);
-    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
+#ifdef PLANET_EROSION
+    // Gullies carved down the broad slopes, strongest on rugged ranges (landDetail.ts).
+    float mountains,creases;
+    vec3 broad;
+    vec4 hills=landErosion(n,uv,altitude,detail,biome.a,field.g,surfaceFootprint,fieldSlopeVector,mountains,creases,broad);
+#endif
+    // Ground that gathers water is greener at a biome edge: river corridors,
+    // valley floors and gully floors; ridges and crests are drier.
+    vec2 terrainClimate=vec2(0.0);
+#ifdef PLANET_ECOTONES
+#ifdef PLANET_RIVERS
+    terrainClimate.x+=landWater.g*0.2+landWater.b*0.4;
+#endif
+#ifdef PLANET_EROSION
+    terrainClimate+=vec2(-hills.x*0.08-creases*0.05*mountains,hills.x*0.03);
+#endif
+#endif
+    vec3 biomeColour=detailedBiomeColour(biome.rgb,n,h,field.g,field.b,biomeFine,biomeVariation,biomeMinimum,terrainClimate);
+${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     // Broad colour variation breaks flat biome patches: brightness and a slight
     // warm/cool shift at continental and regional scales. Colour only.
     float macro=terrainNoise(n*5.0+field.gbr*0.4)*0.6+terrainNoise(n*17.0+3.1)*0.4;
@@ -166,10 +220,6 @@ void main() {
     // on high ground, low hills elsewhere. Its gradient is exact, so it lights
     // crisply without the streaks of differentiating the 8-bit lattice.
 #ifdef PLANET_EROSION
-    // Gullies carved down the broad slopes, strongest on rugged ranges (landDetail.ts).
-    float mountains,creases;
-    vec3 broad;
-    vec4 hills=landErosion(n,uv,altitude,detail,biome.a,field.g,surfaceFootprint,mountains,creases,broad);
     land*=1.0+hills.x*0.1*(0.4+mountains);
     landRelief=hills.yzw*(0.004+0.016*mountains)*0.6;
     // Desert strata and bare rock follow the broad slopes, not every gully wall.
@@ -229,7 +279,7 @@ ${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts
 #ifdef PLANET_OCEAN
   // Ocean colour by depth, temperature, biology and wind (ocean.ts).
   float surf=smoothstep(uSea-0.004,uSea-0.0005,h)*smoothstep(0.006,0.002,heightWidth)*(0.6+0.4*detail)*shoreVariation;
-  water=oceanWater(n,h,field.g,surf,surfaceFootprint,sea);
+  water=oceanWater(n,uv,h,field.g,surf,surfaceFootprint,sea);
   seaIceAmount=seaIceCover(biome.a,n,surfaceFootprint);
 #else
   float depth=smoothstep(uSea-0.12,uSea,h);
@@ -268,12 +318,33 @@ ${night ? '  // Melt lies flat over carved valleys.\n  reliefHeight=mix(reliefHe
 #ifdef PLANET_LIMB_FIX
   // Toward the limb one pixel spans several field texels and the bump normal
   // turns to noise, a dotted dark rim: fade it out above about a texel.
-  vec3 normal=bumpNormal(n,reliefHeight,0.034*coast*(1.0-smoothstep(0.006,0.018,surfaceFootprint)));
+  float bumpStrength=0.034*coast*(1.0-smoothstep(0.006,0.018,surfaceFootprint));
 #else
-  vec3 normal=bumpNormal(n,reliefHeight,0.034*coast);
+  float bumpStrength=0.034*coast;
+#endif
+#ifdef PLANET_RELIEF
+  // The exact slope of the shading height, not screen derivatives: those are
+  // constant over each 2x2 pixel quad, so they step at grazing sun and depend
+  // on how densely the planet is drawn.
+  vec2 slopeTexel=fieldSlope;
+#ifdef PLANET_RIVERS
+  if(h>uSea-0.07) {
+    // Valleys and lakes by forward differences over one texel of the water map.
+    vec2 waterTexel=1.0/vec2(textureSize(uLandWater,0));
+    slopeTexel=vec2(landReliefHeight(h+slopeTexel.x,sampleLandWater(uv+vec2(waterTexel.x,0.0)),landWet.y),
+      landReliefHeight(h+slopeTexel.y,sampleLandWater(uv+vec2(0.0,waterTexel.y)),landWet.y))-reliefHeight;
+  }
+#endif
+${night ? '  slopeTexel=mix(slopeTexel,fieldSlope,lavaPool);' : ''}
 #endif
   vec3 reliefGrad=landRelief*coast*(1.0-biome.a*0.7)${night ? '*(1.0-lavaPool)' : ''};
+#ifdef PLANET_RELIEF
+  // Fine relief joins the broad slope under one cap, so the two never stack into a black flank.
+  vec3 normal=reliefNormal(n,slopeTexel,bumpStrength,(reliefGrad-n*dot(reliefGrad,n))*3.0);
+#else
+  vec3 normal=bumpNormal(n,reliefHeight,bumpStrength);
   normal=normalize(normal-(reliefGrad-n*dot(reliefGrad,n))*3.0);
+#endif
   // Air wraps light a little past the terminator and reddens it there.
   float wrap=groundWrap();
   float sunDot=dot(n,uSun),diffuse=clamp((dot(normal,uSun)+wrap)/(1.0+wrap),0.0,1.0);

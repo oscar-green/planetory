@@ -1,5 +1,5 @@
 import { gasAppearanceSampling } from './gasAppearance.js'
-import { gasFlowSampling } from './gasFlow.js'
+import { gasFlowPalette, gasFlowSampling } from './gasFlow.js'
 import { gasSimSampling } from './gasSim.js'
 import { surfaceNoiseLookup } from './detailNoise.js'
 import { surfaceAir, surfaceAirComposite } from './atmosphere.js'
@@ -9,6 +9,8 @@ import { planetFeature } from './features.js'
 
 /** The gas material is assembled from explicit chunks, including the comparison path. */
 export function gasSurfaceFragment(options: { simulation: boolean; flow: boolean; shadows: string; shadow: string }) {
+  // Magnified pixels resolve the baked look themselves, with the palette the bake used.
+  const sharp = options.simulation && planetFeature('gassharp')
   const thermal = planetFeature('night')
     ? 'vec3(0.75,0.13,0.04)*uGasLook.z*(1.0-smoothstep(-0.25,0.05,sunDot))*(0.008+0.03*smoothstep(0.55,0.15,dot(albedo,vec3(0.4))))'
     : 'vec3(0.0)'
@@ -23,9 +25,10 @@ varying vec3 vDirection, vWorldNormal;
 ${surfaceNoiseLookup}
 ${surfaceAir}
 ${options.shadows}
+${sharp && options.flow ? `#define GAS_PERCEPTUAL_OPTIONAL\n${gasFlowPalette}` : ''}
 ${gasAppearanceSampling}
 ${options.flow ? gasFlowSampling() : ''}
-${options.simulation ? gasSimSampling : ''}
+${options.simulation ? gasSimSampling(sharp) : ''}
 ${planetOutput}
 #include <logdepthbuf_pars_fragment>
 void main() {

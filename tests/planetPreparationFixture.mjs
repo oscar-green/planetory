@@ -324,7 +324,8 @@ export async function gasEdits() {
   host.reply()
   await system.ready
   const uniforms = system.planet.material.uniforms
-  const origin = uniforms.uOrigin.value
+  // At time 0 the young origin map is the identity (no texture); the frozen map holds the baked half cycle.
+  const origin = uniforms.uGasSimFrozen.value
   const camera = new THREE.OrthographicCamera(-12, 12, 12, -12, 1, 100)
   camera.position.z = 50
   camera.updateMatrixWorld()
@@ -336,7 +337,7 @@ export async function gasEdits() {
   system.apply({ ...original, colors: { band1: '#ff00aa' } })
   system.apply({ ...original, colors: { band1: '#00ffaa' } })
   renderer.render(system.scene, camera)
-  const reused = uniforms.uOrigin.value === origin
+  const reused = uniforms.uGasSimFrozen.value === origin && uniforms.uOrigin.value === null
   const mipUpdates = mips - bakedMips
   const unchanged = renderer.info.memory.textures === textureCount
   const retainedMiB = (origin.image.width * origin.image.height * 16) / 2 ** 20

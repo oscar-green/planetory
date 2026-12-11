@@ -37,6 +37,8 @@ import {
 import type { FrameMessage } from './frame.js'
 import { randomSeed, readWizard, wizardQuery } from './wizard/steps.js'
 import { createWizard } from './wizard/wizard.js'
+import { REVISION } from 'three'
+import { version } from '../../package.json'
 
 function element<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id)
@@ -280,7 +282,7 @@ const SOLID_SUBJECTS: readonly Subject[] = [
     colours: ['desert', 'tundra', 'rock', 'grass', 'forest', 'jungle'],
     features: ['erosion', 'rivers', 'shadows'],
   },
-  { id: 'sea', title: 'Sea', icon: 'sea', numbers: ['seaLevel'], colours: ['ocean', 'shallows', 'tar'], features: ['ocean'] },
+  { id: 'sea', title: 'Sea', icon: 'sea', numbers: ['seaLevel'], colours: ['ocean', 'shallows', 'tar'], features: ['ocean', 'orbitsea'] },
   {
     id: 'sky',
     title: 'Sky',
@@ -1151,6 +1153,26 @@ function importWorld(text: string) {
     error.textContent = problem instanceof Error ? problem.message : String(problem)
   }
 }
+/** The graphics card's name, where the browser tells. */
+function graphicsCard() {
+  const gl = document.createElement('canvas').getContext('webgl2')
+  const info = gl?.getExtension('WEBGL_debug_renderer_info')
+  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
+  gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  return name || 'unknown'
+}
+/**
+ * Opens a new issue on GitHub with this world's link and the machine filled in.
+ * Nothing is sent until the visitor submits that form, and every field can be edited there first.
+ */
+function reportProblem() {
+  const query = new URLSearchParams({
+    template: 'bug.yml',
+    world: location.href,
+    environment: [`Planetory ${version}`, `three.js r${REVISION}`, navigator.userAgent, `Graphics: ${graphicsCard()}`].join('\n'),
+  })
+  open(`https://github.com/oscar-green/planetory/issues/new?${query}`, '_blank', 'noopener')
+}
 element<HTMLFormElement>('import-form').onsubmit = event => {
   event.preventDefault()
   importWorld(element<HTMLTextAreaElement>('import-text').value)
@@ -1161,6 +1183,11 @@ element<HTMLInputElement>('import-file').onchange = async event => {
 }
 element('import-cancel').onclick = () => element<HTMLDialogElement>('import').close()
 const shareButton = element('share')
+const report = button('Report a problem', 'warning', () => {
+  shareMenu.hidePopover()
+  reportProblem()
+})
+report.append(el('small', { text: 'Opens a GitHub issue with this link, your browser and your graphics card filled in.' }))
 shareButton.prepend(icon('share'))
 shareMenu.append(
   ...(
@@ -1180,6 +1207,8 @@ shareMenu.append(
     class: 'help',
     text: 'A world file holds the world description: kind, seed and every change you made. It does not hold the view.',
   }),
+  el('hr'),
+  report,
 )
 shareMenu.addEventListener('toggle', () => placeMenu(shareMenu, shareButton))
 
@@ -1344,18 +1373,13 @@ gesture.onwheel = e => {
   changed()
 }
 
-let previous = performance.now(),
-  lastSaved = previous
+let previous = performance.now()
 function tick(now: number) {
   if (ready && state.playing && !wizard.open) {
     state.time += Math.min(0.1, (now - previous) / 1000) * state.speed
     send()
     const clock = document.getElementById('time')
     if (clock) clock.textContent = clockText(state.time)
-    if (now - lastSaved > 500) {
-      persist()
-      lastSaved = now
-    }
   }
   previous = now
   requestAnimationFrame(tick)

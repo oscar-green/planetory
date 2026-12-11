@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { LIGHT_TILE_HEIGHT, LIGHT_WIDTH } from './landMaps.js'
 import { NIGHT_PERIOD_SECONDS } from './nightPeriod.js'
 import { GLOW_AGE_RANGE } from './seaGlow.js'
 import { LIGHT_SCALE, ROAD_RANGE } from './settlements.js'
@@ -193,20 +192,6 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
  */
 export const seaGlowSampling = /* glsl */ `
 const float SEA_GLOW_TURN=6.28318530718/${NIGHT_PERIOD_SECONDS.toFixed(1)};
-/** The sea-glow tile as a cubic B-spline (bilinear on low); level 0, so it may run inside branches. */
-vec4 sampleSeaGlow(vec2 uv) {
-#if PLANET_DETAIL_LAYERS < 2
-  return landLightTile(uv,3.0);
-#else
-  const vec2 size=vec2(${LIGHT_WIDTH.toFixed(1)},${LIGHT_TILE_HEIGHT.toFixed(1)});
-  vec2 p=uv*size-0.5,i=floor(p),f=fract(p);
-  vec2 w0=pow(1.0-f,vec2(3.0))/6.0,w1=(3.0*f*f*f-6.0*f*f+4.0)/6.0;
-  vec2 w2=(-3.0*f*f*f+3.0*f*f+3.0*f+1.0)/6.0,w3=f*f*f/6.0;
-  vec2 g1=w2+w3,a=(i-0.5+w1/(w0+w1))/size,b=(i+1.5+w3/g1)/size;
-  return mix(mix(landLightTile(a,3.0),landLightTile(vec2(b.x,a.y),3.0),g1.x),
-    mix(landLightTile(vec2(a.x,b.y),3.0),landLightTile(b,3.0),g1.x),g1.y);
-#endif
-}
 #if PLANET_DETAIL_LAYERS >= 2
 #define GLOW_EDDY_OCTAVES 4
 #else
@@ -233,6 +218,11 @@ vec4 glowEddies(vec3 n, float footprint, out float variance, out vec4 broad, out
   mat3 turn=mat3(1.0);
   for(int i=0;i<GLOW_EDDY_OCTAVES;i++) {
     float fade=forgeOctaveFade(frequency,footprint*12.0);
+    // A faded octave adds nothing; the first one is still needed for broad.
+    if(i>0&&fade<=0.0) {
+      norm+=amplitude;
+      break;
+    }
     vec4 v=noised(turn*q*frequency+float(i)*17.31);
     sum+=amplitude*fade*v.x;
     g+=amplitude*fade*frequency*(transpose(turn)*v.yzw);

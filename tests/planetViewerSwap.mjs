@@ -1,6 +1,9 @@
 import { expect } from 'playwright/test'
 import { assertNoErrors, at, watchPage, imageDifference } from './review.mjs'
 
+/** Seconds on the viewer's h:mm:ss clock. */
+export const clockSeconds = text => text.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+
 export async function checkViewerSwap({ browser, origin, artifacts }) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 })
   const page = await context.newPage(),
@@ -184,7 +187,7 @@ export async function checkViewerSwap({ browser, origin, artifacts }) {
     })
     await expect(page.locator('#speed').locator('xpath=ancestor::div[contains(@class,"control")]').locator('output')).toHaveText('1×')
     await page.getByRole('button', { name: 'Play', exact: true }).click()
-    await expect.poll(() => Number(new URL(page.url()).searchParams.get('time'))).toBeGreaterThan(10000)
+    await expect.poll(async () => clockSeconds(await page.locator('#time').textContent())).toBeGreaterThan(10000)
     release()
     await settled()
     await page.getByRole('button', { name: 'Pause', exact: true }).click()

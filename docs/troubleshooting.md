@@ -29,3 +29,8 @@ The first planet generates terrain, starts workers and compiles shaders. Lower q
 ## An edit did nothing
 
 Check `system.canApply(next)` before `apply(next)`. A new seed or kind needs a new system. See [live changes](editing.md).
+
+## Still stuck
+
+- [Open an issue](https://github.com/oscar-green/planetory/issues/new?template=bug.yml). In the lab, **Report a problem** in the Share menu fills in the world, your browser and your graphics card.
+- Or write to [contact@ogre.se](mailto:contact@ogre.se).
