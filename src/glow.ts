@@ -208,7 +208,12 @@ varying vec2 vUv;
 void main() {
   vec4 sky = texture2D(uInput, vUv);
   if (uStrength > 0.0) sky.rgb += texture2D(uGlow, vUv).rgb * uStrength;
-  gl_FragColor = vec4(sky.rgb, 1.0);
+  // Triangular dither of one level, fixed to the screen: the soft outer glow
+  // has no steps, and nothing changes from frame to frame.
+  uvec2 h = uvec2(gl_FragCoord.xy) * uvec2(1597334677u, 3812015801u);
+  uint k = (h.x ^ h.y) * 2654435769u;
+  vec2 noise = vec2(uvec2(k, k * 1664525u + 1013904223u) >> 8u) / 16777216.0;
+  gl_FragColor = vec4(sky.rgb + (noise.x + noise.y - 1.0) / 255.0, 1.0);
 }`
 
 const plainCopyShader = /* glsl */ `
