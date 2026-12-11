@@ -280,7 +280,7 @@ const SOLID_SUBJECTS: readonly Subject[] = [
     colours: ['desert', 'tundra', 'rock', 'grass', 'forest', 'jungle'],
     features: ['erosion', 'rivers', 'shadows'],
   },
-  { id: 'sea', title: 'Sea', icon: 'sea', numbers: ['seaLevel'], colours: ['ocean', 'shallows', 'tar'], features: ['ocean'] },
+  { id: 'sea', title: 'Sea', icon: 'sea', numbers: ['seaLevel'], colours: ['ocean', 'shallows', 'tar'], features: ['ocean', 'orbitsea'] },
   {
     id: 'sky',
     title: 'Sky',

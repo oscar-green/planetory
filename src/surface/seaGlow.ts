@@ -24,8 +24,10 @@ import { blur } from './grid.js'
  * 4. Bake at light-map tile size (RGBA8, filtered; the fourth tile of the land
  *    light map): R = sqrt(mean glow over the water in each texel), G = sqrt of
  *    a wide haze of it (cloud underlight, and where the shader may skip), B =
- *    travel. Land near the coast takes its water neighbours' glow so filtering
- *    does not dim it where it crosses a shore.
+ *    travel, A = shelf breadth (the share of nearby water that is shallow), which
+ *    the day ocean uses to widen bright banks on broad shelves and keep steep
+ *    coasts dark. Land near the coast takes its water neighbours' values so
+ *    filtering does not dim them where they cross a shore.
  */
 
 /** Travel distance (field texels) at full scale in the B channel. */
@@ -232,11 +234,13 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
     tiles = tileWidth * tileHeight
   const tileGlow = new Float32Array(tiles),
     tileAge = new Float32Array(tiles),
+    tileShelf = new Float32Array(tiles),
     filled = new Uint8Array(tiles)
   for (let y = 0; y < tileHeight; y++)
     for (let x = 0; x < tileWidth; x++) {
       let sum = 0,
         travel = 0,
+        breadth = 0,
         cells = 0
       for (let dy = 0; dy < sy; dy++)
         for (let dx = 0; dx < sx; dx++) {
@@ -244,6 +248,7 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
           if (!water[i]) continue
           sum += glow[i]
           travel += glow[i] * age[i]
+          breadth += shelf[i]
           cells++
         }
       const t = y * tileWidth + x
@@ -251,15 +256,18 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
       filled[t] = 1
       tileGlow[t] = sum / cells
       tileAge[t] = sum > 1e-6 ? travel / sum : 0
+      tileShelf[t] = breadth / cells
     }
   for (let pass = 0; pass < 2; pass++) {
     const from = tileGlow.slice(),
+      fromShelf = tileShelf.slice(),
       seen = filled.slice()
     for (let y = 0; y < tileHeight; y++)
       for (let x = 0; x < tileWidth; x++) {
         const t = y * tileWidth + x
         if (seen[t]) continue
         let sum = 0,
+          breadth = 0,
           n = 0
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++) {
@@ -268,11 +276,13 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
             const j = ny * tileWidth + ((((x + dx) % tileWidth) + tileWidth) % tileWidth)
             if (seen[j]) {
               sum += from[j]
+              breadth += fromShelf[j]
               n++
             }
           }
         if (n) {
           tileGlow[t] = sum / n
+          tileShelf[t] = breadth / n
           filled[t] = 1
         }
       }
@@ -284,7 +294,7 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
     map[o] = Math.round(Math.sqrt(Math.min(1, tileGlow[t])) * 255)
     map[o + 1] = Math.round(Math.sqrt(Math.min(1, haze[t])) * 255)
     map[o + 2] = Math.round(Math.min(1, tileAge[t] / GLOW_AGE_RANGE) * 255)
-    map[o + 3] = 255
+    map[o + 3] = Math.round(Math.min(1, tileShelf[t]) * 255)
   }
   return map
 }
