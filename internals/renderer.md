@@ -109,7 +109,9 @@ thin cloud is grey and lets the ground through while thick cores are bright;
 a crisp edge comes first. Tops are lit from the smooth height's slope toward the
 sun and shaded by a four-tap march toward the sun over that height at coarser
 mips (two on medium), with a soft multiply-scattered lobe so shade stays
-blue-grey. Close up each puff casts its own shadow. A thin cirrus veil, combed
+blue-grey. Close up each puff casts its own shadow. On high, `cloudfine` adds
+the third dome octave, the four-tap march and per-puff shadows; off, high uses
+medium's cloud budget. A thin cirrus veil, combed
 along the wind, rides higher round the margins of large systems. Advection
 phases live 15 minutes: shear stretches the pattern for as long as a phase
 lives, and 30 minute phases printed streaks and combs round storms. Night
@@ -170,7 +172,7 @@ the land/water decision. `low` draws no river lines or terrain shadows and fewer
 gully octaves.
 
 Every renderer feature (`cost`, `ocean`, `limbfix`, `air`, `lookdev`, `weather`,
-`cloudlight`, `cloudshape`, `cirrus`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
+`cloudlight`, `cloudshape`, `cirrus`, `cloudfine`, `gassim`, `gasflow`, `erosion`, `rivers`, `shadows`) is on by
 default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
 for comparison ([features.ts](../src/surface/features.ts)). The off
 switch keeps the plate geography; it does not restore the retired generator.

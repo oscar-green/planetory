@@ -45,7 +45,7 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     id: 'cloudfine',
     group: 'Clouds',
     label: 'Fine cumulus (high)',
-    description: 'Third dome octave, longer sun march and per-puff shadows on high; off costs about what the old clouds did.',
+    description: 'Third dome octave, longer sun march and per-puff shadows on high; off uses the medium cloud budget.',
   },
   { id: 'gassim', group: 'Giants', label: 'Flowing gas bands', description: 'Prepared flow folds and mixes the cloud bands.' },
   {
