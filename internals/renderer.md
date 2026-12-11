@@ -332,10 +332,20 @@ History is clamped to a smooth neighbourhood box (a min/max box steps at the
 reduced grid and shows it), loses weight where a sample landing close by
 disagrees with it, and is shortened, with the footprint back at 1, while the
 clock turns the surface faster than about half a pixel per frame. With the
-clock stopped the clamp is wider, which keeps one-pixel rivers from flickering.
-A still picture keeps a sub-level jitter ripple. The two native half-float
-history buffers cost 16 bytes per pixel. `planetOff=temporal` restores the
-half refresh for comparison.
+clock stopped the clamp is wider, history runs four times longer and
+disagreement costs less: one-pixel rivers fall between samples, and that is
+not motion. A still picture keeps a ripple of a few levels on thin rivers.
+
+History is two native RGBA8 buffers holding display colour, 8 bytes per pixel;
+the resolve rounds at random in proportion, so small updates do not stick at
+one level. Samples go to a reduced half-float target without multisampling
+(jitter does the antialiasing). At 1280×900 and pixel ratio 2 that is about
+48 MB, against about 60 MB for the multisampled half-refresh buffers. The final
+copy adds a fixed one-level triangular dither, so the outer limb glow has no
+steps. Giants stay on this path: drawn natively they cost two to three times
+as much. Uncapped on an M-series Mac the sky costs about 1.1 ms of GPU per frame against
+0.55 ms for the half refresh, which shades only half its pixels a frame.
+`planetOff=temporal` restores the half refresh for comparison.
 
 ## Preparation and ownership
 
