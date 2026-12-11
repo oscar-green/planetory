@@ -87,12 +87,14 @@ export async function drawAhead(renderer: THREE.WebGLRenderer, object: THREE.Obj
   const gl = renderer.getContext() as WebGL2RenderingContext
   // Three reads a program's uniforms on its first draw. Read them all before any draw is queued.
   for (const program of (renderer.info.programs ?? []) as Program[]) if (program.isReady?.()) program.getUniforms?.()
-  // Canvas output and canvas programs, as for the glow's sky buffers.
+  // Match the compositor. Without float targets it draws straight to the
+  // canvas, so warm the canvas programs on a plain byte buffer.
+  const float = renderer.extensions.has('EXT_color_buffer_float')
   const target = new THREE.WebGLRenderTarget(4, 4, {
-    type: THREE.HalfFloatType,
+    type: float ? THREE.HalfFloatType : THREE.UnsignedByteType,
     colorSpace: THREE.SRGBColorSpace,
     depthBuffer: true,
-    samples: 4,
+    samples: float ? 4 : 0,
   })
   ;(target as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
   let sync: WebGLSync | null = null

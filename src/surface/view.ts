@@ -3,7 +3,7 @@ import { footprint, FOOTPRINT_GLSL } from './footprint.js'
 import { isGasBody, type PlanetBody } from '../generator/body.js'
 import type { PlanetPixels } from './data.js'
 import { planetVertex, solidFragment } from './shaders.js'
-import { gasAppearanceUniforms } from './gasAppearance.js'
+import { gasAppearanceUniforms, gasWeatherMipmaps } from './gasAppearance.js'
 import { cloudMotion, cloudSeedOffset, cyclones } from './clouds.js'
 import { createWeatherSim } from './weatherSim.js'
 import { acquireSurfaceNoise } from './detailNoise.js'
@@ -241,6 +241,12 @@ export function createSurfaceView(
       return [...textures, noise.texture, ...(noiseCorners ? [noiseCorners.texture] : []), ...airTextures, ...landTextures]
     },
     upload(renderer: THREE.WebGLRenderer) {
+      const weather = uniforms.uGasWeather.value
+      if (gas && weather instanceof THREE.DataTexture && weather.generateMipmaps && !renderer.extensions.has('EXT_color_buffer_float')) {
+        const { data, width, height } = weather.image
+        weather.mipmaps = gasWeatherMipmaps(data as Uint16Array, width, height)
+        weather.generateMipmaps = false
+      }
       for (const texture of [
         ...textures,
         ...landTextures,

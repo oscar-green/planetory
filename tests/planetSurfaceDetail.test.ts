@@ -11,6 +11,7 @@ import {
   RGBAFormat,
 } from 'three'
 import { getPlanetBody, surfaceOptions, setVisualQualityTier } from './fixtures.js'
+import { testRenderer } from './renderer.js'
 import { acquireSurfaceNoise, DETAIL_NOISE_SIZE } from '../src/surface/detailNoise.js'
 import { createSurfaceView } from '../src/surface/view.js'
 import { LAND_MAPS_VERSION, LIGHT_TILE_HEIGHT, LIGHT_TILES, LIGHT_WIDTH } from '../src/surface/landMaps.js'
@@ -71,6 +72,31 @@ test('scalar filtering and packed corner reads retain the same periodic lattice 
   } finally {
     scalar.release()
     corners.release()
+  }
+})
+
+test('gas without float targets uploads the original weather and a complete filtered mip chain once', () => {
+  const body = getPlanetBody('banded')
+  const view = createSurfaceView(1, body, { uniforms: {}, declarations: '', enabled: false }, surfaceOptions(body))
+  const renderer = testRenderer(false)
+  // One unit in each channel, split across the two 2x2 blocks.
+  const field = new Uint16Array(32)
+  field[0] = field[21] = field[10] = field[31] = 0x3c00
+  const original = field.slice()
+  try {
+    const [weather] = view.install({ key: 'fixture', width: 4, height: 2, field })
+    view.upload(renderer)
+    assert.equal(weather.generateMipmaps, false)
+    const levels = weather.mipmaps
+    assert.deepEqual(levels, [
+      { width: 4, height: 2, data: original },
+      { width: 2, height: 1, data: new Uint16Array([0x3400, 0x3400, 0, 0, 0, 0, 0x3400, 0x3400]) },
+      { width: 1, height: 1, data: new Uint16Array(4).fill(0x3000) },
+    ])
+    view.upload(renderer)
+    assert.strictEqual(weather.mipmaps, levels)
+  } finally {
+    view.dispose()
   }
 })
 

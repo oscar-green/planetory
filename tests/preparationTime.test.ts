@@ -114,7 +114,9 @@ test.each([true, false])('gas weather follows the clock after ready in bounded s
   try {
     await ready(system)
     // Both paths warm the visible scene once; only float targets bake the gas simulation.
-    expect(recording.commands.filter(command => command.scene === system.scene)).toHaveLength(1)
+    const warmup = recording.commands.filter(command => command.scene === system.scene)
+    expect(warmup).toHaveLength(1)
+    expect(warmup[0].target?.texture.type).toBe(float ? THREE.HalfFloatType : THREE.UnsignedByteType)
     expect(recording.commands.some(command => command.scene !== system.scene)).toBe(float)
     expect(system.planet.material.uniforms.uGasSimTime.value).toBeCloseTo(12349.99 % 240)
     // The prepared step draws nothing more; the next one composes one step and resolves the colour.

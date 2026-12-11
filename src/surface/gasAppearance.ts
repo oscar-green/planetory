@@ -1,5 +1,31 @@
-import { Color, Vector3 } from 'three'
+import { Color, DataUtils, Vector3 } from 'three'
 import type { GasGiantDefinition } from '../generator/gasDefinition.js'
+import { gasHalf } from '../generator/gasWeather.js'
+
+/** WebGL2 can sample half floats without being able to generate their mipmaps.
+ * Keep the original weather as level zero and average each 2x2 block in float.
+ * The 2:1 map ends with a single row of two texels. */
+export function gasWeatherMipmaps(data: Uint16Array, width: number, height: number) {
+  const levels = [{ data, width, height }]
+  const read = DataUtils.fromHalfFloat
+  while (width > 1) {
+    const w = width / 2,
+      h = Math.max(1, height / 2)
+    const next = new Uint16Array(w * h * 4)
+    const stride = height > 1 ? width * 4 : 0
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        for (let c = 0; c < 4; c++) {
+          const i = (y * width + x) * 8 + c
+          next[(y * w + x) * 4 + c] = gasHalf((read(data[i]) + read(data[i + 4]) + read(data[i + stride]) + read(data[i + stride + 4])) / 4)
+        }
+    data = next
+    width = w
+    height = h
+    levels.push({ data, width, height })
+  }
+  return levels
+}
 
 /** Resolved definition only: no preset lookup, camera state or new weather identity. */
 export function gasAppearanceUniforms(definition: GasGiantDefinition) {
