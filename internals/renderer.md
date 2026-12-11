@@ -132,7 +132,8 @@ billows remain inside existing cloud masses and fade when unresolved, without
 creating clouds in clear regions. Shared noise is cosmetic: it cannot supply
 canonical height or land/water. Direct cloud light respects ring/moon shadows
 while ambient night fill remains. Cloud ambient light uses a restrained world
-grade independently of ground skylight; air composites over both. Ground
+grade independently of ground skylight: night clouds take only the sky's faint
+fill, darker than by day and tinted by the air; air composites over both. Ground
 coupling reads the current canonical height and moisture, including plate terrain;
 no weather snapshot is pinned to a former terrain field.
 Moon detail is drawn by the moon's shader in the moon's own frame
