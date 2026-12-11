@@ -25,10 +25,10 @@ import { weatherSimSampling } from './weatherSim.js'
 
 /** Fine billows inside existing cloud only: they shape its interior and tops
  * but never create cloud in clear sky. Both octaves fade before they become
- * smaller than a pixel, and hand over to resolved puffs (shape). */
+ * smaller than a pixel. */
 export const weatherFineDetail = /* glsl */ `
   float billows=cloudDetail(CLOUD_TURN2*p+5.8,16.47,footprint*0.5)*0.09+cloudDetail(turn*p-9.2,32.99,footprint*0.5)*0.045;
-  weather+=billows*smoothstep(threshold,threshold+0.08,weather)*(1.0-shape*(1.0-smoothstep(threshold+0.1,threshold+0.25,weather)));
+  weather+=billows*smoothstep(threshold,threshold+0.08,weather);
 `
 
 /** Replaces cloudSampling when the weather texture is the source. */
@@ -60,8 +60,8 @@ vec3 cloudStreets(vec3 w) {
 #endif
 const float CLOUD_CELLS=5.2, CLOUD_OPACITY=100.0, CLOUD_HEIGHT=0.008, CLOUD_MARCH=0.006;
 /** Share of the puff look for a pixel spanning \`footprint\` street units: none
- * once the big puffs are under about four pixels, all above about twelve. */
-float cloudShapeShare(float footprint) { return 1.0-smoothstep(0.08,0.25,footprint*CLOUD_CELLS); }
+ * once the big puffs are under about eight pixels, all above about 24. */
+float cloudShapeShare(float footprint) { return 1.0-smoothstep(0.04,0.12,footprint*CLOUD_CELLS); }
 /** Round domes, the tops of convective cells: paraboloid caps on a jittered
  * lattice (the 2x2x2 cells around p; jitter and radius are bounded so no other
  * cell reaches it), merged by a smooth maximum so neighbours meet in soft
@@ -88,7 +88,7 @@ vec4 cloudDomes(vec3 p, float frequency, float footprint) {
       tilt=mix(tilt,r/radius,blend);
     }
   }
-  return vec4(height-0.38,tilt)*fade;
+  return vec4(height-0.22,tilt)*fade;
 }
 #endif
 /** Cloud above the planet direction n before the fine billows (compare with
@@ -132,10 +132,10 @@ float cloudWeather(vec3 n, float lift, float footprint, vec3 regime, out vec4 de
     // weather frame), clear between them.
     float row=cos(wind.y*190.0+(terrainNoise(q*0.6-3.3)-0.5)*4.0+(terrainNoise(q*1.9+4.4)-0.5)*2.5);
     float street=regime.x*(1.0-smoothstep(-0.6,0.6,row));
-    // Stratus decks stay smooth sheets.
-    puffs*=1.0-0.85*regime.z;
     float above=weather-threshold;
     float thin=1.0-smoothstep(0.0,0.14,above);
+    // Stratus decks are smooth sheets; their broken edges stay cellular.
+    puffs*=1.0-0.85*regime.z*(1.0-thin);
     float amount=mix(0.06,0.2,thin)*(0.75+0.5*small+0.4*regime.y);
     // Creases may clear any cloud; domes only add where cloud already is, so
     // detail never makes cloud in clear sky.
@@ -148,8 +148,6 @@ float cloudWeather(vec3 n, float lift, float footprint, vec3 regime, out vec4 de
     weather+=(puffs.x*amount*add-street*(1.0-smoothstep(0.04,0.2,above))*(0.08+max(0.0,-puffs.x)*0.4))*shape;
     detail=vec4(puffs.x*thin,puffs.yzw*CLOUD_TURN*lumpy)*shape;
   }
-  // Resolved puffs make the ragged edges themselves.
-  erosion*=1.0-shape;
 #endif
   return weather-edgeBand*erosion*0.22;
 }
@@ -359,7 +357,6 @@ export const cloudLookShading = () => /* glsl */ `
   // of the billows, and a march toward the sun over the smooth tops, reading
   // coarser mips farther out (a cone), sums how far the sun ray runs below
   // other tops (self-shadowing).
-  billowSlope*=1.0-cloudShape*(1.0-smoothstep(0.1,0.25,cloudDense));
   vec3 domeTilt=vec3(cloudRelief.y*uCloudDrift.x+cloudRelief.w*uCloudDrift.y,cloudRelief.z,-cloudRelief.y*uCloudDrift.y+cloudRelief.w*uCloudDrift.x);
   domeTilt=(domeTilt-cloudN*dot(domeTilt,cloudN))*${lookLiteral('cloudRelief', '0.8')};
   if(cloudShape>0.0) {
