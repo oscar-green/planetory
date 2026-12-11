@@ -216,12 +216,15 @@ vec4 erosionRelief(vec3 p, vec3 n, vec3 steer, float strength, float coarse, flo
     vec3 across=cross(n,slope)/max(steepness,1e-5);
     // Level ground and crests stay whole; carving saturates on flanks.
     float carve=smoothstep(0.6,5.0,steepness)*${lookLiteral('erosionStrength', 'strength')}*fade*flank;
-    vec4 g=gullyOctave(turn*p*frequency+float(i)*5.3,turn*across);
-    sum+=amplitude*0.3*carve*vec4(g.x,transpose(turn)*g.yzw*frequency);
-    creases+=amplitude*carve*g.x;
     carved+=amplitude;
-    // Finer gullies grow on this octave's flanks, not on its crests or floors.
-    flank=mix(1.0,1.0-g.x*g.x,0.8*carve);
+    // Uncarved ground (level, iced or dunes) adds nothing and leaves the flank whole.
+    if(carve!=0.0) {
+      vec4 g=gullyOctave(turn*p*frequency+float(i)*5.3,turn*across);
+      sum+=amplitude*0.3*carve*vec4(g.x,transpose(turn)*g.yzw*frequency);
+      creases+=amplitude*carve*g.x;
+      // Finer gullies grow on this octave's flanks, not on its crests or floors.
+      flank=mix(1.0,1.0-g.x*g.x,0.8*carve);
+    }
     amplitude*=gain;frequency*=2.01;turn=FORGE_TURN*turn;
   }
   creases/=max(carved,1e-4);
