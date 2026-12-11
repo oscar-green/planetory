@@ -281,6 +281,7 @@ export function createPlanetSystem(
 
   const glow = createCelestialGlow(renderer, {
     bloom: () => quality !== 'low',
+    temporal: () => quality === 'high',
     skyScale: () => Math.min(1, (SKY_DENSITY[quality] * lookMultiplier('skyDensity')) / Math.max(renderer.getPixelRatio(), 1e-3)),
   })
 

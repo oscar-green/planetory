@@ -4,7 +4,7 @@ Pass `quality: 'low'`, `'medium'` or `'high'` to `createPlanetSystem`. The defau
 
 - Low: no bloom, river lines, terrain shadows, fine gas streaks or extra gas detail close up.
 - Medium: adds those, with more detail and a denser sky.
-- High: more detail again.
+- High: more detail again, and a picture that sharpens to the screen's full resolution over a few frames. The sky costs about twice the GPU time of medium.
 
 Geography and weather are identical on every quality. So is the time spent generating terrain. Quality changes only what the GPU draws.
 

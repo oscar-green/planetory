@@ -316,9 +316,9 @@ canonical land, water or biomes.
 
 ## Temporal super-resolution
 
-The system's own canvas draw shades the sky below native density
+On `high`, the system's own canvas draw shades the sky below native density
 ([glow.ts](../src/glow.ts)) and jitters it by a sub-pixel Halton offset each
-frame. A resolve pass at native size blends each pixel's nearby samples into a
+frame. `low` and `medium` keep the half refresh, at half the GPU time. A resolve pass at native size blends each pixel's nearby samples into a
 history reprojected analytically: points on the planet's sphere turn with it
 and are projected with the previous camera, everything else follows the
 planet's screen position and size. While it runs, the surface and air shaders

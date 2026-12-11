@@ -57,7 +57,7 @@ export function captureZoomFrame() {
         // A new compositor has no half history. Match the *observed* sky density,
         // including the temporary zoom reduction, without updating scene/time.
         const nominalScale = 0.9 / renderer.getPixelRatio() // This check uses high quality.
-        const whole = createCelestialGlow(renderer, { bloom: () => true, skyScale: () => nominalScale })
+        const whole = createCelestialGlow(renderer, { bloom: () => true, skyScale: () => nominalScale, temporal: () => true })
         let reference,
           referenceHalf = true,
           referenceWidth = 0,
@@ -143,7 +143,7 @@ export function captureNativeDifference() {
           return { png: canvas.toDataURL(), pixels: context.getImageData(0, 0, canvas.width, canvas.height).data }
         }
         const actual = capture()
-        const native = createCelestialGlow(renderer, { bloom: () => true, skyScale: () => 1 })
+        const native = createCelestialGlow(renderer, { bloom: () => true, skyScale: () => 1, temporal: () => true })
         let reference
         try {
           native.render(system.scene, camera, null)

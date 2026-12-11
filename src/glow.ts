@@ -238,6 +238,8 @@ export type GlowOptions = {
   bloom: () => boolean
   /** The sky's size relative to the drawing buffer, at most 1. */
   skyScale: () => number
+  /** Whether the canvas sky is sharpened to native size over a few frames: about twice the sky's GPU time. */
+  temporal: () => boolean
 }
 
 /**
@@ -584,7 +586,7 @@ export function createCelestialGlow(renderer: THREE.WebGLRenderer, options: Glow
       ratio !== 1 &&
       Math.abs(projection[5] / previous[5] - ratio) < 1e-10 &&
       projection.every((value, i) => i === 0 || i === 5 || value === previous[i])
-    const temporalSky = destination === null && planetFeature('temporal')
+    const temporalSky = destination === null && options.temporal() && planetFeature('temporal')
     const scale = supported && !disposed ? options.skyScale() * (movingZoom ? 5 / 6 : 1) : 1
     if (scale > 0.999) {
       renderer.setRenderTarget(destination)
