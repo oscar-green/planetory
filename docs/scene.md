@@ -53,6 +53,30 @@ const system = createPlanetSystem(renderer, world, { sun })
 sun.subVectors(star.position, system.scene.position)
 ```
 
+## Planetary system
+
+[Explore four orbiting planets](../examples/system/index.html) or [read the source](../examples/system/main.js). Drag to pan, scroll or pinch to zoom, and select a planet to follow it. Drag with the right mouse button to tilt the view. **Reset view** brings the whole system back into frame.
+
+The sun is a placeholder sprite at the origin. Each planet keeps its own vector pointing toward the sun. The orbits are circular, with sizes and periods chosen to keep the planets easy to see.
+
+<!-- example: examples/system/main.js#L71-L82 -->
+```js
+function planet(name, world, radius, orbit, phase, period) {
+  const light = new THREE.Vector3()
+  const system = createPlanetSystem(renderer, world, { sun: light, sky: false })
+  system.scene.scale.setScalar(radius / system.radius)
+  const position = system.scene.position
+  function move(seconds) {
+    const angle = phase + (seconds * 2 * Math.PI) / period
+    position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
+    light.subVectors(sun.position, position)
+  }
+  return { name, system, position, radius, orbit, move }
+}
+```
+
+Add each `system.scene` to the same three.js scene once its `system.ready` resolves. Each frame, call `move(seconds)` before `system.update(camera, seconds)` for every planet, then draw the whole scene once with `renderer.render(scene, camera)`.
+
 ## Renderer settings
 
 The planet looks the same however your renderer is set up:

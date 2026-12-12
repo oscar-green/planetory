@@ -1,0 +1,105 @@
+@import '../example.css';
+
+body {
+  overflow: hidden;
+  background: #070910;
+  user-select: none;
+}
+canvas {
+  cursor: grab;
+}
+canvas:active {
+  cursor: grabbing;
+}
+header {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 13px;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+}
+a {
+  pointer-events: auto;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+h1 {
+  font-size: 22px;
+  color: var(--text);
+  letter-spacing: -0.035em;
+}
+footer {
+  position: absolute;
+  z-index: 1;
+  bottom: 20px;
+  width: 100%;
+  text-align: center;
+  font-size: 13px;
+  color: #b7bfce;
+  text-shadow: 0 1px 4px #000;
+  pointer-events: none;
+}
+footer div {
+  display: inline-flex;
+  margin-top: 6px;
+  background: #161921ed;
+  border: 1px solid #ffffff24;
+  border-radius: 12px;
+  pointer-events: auto;
+}
+button {
+  background: none;
+  border: none;
+  margin: 0;
+  cursor: pointer;
+}
+footer button {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 14px;
+  font-weight: 500;
+  font-size: 14px;
+}
+#pause {
+  min-width: 88px;
+}
+#in,
+#out {
+  font-size: 20px;
+}
+#out,
+#reset {
+  border-left: 1px solid #ffffff24;
+}
+button:hover,
+button:focus-visible {
+  color: var(--accent);
+}
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-shadow:
+    0 1px 4px #000,
+    0 0 6px #000;
+}
+@media (min-width: 501px) {
+  footer span::before {
+    content: '· ';
+  }
+}
+@media (max-width: 500px) {
+  footer span:not([hidden]) {
+    display: block;
+  }
+  .label {
+    font-size: 11px;
+    letter-spacing: normal;
+  }
+}

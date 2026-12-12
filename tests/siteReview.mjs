@@ -372,7 +372,7 @@ export async function firstPaints(browser, origin, suffix = 'static') {
     ['wizard', '/lab/planet-viewer.html'],
     ['editor', '/lab/planet-viewer.html?kind=continents&seed=7'],
     ...pages().map(name => ['docs-' + name.replaceAll('/', '-'), urlFor(name)]),
-    ...['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers'].map(name => [
+    ...['smallest', 'scene', 'system', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers'].map(name => [
       'example-' + name,
       `/examples/${name}/index.html`,
     ]),

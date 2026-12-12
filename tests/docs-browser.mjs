@@ -31,7 +31,7 @@ async function ready(page) {
 }
 async function runExamples(browser, origin, suffix, interactions = true) {
   const results = []
-  for (const name of ['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers']) {
+  for (const name of ['smallest', 'scene', 'system', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers']) {
     const context = await browser.newContext({ viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 })
     const page = await context.newPage(),
       errors = [],
@@ -47,6 +47,29 @@ async function runExamples(browser, origin, suffix, interactions = true) {
     await expect(page.getByRole('link', { name: 'Guide', exact: true })).toHaveAttribute('href', /\/docs\//)
     if (name === 'blueprint') await expect(page.locator('#map')).toHaveAttribute('data-ready', 'true', { timeout: 180000 })
     const first = await assertPlanet(page, resolve(directory, `${name}-${suffix}.png`))
+    if (interactions && name === 'system') {
+      const pause = page.getByRole('button', { name: 'Pause' })
+      if (await pause.isVisible()) await pause.click()
+      const maris = page.getByRole('button', { name: 'Maris' })
+      const left = async () => (await maris.boundingBox()).x
+      const start = await left()
+      await page.mouse.move(500, 380)
+      await page.mouse.down()
+      await page.mouse.move(580, 380, { steps: 4 })
+      await page.mouse.up()
+      await expect.poll(left).toBeCloseTo(start + 80, 0)
+      await page.mouse.wheel(0, -400)
+      await expect.poll(left).toBeLessThan(start + 65)
+      await page.mouse.wheel(0, 400)
+      await expect.poll(left).toBeCloseTo(start + 80, 0)
+      await maris.click()
+      await expect(page.getByRole('heading')).toHaveText('Following Maris')
+      const close = await assertPlanet(page, resolve(directory, `system-close-${suffix}.png`))
+      assert.ok((await imageDifference(page, first, close)) > 2)
+      await page.getByRole('button', { name: 'Reset view' }).click()
+      await expect(maris).toBeVisible()
+      await expect.poll(left).toBeCloseTo(start, 0)
+    }
     if (interactions && name === 'customize') {
       await page.click('#giant')
       await ready(page)
