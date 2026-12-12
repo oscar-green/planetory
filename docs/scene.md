@@ -59,10 +59,14 @@ sun.subVectors(star.position, system.scene.position)
 
 [Explore four orbiting planets](../examples/system/index.html) or [read the source](../examples/system/main.js). Drag to pan, scroll or pinch to zoom, and select a planet to follow it. Drag with the right mouse button to tilt the view. **Reset view** brings the whole system back into frame.
 
-The sun is a placeholder sprite at the origin. Each planet keeps its own vector pointing toward the sun. The orbits are circular, with sizes and periods chosen to keep the planets easy to see.
+The [solar star](customize.md#stars) sits at the origin. Each planet keeps its own vector pointing toward the star. The orbits are circular, with sizes and periods chosen to keep the planets easy to see.
 
-<!-- example: examples/system/main.js#L71-L82 -->
+<!-- example: examples/system/main.js#L57-L72 -->
 ```js
+const star = createPlanetSystem(renderer, { kind: 'star', style: 'solar', seed: 7 }, { sky: false })
+star.scene.scale.setScalar(3.25 / star.radius)
+
+// Distances and periods are chosen for the view. Each planet has its own direction to the same sun.
 function planet(name, world, radius, orbit, phase, period) {
   const light = new THREE.Vector3()
   const system = createPlanetSystem(renderer, world, { sun: light, sky: false })
@@ -71,13 +75,13 @@ function planet(name, world, radius, orbit, phase, period) {
   function move(seconds) {
     const angle = phase + (seconds * 2 * Math.PI) / period
     position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
-    light.subVectors(sun.position, position)
+    light.subVectors(star.scene.position, position)
   }
   return { name, system, position, radius, orbit, move }
 }
 ```
 
-Add each `system.scene` to the same three.js scene once its `system.ready` resolves. Each frame, call `move(seconds)` before `system.update(camera, seconds)` for every planet, then draw the whole scene once with `renderer.render(scene, camera)`.
+Wait for the star and all four planets to be ready, then add their scenes to one three.js scene. Each frame, call `move(seconds)` for the planets and `update(camera, seconds)` for all five systems. Draw the scene once with `renderer.render(scene, camera)`.
 
 ## Renderer settings
 

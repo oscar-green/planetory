@@ -32,7 +32,7 @@ async function ready(page) {
 async function runExamples(browser, origin, suffix, interactions = true) {
   const results = []
   for (const name of ['smallest', 'scene', 'system', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers']) {
-    const context = await browser.newContext({ viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 })
+    const context = await browser.newContext({ viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1, isMobile: name === 'system' })
     const page = await context.newPage(),
       errors = [],
       workers = []
@@ -69,6 +69,9 @@ async function runExamples(browser, origin, suffix, interactions = true) {
       await page.getByRole('button', { name: 'Reset view' }).click()
       await expect(maris).toBeVisible()
       await expect.poll(left).toBeCloseTo(start, 0)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect(page.locator('body > canvas')).toHaveCSS('width', '390px')
+      await expect(maris).toBeInViewport()
     }
     if (interactions && name === 'customize') {
       await page.click('#giant')

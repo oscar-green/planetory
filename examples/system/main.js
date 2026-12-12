@@ -17,55 +17,45 @@ controls.minZoom = 0.5
 controls.maxZoom = 40
 controls.listenToKeyEvents(canvas)
 
+let width, height
 function resize() {
-  const aspect = innerWidth / innerHeight
+  // On mobile, innerWidth can still include the old canvas after a rotation.
+  width = document.documentElement.clientWidth
+  height = document.documentElement.clientHeight
+  const aspect = width / height
   camera.top = Math.max(28, 35 / aspect)
   camera.bottom = -camera.top
   camera.right = camera.top * aspect
   camera.left = -camera.right
   camera.updateProjectionMatrix()
-  scene.background.repeat.set(innerWidth / 1024, innerHeight / 1024)
-  renderer.setSize(innerWidth, innerHeight)
+  scene.background.repeat.set(width / 1024, height / 1024)
+  renderer.setSize(width, height)
 }
 
-// A fixed backdrop and a placeholder sun, both drawn with a 2D canvas.
-function texture(size, draw) {
+// The shared scene needs just one backdrop.
+function backdrop() {
   const image = document.createElement('canvas')
-  image.width = image.height = size
-  draw(image.getContext('2d'))
-  const map = new THREE.CanvasTexture(image)
-  map.colorSpace = THREE.SRGBColorSpace
-  return map
-}
-scene.background = texture(1536, ctx => {
+  image.width = image.height = 1536
+  const ctx = image.getContext('2d')
   ctx.fillStyle = '#070910'
-  ctx.fillRect(0, 0, 1536, 1536)
+  ctx.fillRect(0, 0, image.width, image.height)
   ctx.fillStyle = '#d5e4ff'
   for (let i = 0; i < 2600; i++) {
     ctx.globalAlpha = 0.1 + Math.random() ** 3 * 0.8
     const size = 0.8 + Math.random() * 1.4
-    ctx.fillRect(Math.random() * 1536, Math.random() * 1536, size, size)
+    ctx.fillRect(Math.random() * image.width, Math.random() * image.height, size, size)
   }
-})
-scene.background.wrapS = scene.background.wrapT = THREE.RepeatWrapping
+  const map = new THREE.CanvasTexture(image)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  return map
+}
+scene.background = backdrop()
 resize()
 addEventListener('resize', resize)
 
-const disc = texture(1024, ctx => {
-  const glow = ctx.createRadialGradient(512, 512, 0, 512, 512, 512)
-  glow.addColorStop(0, '#fffef3')
-  glow.addColorStop(0.23, '#ffe4a3')
-  glow.addColorStop(0.25, '#ffbe60')
-  glow.addColorStop(0.252, '#ffac42aa')
-  glow.addColorStop(0.32, '#ff982b55')
-  glow.addColorStop(0.5, '#ff87271f')
-  glow.addColorStop(1, '#ff681000')
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, 1024, 1024)
-})
-const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: disc, depthWrite: false, toneMapped: false }))
-sun.scale.setScalar(26)
-scene.add(sun)
+const star = createPlanetSystem(renderer, { kind: 'star', style: 'solar', seed: 7 }, { sky: false })
+star.scene.scale.setScalar(3.25 / star.radius)
 
 // Distances and periods are chosen for the view. Each planet has its own direction to the same sun.
 function planet(name, world, radius, orbit, phase, period) {
@@ -76,7 +66,7 @@ function planet(name, world, radius, orbit, phase, period) {
   function move(seconds) {
     const angle = phase + (seconds * 2 * Math.PI) / period
     position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
-    light.subVectors(sun.position, position)
+    light.subVectors(star.scene.position, position)
   }
   return { name, system, position, radius, orbit, move }
 }
@@ -87,6 +77,7 @@ const planets = [
   planet('Aurelia', { ...giant, moons: 0 }, 2.9, 21, -0.32, 260),
   planet('Boreas', { kind: 'ice-giant', seed: 21, moons: 0 }, 2.35, 29, 2.82, 410),
 ]
+const systems = [star, ...planets.map(body => body.system)]
 
 const title = document.querySelector('h1')
 const hint = document.querySelector('footer span')
@@ -168,15 +159,15 @@ renderer.setAnimationLoop(time => {
   if (ready) {
     path.visible = camera.zoom <= 3
     hint.hidden = !path.visible
+    for (const system of systems) system.update(camera, seconds)
     for (const body of planets) {
-      body.system.update(camera, seconds)
       const { screen, label } = body
       label.hidden = !path.visible
       if (label.hidden) continue
       screen.copy(body.position).project(camera)
       const above = screen.y > 0
-      screen.set(((screen.x + 1) * innerWidth) / 2, ((1 - screen.y) * innerHeight) / 2, 0)
-      body.pixels = (body.radius * camera.zoom * innerHeight) / (2 * camera.top)
+      screen.set(((screen.x + 1) * width) / 2, ((1 - screen.y) * height) / 2, 0)
+      body.pixels = (body.radius * camera.zoom * height) / (2 * camera.top)
       const y = above ? screen.y - body.pixels : screen.y + body.pixels
       label.style.transform = `translate(-50%, ${above ? '-100%' : '0'}) translate(${screen.x}px, ${y}px)`
     }
@@ -188,13 +179,13 @@ addEventListener('pagehide', event => {
   if (event.persisted) return
   renderer.setAnimationLoop(null)
   controls.dispose()
-  for (const { system } of planets) void system.dispose()
+  for (const system of systems) void system.dispose()
   renderer.dispose()
 })
 
 try {
-  await Promise.all(planets.map(({ system }) => system.ready))
-  for (const { system } of planets) scene.add(system.scene)
+  await Promise.all(systems.map(system => system.ready))
+  for (const system of systems) scene.add(system.scene)
   ready = true
   status.hidden = true
   status.textContent = 'Ready'
