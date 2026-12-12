@@ -1,4 +1,59 @@
 import * as THREE from 'three'
+import { CELESTIAL_EMITTER_LAYER, CELESTIAL_OCCLUDER_LAYER } from './layers.js'
+
+const projection = new THREE.Matrix4()
+const corner = new THREE.Vector3()
+
+/** When the opaque disc covers the canvas, every star and the entire
+ * atmosphere limb are behind it. Keep the normal passes for custom emitters. */
+export function planetCoversSky(
+  scene: THREE.Scene,
+  planet: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>,
+  limb: THREE.Object3D,
+  camera: THREE.Camera,
+) {
+  if (
+    !(camera instanceof THREE.OrthographicCamera) ||
+    !scene.visible ||
+    scene.overrideMaterial ||
+    planet.parent !== scene ||
+    !planet.visible ||
+    !camera.layers.test(planet.layers) ||
+    !planet.layers.isEnabled(CELESTIAL_OCCLUDER_LAYER)
+  )
+    return false
+  const material = planet.material
+  if (
+    !material.visible ||
+    !material.depthTest ||
+    !material.depthWrite ||
+    material.transparent ||
+    material.wireframe ||
+    material.clippingPlanes?.length
+  )
+    return false
+  camera.updateWorldMatrix(true, false)
+  projection.multiplyMatrices(camera.matrixWorldInverse, planet.matrixWorld)
+  const radius = planet.geometry.parameters.radius
+  const m = projection.elements
+  const extent = radius * Math.hypot(m[2], m[6], m[10])
+  // The star shell reaches 2% in from the far plane. Keep both it and the
+  // near clip plane outside the planet before relying on its depth.
+  if (-m[14] - extent <= camera.near || -m[14] + extent >= camera.far * 0.98) return false
+  projection.premultiply(camera.projectionMatrix)
+  const depth = projection.elements[14]
+  projection.invert()
+  // At the centre depth, a rectangle with all four corners inside the
+  // sphere is entirely inside. Allow for facets and subpixel jitter.
+  for (let x = -1; x <= 1; x += 2)
+    for (let y = -1; y <= 1; y += 2)
+      if (!(corner.set(x, y, depth).applyMatrix4(projection).lengthSq() < 0.96 * radius * radius)) return false
+  let custom = false
+  scene.traverseVisible(object => {
+    if (object !== limb && object.layers.isEnabled(CELESTIAL_EMITTER_LAYER)) custom = true
+  })
+  return !custom
+}
 
 /** Stars per square CSS pixel, about 2600 on a laptop-sized view. */
 const STARS_PER_PIXEL = 0.00125

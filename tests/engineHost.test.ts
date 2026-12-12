@@ -372,3 +372,49 @@ test('half refresh follows projected motion and never splits a camera move or ed
     await system.dispose()
   }
 })
+
+test('close views skip hidden stars and limb bloom only while the whole canvas is occluded', async () => {
+  const host = renderer(true)
+  host.getSize = host.getDrawingBufferSize = size => size.set(1200, 800)
+  host.getClearColor = colour => colour.set(0)
+  host.getClearAlpha = () => 1
+  host.setClearColor = host.clear = host.clearDepth = vi.fn()
+  const system = createPlanetSystem(host, world, { quality: 'high' })
+  void system.ready.catch(() => {})
+  system.planet.visible = true
+  const camera = new THREE.OrthographicCamera(-6, 6, 4, -4, 1, 200)
+  camera.position.z = 100
+  const passes = () => {
+    const seen: string[] = []
+    host.render = (scene, view) => {
+      if (scene === system.scene && view.layers.mask === 1 << CELESTIAL_EMITTER_LAYER) seen.push('bloom')
+      if (scene instanceof THREE.Group) seen.push('stars')
+    }
+    system.update(camera, 0)
+    system.render(camera)
+    return seen
+  }
+  try {
+    expect(passes()).toEqual([])
+    camera.position.x = system.radius * 0.6
+    expect(passes()).toEqual(['bloom', 'stars'])
+    system.scene.position.x = camera.position.x
+    expect(passes()).toEqual([])
+    system.scene.scale.x = 0.4
+    expect(passes()).toEqual(['bloom', 'stars'])
+    system.scene.scale.x = 1
+    camera.near = 98
+    camera.updateProjectionMatrix()
+    expect(passes()).toEqual(['bloom', 'stars'])
+    camera.near = 1
+    camera.updateProjectionMatrix()
+    const emitter = new THREE.Object3D()
+    emitter.layers.enable(CELESTIAL_EMITTER_LAYER)
+    system.scene.add(emitter)
+    expect(passes()).toEqual(['bloom', 'stars'])
+    emitter.visible = false
+    expect(passes()).toEqual([])
+  } finally {
+    await system.dispose()
+  }
+})

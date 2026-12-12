@@ -22,7 +22,7 @@ import {
 import { createCelestialGlow } from './glow.js'
 import { compileForTarget, drawAhead } from './shaderPreparation.js'
 import { resolveWorld, type ResolvedWorld } from './resolve.js'
-import { createStarSky } from './sky.js'
+import { createStarSky, planetCoversSky } from './sky.js'
 import { prepareLookMaps } from './tuning.js'
 import { COLOR_FIELDS, NUMBER_FIELDS, parseWorld, type WorldDescription } from './world.js'
 
@@ -279,8 +279,9 @@ export function createPlanetSystem(
   }
   buildCompanions()
 
+  let covered = false
   const glow = createCelestialGlow(renderer, {
-    bloom: () => quality !== 'low',
+    bloom: () => quality !== 'low' && !covered,
     temporal: () => quality === 'high',
     skyScale: () => Math.min(1, (SKY_DENSITY[quality] * lookMultiplier('skyDensity')) / Math.max(renderer.getPixelRatio(), 1e-3)),
   })
@@ -462,12 +463,13 @@ export function createPlanetSystem(
         canvasAir = uniforms.uAirLut?.value
         glow.invalidate()
       }
-      if (sky) {
+      covered = !target && !renderer.clippingPlanes?.length && planetCoversSky(scene, planet, view.limb, camera)
+      if (sky && !covered) {
         if (target) viewSize.set(target.width, target.height)
         else renderer.getSize(viewSize)
         sky.update(camera, viewSize.x, viewSize.y)
       }
-      glow.render(scene, camera, target, sky ? [sky.object] : [])
+      glow.render(scene, camera, target, sky && !covered ? [sky.object] : [])
     },
     dispose() {
       if (disposal) return disposal
