@@ -76,6 +76,16 @@ export async function run({ browser, origin, artifacts }) {
   try {
     await page.goto(at('/lab/planet-viewer.html?kind=continents&seed=1&time=600', origin))
     await ready()
+    // Clock ticks must leave the resolved world (and its temporal history) alone.
+    const playing = await (await page.locator('iframe').elementHandle()).contentFrame()
+    const unchanged = await playing.evaluate(async () => {
+      const { inspectFrame } = await import('/lab/viewer/frame.ts')
+      const { system, time } = inspectFrame()
+      const world = system.resolved
+      for (let frame = 0; frame < 60 && inspectFrame().time === time; frame++) await new Promise(requestAnimationFrame)
+      return inspectFrame().time > time && inspectFrame().system.resolved === world
+    })
+    expect(unchanged).toBe(true)
     // The clock runs on screen; the address leaves it out while playing, so it stays still.
     await expect.poll(async () => clockSeconds(await page.locator('#time').textContent())).toBeGreaterThan(600)
     await expect.poll(() => new URL(page.url()).searchParams.has('time')).toBe(false)

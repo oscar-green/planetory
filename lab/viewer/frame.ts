@@ -27,7 +27,10 @@ export type FrameMessage = {
 
 const address = new URLSearchParams(location.search)
 const quality = (['low', 'medium', 'high'].find(q => q === address.get('quality')) ?? 'high') as SurfaceQuality
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+// The default Lab draws the planet offscreen. Canvas MSAA smooths only
+// the stars. Keep it on low-DPI screens and for direct-to-canvas experiments.
+const antialias = devicePixelRatio < 1.5 || Number(address.get('p.skyDensity')) > 1
+const renderer = new THREE.WebGLRenderer({ antialias, preserveDrawingBuffer: true })
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 renderer.outputColorSpace = THREE.SRGBColorSpace
 renderer.toneMappingExposure = 1.05
@@ -40,6 +43,7 @@ const target = new THREE.Vector3(),
   offset = new THREE.Vector3()
 
 let system: PlanetSystem | undefined,
+  appliedWorld = '',
   /** The next planet, prepared while `system` stays on screen untouched. */
   candidate: { system: PlanetSystem; build: number } | undefined,
   live: FrameMessage | undefined,
@@ -77,10 +81,17 @@ window.addEventListener('message', (event: MessageEvent<FrameMessage>) => {
     newestBuild = live.build
     void prepare(world, live.build)
   }
-  // A world this frame cannot fully show is being prepared, here or in another frame: keep this planet exactly as it is meanwhile.
-  if (system.canApply(world)) system.apply(world)
-  showCompanions()
-  if (ready && live.present && !disposed) {
+  // The initial build picks up the latest message before its first draw.
+  if (!ready || disposed) return
+  // postMessage clones the world even for clock and camera changes. Reapplying
+  // it would invalidate the temporal history and any live palette every frame.
+  const key = JSON.stringify(world)
+  if (key !== appliedWorld && system.canApply(world)) {
+    system.apply(world)
+    appliedWorld = key
+    showCompanions()
+  }
+  if (live.present) {
     draw()
     post({ presented: live.revision })
   }
@@ -134,8 +145,8 @@ function frame(system: PlanetSystem, live: FrameMessage) {
 
 function draw(rendered = system) {
   if (!rendered || !live) return
-  // The first update places the moons the framing may follow.
-  rendered.update(camera, live.time)
+  // Only a camera following a moon needs its position before framing.
+  if (live.view === 'moon' && rendered.moons.length) rendered.update(camera, live.time)
   const radius = frame(rendered, live)
   rendered.update(camera, live.time)
   rendered.render(camera)
@@ -189,10 +200,13 @@ async function prepare(world: WorldDescription, build = 0) {
     // Browser checks hold a finished build here to see the old planet stay as it was.
     if (build) await (window as { holdSwap?: PromiseLike<unknown> }).holdSwap
     if (!current()) return
-    if (live && next.canApply(shown(live))) next.apply(shown(live))
+    const latest = live ? shown(live) : world
+    const currentWorld = next.canApply(latest) ? latest : world
+    if (JSON.stringify(currentWorld) !== JSON.stringify(world)) next.apply(currentWorld)
     draw(next)
     const old = build ? system : undefined
     system = next
+    appliedWorld = JSON.stringify(currentWorld)
     candidate = undefined
     void old?.dispose()
     prepMs = performance.now() - begun

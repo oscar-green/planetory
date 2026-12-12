@@ -1379,7 +1379,8 @@ function tick(now: number) {
     state.time += Math.min(0.1, (now - previous) / 1000) * state.speed
     send()
     const clock = document.getElementById('time')
-    if (clock) clock.textContent = clockText(state.time)
+    const text = clockText(state.time)
+    if (clock && clock.textContent !== text) clock.textContent = text
   }
   previous = now
   requestAnimationFrame(tick)
