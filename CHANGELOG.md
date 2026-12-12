@@ -2,6 +2,18 @@
 
 What changed for people who use Planetory, newest first. Planetory is in 0.x: until 1.0, any release can change the API or how a world looks.
 
+## 0.1.12
+
+2026-12-12
+
+- **Gas giant weather now follows the clock.** Storms and bands evolve in 12.5-second steps. Set `initialTime` to the time of your first frame. After a large or backward jump, the last frame stays visible while the weather catches up.
+- **High quality builds a sharper image over several frames.** Fine details can soften while you move the camera. Close-ups skip drawing stars and the glow around the planet when the planet fills the canvas.
+- Rivers branch across floodplains, shallow water reveals sandbars, and forests blend more gradually into nearby terrain. Clouds look darker on the night side.
+- The Lab shows frame timing and draw counts. Choose **Share → Report a problem** to include the world link and rendering details in a GitHub issue.
+- Added a Vite starter project and a React Three Fiber example in the scene guide.
+
+**Upgrading from 0.1.11** rebuilds cached land maps once. Rivers, valleys and lights along rivers can move for the same seed. Coastlines and placement data stay fixed.
+
 ## 0.1.11
 
 2026-12-10

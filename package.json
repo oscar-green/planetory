@@ -1,6 +1,6 @@
 {
   "name": "planetory",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Procedural planets for three.js: tectonic terrain, oceans, atmosphere, weather, moons and rings.",
   "keywords": [
     "three",
