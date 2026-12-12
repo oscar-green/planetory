@@ -60,7 +60,7 @@ sun.subVectors(star.position, system.scene.position)
 [Explore four orbiting planets](../examples/system/index.html) or [read the source](../examples/system/main.js). Select a planet to follow it. **Reset view** brings the whole system back into frame.
 
 - On a touchscreen, drag with one finger to rotate, drag with two to pan, and pinch to zoom.
-- With a mouse, drag to pan, right-drag to rotate, and scroll to zoom.
+- With a mouse, drag to rotate, right-drag to pan, and scroll to zoom.
 
 **Quality** cycles through [Low, Medium and High](quality.md). The example starts at High. It also caps the renderer's pixel ratio at 1, 1.5 and 2 respectively to limit the cost on high-density screens.
 
@@ -68,7 +68,7 @@ Each body starts as a translucent sphere with a moving highlight around its rim.
 
 Each planet spins around its own axis while it orbits the [solar star](customize.md#stars). The group sets the tilt in degrees. The `orientation` quaternion spins the surface, and `companionPlane` keeps the rings on the equator. Both `day` and `year` are in seconds. A full turn takes 20 to 36 seconds in this example.
 
-<!-- example: examples/system/main.js#L89-L114 -->
+<!-- example: examples/system/main.js#L87-L112 -->
 ```js
 function body(name, world, radius, color) {
   const group = new THREE.Group()
@@ -100,7 +100,7 @@ function planet(name, world, radius, color, { orbit, phase, year, day, tilt }) {
 
 The first load prepares all five bodies in parallel. Each one replaces its sphere as soon as it is ready. Changing quality rebuilds one body at a time, keeping the previous version visible until its replacement is ready.
 
-<!-- example: examples/system/main.js#L217-L241 -->
+<!-- example: examples/system/main.js#L215-L239 -->
 ```js
 async function loadBody(body, quality) {
   const system = createPlanetSystem(renderer, body.world, {

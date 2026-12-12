@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { MapControls } from 'three/addons/controls/MapControls.js'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createPlanetSystem } from 'planetory'
 import { giant } from '../customize/worlds.js'
 
@@ -9,9 +9,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping
 const scene = new THREE.Scene()
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 300)
 camera.position.set(0, 68, 74)
-const controls = new MapControls(camera, canvas)
-controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }
-controls.screenSpacePanning = true
+const controls = new OrbitControls(camera, canvas)
 controls.zoomToCursor = true
 controls.minZoom = 0.5
 controls.maxZoom = 40
