@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Planetary system · Planetory</title>
+    <link rel="stylesheet" href="./system.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/docs/">Docs</a> / <a href="/docs/scene#planetary-system">Guide</a>
+      <h1>Planetary system</h1>
+      <p id="status" role="status">Preparing planets…</p>
+    </header>
+    <button id="quality" title="Cycle rendering quality" disabled>
+      <span>Quality <strong>high</strong></span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 5v5h-5M4 19v-5h5M4.6 9a8 8 0 0 1 14.8 0M19.4 15a8 8 0 0 1-14.8 0" />
+      </svg>
+    </button>
+    <canvas aria-label="Four planets orbiting a sun" tabindex="0"></canvas>
+    <footer>
+      <p><span id="gestures">Drag to rotate · Right-drag to pan · Scroll to zoom</span> <span id="follow">Select a planet to follow</span></p>
+      <div>
+        <button id="pause">Pause</button>
+        <button id="out" aria-label="Zoom out">−</button>
+        <button id="in" aria-label="Zoom in">+</button>
+        <button id="reset">Reset view</button>
+      </div>
+    </footer>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

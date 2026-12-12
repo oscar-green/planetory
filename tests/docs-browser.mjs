@@ -31,8 +31,12 @@ async function ready(page) {
 }
 async function runExamples(browser, origin, suffix, interactions = true) {
   const results = []
-  for (const name of ['smallest', 'scene', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers']) {
-    const context = await browser.newContext({ viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 })
+  for (const name of ['smallest', 'scene', 'system', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers']) {
+    const context = await browser.newContext({
+      viewport: { width: 1000, height: 760 },
+      deviceScaleFactor: 1,
+      ...(name === 'system' && { isMobile: true, hasTouch: true, reducedMotion: 'reduce', deviceScaleFactor: 2 }),
+    })
     const page = await context.newPage(),
       errors = [],
       workers = []
@@ -47,6 +51,74 @@ async function runExamples(browser, origin, suffix, interactions = true) {
     await expect(page.getByRole('link', { name: 'Guide', exact: true })).toHaveAttribute('href', /\/docs\//)
     if (name === 'blueprint') await expect(page.locator('#map')).toHaveAttribute('data-ready', 'true', { timeout: 180000 })
     const first = await assertPlanet(page, resolve(directory, `${name}-${suffix}.png`))
+    if (interactions && name === 'system') {
+      await expect(page.locator('.label')).toHaveCount(0)
+      const heading = page.getByRole('heading')
+      const reset = page.getByRole('button', { name: 'Reset view' })
+      const quality = page.locator('#quality')
+      await expect(quality).toContainText('high')
+      // The same drag rotates Maris to the left or pans it to the right.
+      await page.mouse.move(500, 380)
+      await page.mouse.down()
+      await page.mouse.move(580, 380, { steps: 4 })
+      await page.mouse.up()
+      await page.mouse.click(325, 364)
+      await expect(heading).toHaveText('Following Maris')
+      await reset.click()
+      await page.mouse.move(500, 380)
+      await page.mouse.down({ button: 'right' })
+      await page.mouse.move(580, 380, { steps: 4 })
+      await page.mouse.up({ button: 'right' })
+      await page.mouse.wheel(0, -400)
+      await page.mouse.wheel(0, 400)
+      await page.mouse.click(456, 295)
+      await expect(heading).toHaveText('Following Maris')
+      const close = await assertPlanet(page, resolve(directory, `system-close-${suffix}.png`))
+      assert.ok((await imageDifference(page, first, close)) > 2)
+      await page.setViewportSize({ width: 390, height: 844 })
+      const canvas = page.locator('body > canvas')
+      await expect(canvas).toHaveCSS('width', '390px')
+      for (const [level, width] of [
+        ['low', 390],
+        ['medium', 585],
+        ['high', 780],
+      ]) {
+        await quality.click()
+        await ready(page)
+        await expect(quality).toContainText(level)
+        await expect(canvas).toHaveAttribute('width', String(width))
+        await expect(heading).toHaveText('Following Maris')
+      }
+      await reset.click()
+      const cdp = await context.newCDPSession(page)
+      const touch = (type, points) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+      // Pick Maris where each gesture should put it relative to its starting point (144, 387).
+      for (const [fingers, x, y] of [
+        [1, 127, 405],
+        [2, 204, 387],
+      ]) {
+        const points = x => [520, 620].slice(0, fingers).map(y => [x, y])
+        await touch('touchStart', points(160))
+        for (let x = 170; x <= 220; x += 10) await touch('touchMove', points(x))
+        await touch('touchEnd', [])
+        await page.touchscreen.tap(x, y)
+        await expect(heading).toHaveText('Following Maris')
+        await reset.click()
+      }
+      await touch('touchStart', [
+        [170, 422],
+        [220, 422],
+      ])
+      await touch('touchMove', [
+        [145, 422],
+        [245, 422],
+      ])
+      await touch('touchEnd', [])
+      await page.touchscreen.tap(93, 352)
+      await expect(heading).toHaveText('Following Maris')
+      await cdp.detach()
+    }
     if (interactions && name === 'customize') {
       await page.click('#giant')
       await ready(page)

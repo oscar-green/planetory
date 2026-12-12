@@ -2,6 +2,7 @@
 
 - [First planet](../examples/smallest/index.html)
 - [Your scene](../examples/scene/index.html)
+- [Planetary system](../examples/system/index.html) — pan, zoom and follow four orbiting worlds.
 - [Worlds](../examples/customize/index.html)
 - [Live changes](../examples/editing/index.html)
 - [Quality](../examples/quality/index.html)

@@ -55,6 +55,82 @@ const system = createPlanetSystem(renderer, world, { sun })
 sun.subVectors(star.position, system.scene.position)
 ```
 
+## Planetary system
+
+[Explore four orbiting planets](../examples/system/index.html) or [read the source](../examples/system/main.js). Select a planet to follow it. **Reset view** brings the whole system back into frame.
+
+- On a touchscreen, drag with one finger to rotate, drag with two to pan, and pinch to zoom.
+- With a mouse, drag to rotate, right-drag to pan, and scroll to zoom.
+
+**Quality** cycles through [Low, Medium and High](quality.md). The example starts at High. It also caps the renderer's pixel ratio at 1, 1.5 and 2 respectively to limit the cost on high-density screens.
+
+Each body starts as a translucent sphere with a moving highlight around its rim. The [example source](../examples/system/main.js) defines the shared sphere geometry and `ghostMaterial`. The group carries the orbit, so the finished planet replaces its sphere in place.
+
+Each planet spins around its own axis while it orbits the [solar star](customize.md#stars). The group sets the tilt in degrees. The `orientation` quaternion spins the surface, and `companionPlane` keeps the rings on the equator. Both `day` and `year` are in seconds. A full turn takes 20 to 36 seconds in this example.
+
+<!-- example: examples/system/main.js#L87-L112 -->
+```js
+function body(name, world, radius, color) {
+  const group = new THREE.Group()
+  const ghost = new THREE.Mesh(sphere, ghostMaterial(color))
+  ghost.scale.setScalar(radius)
+  group.add(ghost)
+  scene.add(group)
+  return { name, world, radius, group, position: group.position, ghost }
+}
+
+const star = body('Sun', { kind: 'star', style: 'solar', seed: 7 }, 3.25, '#ffd28a')
+
+const up = new THREE.Vector3(0, 1, 0)
+function planet(name, world, radius, color, { orbit, phase, year, day, tilt }) {
+  const planetBody = body(name, world, radius, color)
+  // Tilt the whole group once. Spin the surface around its local vertical.
+  planetBody.group.rotation.z = THREE.MathUtils.degToRad(tilt)
+  const orientation = new THREE.Quaternion()
+  const sun = new THREE.Vector3()
+  function move(seconds) {
+    const angle = phase + (seconds * 2 * Math.PI) / year
+    planetBody.position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
+    orientation.setFromAxisAngle(up, (seconds * 2 * Math.PI) / day)
+    sun.subVectors(star.position, planetBody.position)
+  }
+  return { ...planetBody, orbit, sun, orientation, move }
+}
+```
+
+The first load prepares all five bodies in parallel. Each one replaces its sphere as soon as it is ready. Changing quality rebuilds one body at a time, keeping the previous version visible until its replacement is ready.
+
+<!-- example: examples/system/main.js#L215-L239 -->
+```js
+async function loadBody(body, quality) {
+  const system = createPlanetSystem(renderer, body.world, {
+    quality,
+    sky: false,
+    sun: body.sun,
+    orientation: body.orientation,
+    companionPlane: up,
+    initialTime: seconds,
+  })
+  body.pending = system
+  try {
+    await system.ready
+    if (closed) return
+    system.scene.scale.setScalar(body.radius / system.radius)
+    body.group.clear().add(system.scene)
+    if (body.system) void body.system.dispose()
+    else body.ghost.material.dispose()
+    body.system = system
+  } catch (error) {
+    void system.dispose()
+    throw error
+  } finally {
+    body.pending = undefined
+  }
+}
+```
+
+Each frame, call `move(seconds)` for the planets and `update(camera, seconds)` for every ready system. Draw the scene once with `renderer.render(scene, camera)`.
+
 ## Renderer settings
 
 The planet looks the same however your renderer is set up:
