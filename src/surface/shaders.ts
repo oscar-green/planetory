@@ -264,7 +264,7 @@ ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
 #endif
 #ifdef PLANET_RIVERS
     landIce.rgb=drainageSurface(landIce.rgb,n,uv,landWater,altitude,max(max(snowfield,peakSnow),biome.a),
-      uDesert*max(smoothstep(0.32,0.12,field.g),1.0-uVegetation),surfaceFootprint,landWet);
+      uDesert*max(smoothstep(0.32,0.12,field.g),1.0-uVegetation),surfaceFootprint,landWet,landRelief);
     landRelief*=1.0-max(landWet.x,landWet.y);
 #endif
 ${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts).\n    if(uLava>0.0) landIce.rgb=lavaSurface(landIce.rgb,n,uv,surfaceFootprint,lavaLight,lavaPool);' : ''}

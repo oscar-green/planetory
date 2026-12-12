@@ -72,6 +72,40 @@ test('rivers on a wet continent flow downstream until they reach the sea', () =>
   }
 })
 
+test('a flooded plain drains into branching channels without diagonal crossings', () => {
+  // A low belt enclosed by two high ridges, wrapping through the longitude seam.
+  const width = 256,
+    height = 128
+  const field = new Uint8Array(width * height * 4)
+  for (let i = 0; i < width * height; i++) {
+    const y = Math.floor(i / width)
+    field[4 * i] = y < 32 || y >= 96 ? 96 : y === 32 || y === 95 ? 220 : 150
+    field[4 * i + 1] = 230
+  }
+  const { rivers, filled } = buildDrainage(field, new Uint8Array(field.length), width, height, SEA, 17)
+  const code = (i: number) => rivers[4 * i] & 15
+  const next = (i: number) => {
+    const d = code(i) - 1
+    const x = i % width
+    return d < 0 ? -1 : i - x + ((x + DX[d] + width) % width) + DY[d] * width
+  }
+  let steps = 0,
+    turns = 0
+  for (let i = 0; i < width * height; i++) {
+    if (!code(i)) continue
+    const j = next(i)
+    assert.ok(filled[j] < filled[i])
+    assert.ok(rivers[j * 4] & 16, 'Channel continues to another segment or a mouth')
+    const dx = (j % width) - (i % width)
+    if (dx && DY[code(i) - 1]) assert.notEqual(next(i + dx), j - dx, 'The other diagonal cannot cross this channel')
+    if (!code(j)) continue
+    steps++
+    if (code(i) !== code(j)) turns++
+  }
+  // With uniform flood steps, over 98% of segments followed the grid straight ahead.
+  assert.ok(steps > 1000 && turns > steps / 3)
+})
+
 test('dry land starts far fewer rivers than wet land', () => {
   const wet = continent(0.8),
     dry = continent(0.1)

@@ -188,8 +188,11 @@ depressions in the canonical height, routes rain-weighted flow to the coast and
 carves valleys along it. Rivers start in wet uplands, join and reach the sea; the
 largest basins hold a few lakes; dry worlds show pale dry beds and salt pans,
 cold worlds frozen channels and lakes buried under snow, tar worlds tar in their large
-channels. Rivers are sharp lines when resolved and fade to their mean cover when
-not. Gullies are carved down the slope of the same carved height, strongest on
+channels. A seeded resistance per cell breaks up regular steps across filled
+basins. Downhill paths favour softer beds and cannot cross an existing diagonal.
+On medium and high, resolved channels shade banks, sediment and deeper water
+from the same distance to the edge. Rivers fade to their mean cover at a distance.
+Gullies are carved down the slope of the same carved height, strongest on
 rugged ranges, faint on plains and absent under ice sheets and dune seas; their
 scale varies by region and they fade before a stripe would be under a few pixels.
 Ranges show bare rock on their crests and, except on hot worlds, snow. Horizons baked from that height

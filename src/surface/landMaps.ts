@@ -1,4 +1,4 @@
-import { fbm } from '../generator/noise.js'
+import { fbm, hash } from '../generator/noise.js'
 import { blur, MinHeap } from './grid.js'
 import { buildSeaGlow } from './seaGlow.js'
 import { buildSettlements } from './settlements.js'
@@ -18,7 +18,7 @@ import { buildLava } from './lava.js'
  *    quantisation terraces drain along meanders rather than straight lines.
  * 2. Priority-flood depression filling from every coastal water cell
  *    (Barnes, Lehman and Mulla 2014). Filled minus original depth marks lakes.
- * 3. Steepest descent (D8) on the filled surface; rain-weighted accumulation.
+ * 3. Downhill drainage (D8) weighted by local bed softness; rain-weighted accumulation.
  * 4. A few implicit stream-power steps on a copy (Braun and Willett 2013) give
  *    each valley its depth.
  * 5. River cells get a smoothed centreline point, so the shader draws curves.
@@ -28,7 +28,7 @@ import { buildLava } from './lava.js'
  * so gullies, valleys and shadows describe one terrain.
  */
 
-export const LAND_MAPS_VERSION = 6
+export const LAND_MAPS_VERSION = 7
 /** Height of the canonical field in planet radii, as the shader's bump uses it. */
 export const LAND_RELIEF = 0.034
 export const HORIZON_DIRECTIONS = 8
@@ -151,6 +151,10 @@ export function buildDrainage(
     }
   }
 
+  // Reuse the horizontal blur buffer for seeded local bed resistance.
+  const resistance = tmp
+  for (let i = 0; i < count; i++) resistance[i] = 0.25 + 1.5 * hash(i, 0, 0, seed)
+
   // 2. Priority flood from coastal water. The pop order is non-decreasing in filled height.
   const filled = new Float32Array(count),
     visited = new Uint8Array(count),
@@ -182,12 +186,17 @@ export function buildDrainage(
       const j = at(x + DX[d], ny)
       if (visited[j]) continue
       visited[j] = 1
-      filled[j] = Math.max(surface[j], filled[i] + 1e-6)
+      // A uniform step makes the filled lake bed a regular staircase. Vary
+      // the rise by destination only, so the first visit is still optimal.
+      filled[j] = Math.max(surface[j], filled[i] + 1e-6 * resistance[j])
       heap.push(filled[j], j)
     }
   }
 
-  // 3. Steepest descent on the filled surface; land cells only.
+  // 3. Prefer steep drops through softer beds. Neighbours share the same
+  // preference for each receiving cell so streams converge on smooth slopes.
+  // Only strictly downhill steps qualify, including on flood-filled flats.
+  const diagonal = cosLat.map(c => Math.hypot(c, 1))
   const down = new Int32Array(count).fill(-1),
     code = new Uint8Array(count),
     distance = new Float32Array(count)
@@ -201,9 +210,18 @@ export function buildDrainage(
       const ny = y + DY[d]
       if (ny < 0 || ny >= height) continue
       const j = at(x + DX[d], ny)
-      const run = Math.hypot(DX[d] * cosLat[y], DY[d])
-      const slope = (filled[j] - filled[i]) / run
-      if (slope < best) {
+      const drop = filled[i] - filled[j]
+      if (drop <= 0) continue
+      const run = d & 1 ? diagonal[y] : DX[d] ? cosLat[y] : 1
+      const slope = (drop / run) * (1.5 - 0.5 * resistance[j])
+      if (slope > best) {
+        // A diagonal already crossing this square starts lower (flood order),
+        // so we can always drain into that channel instead of crossing it.
+        if (d & 1) {
+          const a = y * width + (j % width)
+          const b = ny * width + x
+          if (down[a] === b || down[b] === a) continue
+        }
         best = slope
         down[i] = j
         code[i] = d + 1

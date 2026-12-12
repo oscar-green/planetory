@@ -336,8 +336,11 @@ vec2 riverOffset(vec4 t) { return (t.ba*255.0-127.5)/127.5*0.32; }
 float landReliefHeight(float h, vec4 waterMap, float lake) {
   return mix(h-waterMap.b*${f(VALLEY_DEPTH)},h+waterMap.r*${f(LAKE_DEPTH)},lake);
 }
-/** x: line coverage of this pixel, y: strength of the nearest river, z: floodplain corridor. */
-vec3 riverLines(vec2 uv, vec3 n, float pxPerCell) {
+/** x: line coverage of this pixel, y: strength of the nearest river, z: floodplain corridor.
+ * bank is the outward direction in the local east/north frame and signed
+ * distance to the water's edge in cells. Negative means inside the channel. */
+vec3 riverLines(vec2 uv, vec3 n, float pxPerCell, out vec3 bank) {
+  bank=vec3(0.0,0.0,1.0);
   ivec2 size=textureSize(uRivers,0);
   vec2 p=uv*vec2(size)-0.5;
   // The near flag covers the 3x3 block, wider than the warp below can move: test it first.
@@ -347,7 +350,7 @@ vec3 riverLines(vec2 uv, vec3 n, float pxPerCell) {
     +(vec2(terrainNoise(n*1100.0+9.7),terrainNoise(n*1100.0-2.9))-0.5)*0.05;
   ivec2 c=ivec2(floor(p+0.5));
   vec2 metric=vec2(max(0.02,sqrt(max(0.0,1.0-n.y*n.y))),1.0);
-  float coverage=0.0,nearest=0.0,best=1e9,corridor=0.0;
+  float coverage=0.0,nearest=0.0,corridor=0.0;
   for(int k=0;k<9;k++) {
     ivec2 cell=c+ivec2(k%3-1,k/3-1);
     vec4 t=riverTexel(cell,size);
@@ -367,13 +370,19 @@ vec3 riverLines(vec2 uv, vec3 n, float pxPerCell) {
     float along=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.0,1.0);
     float d=length(pa-ba*along);
     float s=mix(sa,sb,along);
-    float halfPx=riverHalfWidth(s)*pxPerCell;
+    float radius=riverHalfWidth(s);
+    float halfPx=radius*pxPerCell;
     // Lines narrower than a pixel keep their area: thinner becomes fainter.
     float cover=clamp(max(halfPx,0.5)+0.5-d*pxPerCell,0.0,1.0)*min(1.0,halfPx*2.0);
     coverage=max(coverage,cover);
-    float plain=riverHalfWidth(s)*2.5+0.06+0.25*s;
+    float plain=radius*2.5+0.06+0.25*s;
     corridor=max(corridor,(1.0-smoothstep(plain*0.5,plain,d))*s);
-    if(d<best) { best=d; nearest=s; }
+    // Use the union of the channels at a confluence. A tributary must
+    // not draw a bank through the deeper water of the main stem.
+    if(d-radius<bank.z) {
+      bank=vec3(pa-ba*along,d-radius);
+      nearest=s;
+    }
   }
   return vec3(coverage,nearest,corridor);
 }
@@ -383,7 +392,7 @@ vec3 riverLines(vec2 uv, vec3 n, float pxPerCell) {
  * surface (y) and the river cover glowing night water reads (z).
  */
 vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, float frozen, float dry, float footprint,
-    out vec3 wet) {
+    out vec3 wet, inout vec3 relief) {
   float pxPerCell=${f((Math.PI * 2) / 1024)}/max(footprint,1e-7);
   float lake=0.0;
   if(waterMap.r>0.01) {
@@ -397,7 +406,8 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   frozen=max(frozen,uGlacial*0.7);
 #if PLANET_DETAIL_LAYERS >= 2
   float lineWeight=smoothstep(1.3,2.8,pxPerCell);
-  vec3 lines=lineWeight>0.0?riverLines(uv,n,pxPerCell):vec3(0.0);
+  vec3 bank=vec3(0.0,0.0,1.0),lines=vec3(0.0);
+  if(lineWeight>0.0) lines=riverLines(uv,n,pxPerCell,bank);
 #else
   float lineWeight=0.0;
   vec3 lines=vec3(0.0);
@@ -425,11 +435,31 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   vec3 silt=mix(vec3(0.15,0.13,0.085),uOcean*1.3+vec3(0.02),0.3);
   vec3 dark=mix(uOcean*0.75,vec3(0.04,0.05,0.05),0.3);
   vec3 open=mix(silt,max(dark,land*0.5),smoothstep(0.08,0.22,landLuma));
+  vec3 stream=open;
+#if PLANET_DETAIL_LAYERS >= 2
+  // Once a channel spans several pixels, light the sloping banks, expose
+  // patches of sediment and let the world's water colour deepen midstream.
+  float radius=riverHalfWidth(lines.y);
+  float resolved=smoothstep(0.6,2.4,radius*pxPerCell)*(1.0-frozen)*(1.0-uTar)*(1.0-lake);
+  if(resolved>0.0 && bank.z<0.32) {
+    float bar=terrainNoise(n*440.0+uCloudSeed);
+    float slope=1.0-smoothstep(0.0,0.10+0.19*lines.y,abs(bank.z));
+    vec3 east=landEast(n);
+    vec2 side=bank.xy/max(length(bank.xy),0.001);
+    relief+=(side.x*east+side.y*cross(east,n))*slope*resolved*(0.028+0.050*lines.y);
+    float shoal=1.0-smoothstep(0.0,radius,-bank.z);
+    vec3 bed=mix(uOcean*0.8+vec3(0.014,0.037,0.023),silt,0.22*bar);
+    stream=mix(open,mix(bed,silt*1.55,shoal*(0.35+bar*0.65)),resolved);
+    float gravel=smoothstep(0.49,0.85,bar);
+    vec3 lip=mix(land*0.67,mix(land,uSand,0.22),gravel);
+    land=mix(land,lip,slope*resolved);
+  }
+#endif
   vec3 ice=mix(land,vec3(0.8,0.86,0.92),0.5);
   vec3 tar=vec3(0.012,0.01,0.009);
   // Dry beds: pale, sandy wadis, a little darker in their shaded floors.
   vec3 wadi=mix(land*1.12,uSand,0.4);
-  vec3 channel=mix(open,ice,frozen);
+  vec3 channel=mix(stream,ice,frozen);
   channel=mix(channel,wadi,dry);
   // Tar worlds: the big channels carry tar down to the tar seas.
   channel=mix(channel,tar,uTar*smoothstep(0.45,0.75,lines.y));
