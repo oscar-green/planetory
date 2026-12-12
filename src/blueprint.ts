@@ -1,4 +1,4 @@
-import { isGasBody } from './generator/body.js'
+import { isStarBody, type StarBody, isGasBody } from './generator/body.js'
 import type { PlanetDefinition } from './generator/definition.js'
 import type { GasGiantDefinition } from './generator/gasDefinition.js'
 import { createGasSampler } from './generator/gasAppearance.js'
@@ -168,8 +168,10 @@ export type GasBlueprint = Common & {
   /** 128 x 64, two channels (east, north): jets and storm vortices. */
   wind: BlueprintWind
 }
-/** A solid or gas blueprint. Check `body` before accessing body-specific layers. */
-export type Blueprint = SolidBlueprint | GasBlueprint
+/** The resolved emission of a star, with its placement and spin. */
+export type StarBlueprint = Common & { body: 'star' } & Pick<StarBody, 'color' | 'intensity' | 'corona' | 'rays'>
+/** A solid, gas or star blueprint. Check `body` before accessing body-specific layers. */
+export type Blueprint = SolidBlueprint | GasBlueprint | StarBlueprint
 /** A solid world's first look (`createBlueprintPreview`): elevation on the 256 x 128 grid, plates and climate exactly as in the blueprint. */
 export type SolidPreview = Common & {
   body: 'solid'
@@ -180,8 +182,8 @@ export type SolidPreview = Common & {
   plates: SolidBlueprint['plates']
   climate: SolidBlueprint['climate']
 }
-/** A coarse solid preview or a full gas blueprint. Solid previews omit drainage and weather. */
-export type BlueprintPreview = SolidPreview | GasBlueprint
+/** A coarse solid preview or a full gas or star blueprint. Solid previews omit drainage and weather. */
+export type BlueprintPreview = SolidPreview | GasBlueprint | StarBlueprint
 
 /* ------------------------------------------------------------- helpers --- */
 
@@ -884,9 +886,14 @@ function commonOf(resolved: ReturnType<typeof resolveWorld>): Common {
   }
 }
 
+function starBlueprint(common: Common, body: StarBody, started: number): StarBlueprint {
+  common.timings.total = Math.round(performance.now() - started)
+  return { ...common, body: 'star', color: body.color, intensity: body.intensity, corona: body.corona, rays: body.rays }
+}
+
 /** True when two resolved solid worlds share everything but their weather: cloud cover, storminess and changing weather. */
 function sameGround(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
-  if (isGasBody(a.body) || isGasBody(b.body)) return false
+  if (!('terrain' in a.body) || !('terrain' in b.body)) return false
   const ground = (body: PlanetDefinition) => JSON.stringify({ ...body, clouds: { ...body.clouds, coverage: 0 } })
   return ground(a.body) === ground(b.body)
 }
@@ -916,6 +923,7 @@ export function createBlueprint(input: WorldDescription, options: { reuse?: Blue
   const resolved = resolveWorld(input)
   const body = resolved.body
   const common = commonOf(resolved)
+  if (isStarBody(body)) return starBlueprint(common, body, started)
   const reuse = options.reuse
   if (reuse && sameSurface(resolveWorld(reuse.world), resolved)) {
     const blueprint = { ...reuse, ...common } as Blueprint
@@ -940,7 +948,7 @@ export function createBlueprint(input: WorldDescription, options: { reuse?: Blue
  * A first look at a solid world in about a third of the time of
  * `createBlueprint`: plates and climate exactly as the blueprint has them,
  * the elevation only on their 256 x 128 grid (`height`), and no coastline,
- * drainage or weather. Gas worlds are quick to build whole, so their preview
+ * drainage or weather. Gas worlds and stars are quick to build whole, so their preview
  * is the full blueprint.
  */
 export function createBlueprintPreview(input: WorldDescription): BlueprintPreview {
@@ -948,6 +956,7 @@ export function createBlueprintPreview(input: WorldDescription): BlueprintPrevie
   const resolved = resolveWorld(input)
   const body = resolved.body
   const common = commonOf(resolved)
+  if (isStarBody(body)) return starBlueprint(common, body, started)
   if (isGasBody(body)) {
     const gas = gasBlueprint(common, body)
     gas.timings.total = Math.round(performance.now() - started)

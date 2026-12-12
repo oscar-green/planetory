@@ -34,6 +34,7 @@ export type SurfaceQuality = 'low' | 'medium' | 'high'
 
 /** Written out so the declarations do not depend on one three.js typings release. */
 export type SurfaceView = {
+  kind: 'planet'
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
   limb: THREE.Object3D
   /** Compiles and bakes; may start before install, and settles once installed data is prepared too. */
@@ -216,6 +217,7 @@ export function createSurfaceView(
     return value
   }
   return {
+    kind: 'planet',
     mesh,
     limb: atmosphere.mesh,
     prepare(renderer: THREE.WebGLRenderer, time?: number) {

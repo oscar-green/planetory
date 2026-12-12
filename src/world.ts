@@ -40,7 +40,7 @@ export type WorldDescription = {
   colors?: Partial<Record<ColorKey, string>>
 } & Partial<Record<NumberKey, number>> & { liquid?: 'water' | 'tar' }
 
-type Applies = 'solid' | 'gas' | 'any'
+type Applies = WorldKind['body'] | 'planet' | 'any'
 /**
  * A numeric field. `live` fields change uniforms or companions only; others
  * re-prepare the planet. `unit` is how the lab shows the number.
@@ -188,7 +188,7 @@ export const NUMBER_FIELDS = [
     label: 'Air density',
     help: 'Thickness of the atmosphere and strength of its glow. Set to 0 for no atmospheric glow.',
     group: 'surface',
-    applies: 'any',
+    applies: 'planet',
     min: 0,
     max: 2.5,
     step: 0.05,
@@ -329,6 +329,41 @@ export const NUMBER_FIELDS = [
     live: true,
   },
   {
+    key: 'intensity',
+    label: 'Brightness',
+    help: 'Light emitted by the surface and its corona.',
+    group: 'body',
+    applies: 'star',
+    min: 0,
+    max: 4,
+    step: 0.05,
+    live: true,
+    unit: '×',
+  },
+  {
+    key: 'corona',
+    label: 'Glow',
+    help: 'Strength of the smooth halo and bright rim around the star.',
+    group: 'body',
+    applies: 'star',
+    min: 0,
+    max: 3,
+    step: 0.05,
+    live: true,
+    unit: '×',
+  },
+  {
+    key: 'rays',
+    label: 'Rays',
+    help: 'Strength and reach of the rays above the surface. Set to 0 for a smooth glow.',
+    group: 'body',
+    applies: 'star',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    live: true,
+  },
+  {
     key: 'axisTilt',
     label: 'Axis tilt',
     help: 'Tilt of the spin axis; rings and moons follow it.',
@@ -357,7 +392,7 @@ export const NUMBER_FIELDS = [
     label: 'Sun direction',
     help: 'Where the sun stands around the planet, in world space: 0° is +z, 90° is +x.',
     group: 'body',
-    applies: 'any',
+    applies: 'planet',
     min: -180,
     max: 180,
     step: 1,
@@ -369,7 +404,7 @@ export const NUMBER_FIELDS = [
     label: 'Sun height',
     help: 'How far the sun stands above (+y) or below the horizontal.',
     group: 'body',
-    applies: 'any',
+    applies: 'planet',
     min: -80,
     max: 80,
     step: 1,
@@ -381,7 +416,7 @@ export const NUMBER_FIELDS = [
     label: 'Ambient light',
     help: 'Starlight and skyglow on the night side, moons and rings; 0 leaves the night black but for its own lights.',
     group: 'body',
-    applies: 'any',
+    applies: 'planet',
     min: 0,
     max: 3,
     step: 0.01,
@@ -393,7 +428,7 @@ export const NUMBER_FIELDS = [
     label: 'Moons',
     help: 'Number of moons; their size and orbit follow the seed.',
     group: 'moons',
-    applies: 'any',
+    applies: 'planet',
     min: 0,
     max: 4,
     step: 1,
@@ -405,7 +440,7 @@ export const NUMBER_FIELDS = [
     label: 'Moon size',
     help: 'Multiplies every moon’s seeded size.',
     group: 'moons',
-    applies: 'any',
+    applies: 'planet',
     min: 0.25,
     max: 4,
     step: 0.05,
@@ -417,7 +452,7 @@ export const NUMBER_FIELDS = [
     label: 'Moon distance',
     help: 'Multiplies every moon’s seeded orbit radius; farther moons orbit more slowly.',
     group: 'moons',
-    applies: 'any',
+    applies: 'planet',
     min: 0.5,
     max: 3,
     step: 0.05,
@@ -457,8 +492,9 @@ export const COLOR_FIELDS = [
   { key: 'band3', label: 'Light band', group: 'bands', applies: 'gas', live: true },
   { key: 'band4', label: 'Brightest band', group: 'bands', applies: 'gas', live: true },
   { key: 'storm', label: 'Storms', group: 'bands', applies: 'gas', live: true },
-  { key: 'sun', label: 'Sunlight', group: 'bodies', applies: 'any', live: true },
-  { key: 'moons', label: 'Moons', group: 'bodies', applies: 'any', live: true },
+  { key: 'star', label: 'Star', group: 'bodies', applies: 'star', live: true },
+  { key: 'sun', label: 'Sunlight', group: 'bodies', applies: 'planet', live: true },
+  { key: 'moons', label: 'Moons', group: 'bodies', applies: 'planet', live: true },
 ] as const satisfies readonly ColorField[]
 /** A supported key inside `WorldDescription.colors`. */
 export type ColorKey = (typeof COLOR_FIELDS)[number]['key']
@@ -480,12 +516,13 @@ const HEX = /^#[0-9a-f]{6}$/
 const describe = (value: unknown) => (typeof value === 'string' ? `"${value.slice(0, 40)}"` : String(value))
 const range = (field: { min: number; max: number }) => `from ${field.min} to ${field.max}`
 
-/** Return `solid` or `gas` for a known kind ID. */
-export function kindBody(kind: KindId): 'solid' | 'gas' {
+/** Return the body type for a known kind ID. */
+export function kindBody(kind: KindId): WorldKind['body'] {
   return worldKind(kind)!.body
 }
 /** Whether a numeric or colour field applies to this kind; use it to filter controls. */
-export const appliesTo = (field: { applies: Applies }, kind: KindId) => field.applies === 'any' || field.applies === kindBody(kind)
+export const appliesTo = (field: { applies: Applies }, kind: KindId) =>
+  field.applies === 'any' || field.applies === kindBody(kind) || (field.applies === 'planet' && kindBody(kind) !== 'star')
 
 function colour(value: unknown, label: string) {
   if (typeof value !== 'string' || !HEX.test(value.toLowerCase()))
@@ -533,6 +570,7 @@ export function parseWorld(value: unknown): WorldDescription {
     world.liquid = v.liquid
   }
   if (v.rings !== undefined) {
+    if (kind.body === 'star') throw new WorldError('rings do not apply to stars')
     if (!Array.isArray(v.rings) || v.rings.length > MAX_RING_BANDS)
       throw new WorldError(`rings must be a list of at most ${MAX_RING_BANDS} bands`)
     world.rings = v.rings.map((band: unknown, index) => {
@@ -607,7 +645,7 @@ export function changeKind(world: WorldDescription, kind: KindId): WorldDescript
   const next: Record<string, unknown> = { format: WORLD_FORMAT, version: WORLD_VERSION, kind, seed: world.seed }
   for (const field of NUMBER_FIELDS as readonly NumberField[])
     if (world[field.key as NumberKey] !== undefined && appliesTo(field, kind)) next[field.key] = world[field.key as NumberKey]
-  if (world.rings) next.rings = world.rings
+  if (world.rings && kindBody(kind) !== 'star') next.rings = world.rings
   const colors = Object.fromEntries(
     Object.entries(world.colors ?? {}).filter(([key]) =>
       appliesTo(

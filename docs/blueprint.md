@@ -39,6 +39,7 @@ The [example source](../examples/blueprint/main.js) paints these as an image.
 
 - Solid: height, coasts, plates, climate, drainage and approximate wind.
 - Gas: brightness, jets, storms and approximate wind.
+- Stars expose `color`, `intensity`, `corona` and `rays` alongside the seed, radius and axis. The preview returns the full star blueprint.
 - Check `blueprint.body` first. Moons and weather describe clock zero.
 - `createBlueprintPreview(world)` is faster: plates, climate and coarse height only.
 - `createBlueprint(world, { reuse })` reuses a previous blueprint's arrays when the body matches.

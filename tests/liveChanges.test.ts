@@ -1,6 +1,16 @@
 import { test, expect } from 'vitest'
 import * as THREE from 'three'
-import { createPlanetSystem, newWorld, WORLD_KINDS, NUMBER_FIELDS, COLOR_FIELDS, parseWorld, type WorldDescription } from '../src/index.js'
+import {
+  changeKind,
+  appliesTo,
+  createPlanetSystem,
+  newWorld,
+  WORLD_KINDS,
+  NUMBER_FIELDS,
+  COLOR_FIELDS,
+  parseWorld,
+  type WorldDescription,
+} from '../src/index.js'
 
 const liveNumbers = new Set([
   'ice',
@@ -19,6 +29,9 @@ const liveNumbers = new Set([
   'streaks',
   'haze',
   'glow',
+  'intensity',
+  'corona',
+  'rays',
   'axisTilt',
   'spin',
   'sunAzimuth',
@@ -43,6 +56,7 @@ const liveColors = new Set([
   'clouds',
   'cities',
   'lava',
+  'star',
   'sun',
   'moons',
 ])
@@ -58,9 +72,9 @@ function build(world: WorldDescription) {
 
 test('canApply handles every numeric and colour field, additions and removals, for every kind', async () => {
   for (const kind of WORLD_KINDS) {
-    const world = { ...newWorld(kind.id, 7), moons: 0 }
-    const numbers = NUMBER_FIELDS.filter(field => field.applies === 'any' || field.applies === kind.body)
-    const colors = COLOR_FIELDS.filter(field => field.applies === 'any' || field.applies === kind.body)
+    const world = newWorld(kind.id, 7)
+    const numbers = NUMBER_FIELDS.filter(field => appliesTo(field, kind.id))
+    const colors = COLOR_FIELDS.filter(field => appliesTo(field, kind.id))
     const explicit = parseWorld({
       ...world,
       ...Object.fromEntries(numbers.map(field => [field.key, field.min])),
@@ -96,7 +110,7 @@ test('identity, styles, liquid, rings and validation have explicit live-edit sem
   try {
     expect(system.canApply(structuredClone(world))).toBe(true)
     expect(system.canApply({ ...world, seed: 8 })).toBe(false)
-    for (const kind of WORLD_KINDS) expect(system.canApply({ ...world, kind: kind.id })).toBe(kind.id === 'continents')
+    for (const kind of WORLD_KINDS) expect(system.canApply(changeKind(world, kind.id))).toBe(kind.id === 'continents')
     const styles = WORLD_KINDS.find(kind => kind.id === 'continents')!.styles
     expect(system.canApply({ ...world, style: styles[0].id })).toBe(true)
     for (const style of styles.slice(1)) expect(system.canApply({ ...world, style: style.id })).toBe(false)

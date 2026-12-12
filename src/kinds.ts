@@ -1,4 +1,4 @@
-import { isGasBody, type PlanetBody } from './generator/body.js'
+import { isGasBody, type PlanetBody, type StarBody } from './generator/body.js'
 import type { PlanetFamily } from './config/planetClimates.js'
 import { GAS_PALETTES, type GasPalette } from './config/gasGiants.js'
 import { air, type PlanetAir } from './surface/airTables.js'
@@ -20,6 +20,7 @@ export type KindStyle = Readonly<{
   grade: PlanetGrade
   air: PlanetAir
   gas?: GasLook
+  star?: Pick<StarBody, 'color' | 'intensity' | 'corona' | 'rays'>
   /** Gas palette the giant starts from. */
   palette?: GasPalette
   /** Index into the family's land palettes; otherwise the seed chooses. */
@@ -33,7 +34,7 @@ export type WorldKind = Readonly<{
   id: KindId
   label: string
   description: string
-  body: 'solid' | 'gas'
+  body: 'solid' | 'gas' | 'star'
   /** Generator family for solid kinds. */
   family?: PlanetFamily
   styles: readonly KindStyle[]
@@ -93,6 +94,15 @@ const GAS: Record<'banded' | 'ice' | 'hazy' | 'hot', GasLook> = {
 
 const gasStyle = (id: string, label: string, palette: GasPalette, gas: GasLook): KindStyle =>
   Object.freeze({ id, label, palette, gas, night: night({}), grade: EARTHLIKE, air: gasAir(GAS_PALETTES[palette].colors) })
+
+const starStyle = (id: string, label: string, color: string, intensity: number, corona: number): KindStyle => ({
+  id,
+  label,
+  star: { color, intensity, corona, rays: 0.2 },
+  night: NO_NIGHT,
+  grade: EARTHLIKE,
+  air: air([1, 1, 1], [1, 1, 1], 0),
+})
 
 /**
  * The supported kinds and their starting styles. Use these for menus rather than maintaining
@@ -252,6 +262,18 @@ export const WORLD_KINDS = [
     body: 'gas',
     styles: [gasStyle('burgundy', 'Burgundy and gold', 'ember', GAS.hot)],
   },
+  {
+    id: 'star',
+    label: 'Star',
+    description: 'A glowing surface of churning plasma surrounded by a luminous corona.',
+    body: 'star',
+    styles: [
+      starStyle('solar', 'Solar', '#ffac42', 1, 1),
+      starStyle('red', 'Red', '#ff4726', 0.85, 0.75),
+      starStyle('white', 'White', '#fff6e6', 1.15, 0.9),
+      starStyle('blue', 'Blue', '#66afff', 1.3, 1.25),
+    ],
+  },
 ] as const satisfies readonly (Omit<WorldKind, 'id' | 'styles'> & { id: string; styles: readonly KindStyle[] })[]
 
 /** A supported authoring kind ID. Use `WORLD_KINDS` to present choices. */
@@ -276,12 +298,12 @@ const FAMILY_KINDS: Record<PlanetFamily, KindId> = {
 }
 
 /** A kind style applied to a body: a style without its own look follows the body's climate. */
-export function styleFor(body: PlanetBody, style: KindStyle): PlanetStyle {
+export function styleFor(body: PlanetBody | StarBody, style: KindStyle): PlanetStyle {
   return {
-    look: style.look ?? (isGasBody(body) ? DEFAULT_LOOK : climateLook(body)),
+    look: style.look ?? ('terrain' in body ? climateLook(body) : DEFAULT_LOOK),
     night: style.night,
     grade: style.grade,
-    air: isGasBody(body) ? gasAir(body.palette) : style.air,
+    air: 'bands' in body ? gasAir(body.palette) : style.air,
     gas: style.gas ?? GAS.banded,
   }
 }

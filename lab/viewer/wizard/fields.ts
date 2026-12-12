@@ -69,7 +69,7 @@ export type GasFields = {
   brightness: Float32Array
   levels: number[]
 }
-export type Fields = SolidFields | GasFields
+export type Fields = SolidFields | GasFields | { body: 'star' }
 
 /** Box blur over 3 x 3 texels, `passes` times; longitude wraps, latitude clamps. */
 export function blur(source: BlueprintGrid, passes: number): BlueprintGrid {
@@ -314,5 +314,6 @@ export function gasFields(b: GasBlueprint): GasFields {
 }
 
 export function fieldsOf(b: SolidBlueprint | GasBlueprint | BlueprintPreview): Fields {
+  if (b.body === 'star') return { body: 'star' }
   return b.body === 'solid' ? solidFields(b) : gasFields(b)
 }

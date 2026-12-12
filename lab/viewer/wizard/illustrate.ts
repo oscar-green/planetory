@@ -5,6 +5,7 @@ import {
   type BlueprintGrid,
   type BlueprintStorm,
   type GasBlueprint,
+  type StarBlueprint,
   type SolidPreview,
   type WorldDescription,
 } from 'planetory'
@@ -418,9 +419,10 @@ const commonPart = (world: WorldDescription) => createBlueprint(world, { reuse: 
  * spread them over frames): a solid world's land, plates and climate, or a
  * gas giant's whole blueprint.
  */
-export function* illustrateSteps(world: WorldDescription): Generator<void, SolidPreview | GasBlueprint> {
+export function* illustrateSteps(world: WorldDescription): Generator<void, SolidPreview | GasBlueprint | StarBlueprint> {
   const r = resolveWorld(world)
   const common = commonPart(world)
+  if (common.body === 'star') return common
   if ('bands' in r.body) return { ...common, ...gasIllustration(r) } as GasBlueprint
   const terrain = (r.body as { terrain: { seed: number; scale: number; sea: number; warp: number } }).terrain
   const cached = reliefs.has(reliefKey(terrain))

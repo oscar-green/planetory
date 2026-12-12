@@ -168,7 +168,15 @@ function generateSurfaceField(definition: PlanetDefinition): Field;
 Narrow a resolved body to a gas definition.
 
 ```ts
-const isGasBody: (body: PlanetBody) => body is GasGiantDefinition
+const isGasBody: (body: PlanetBody | StarBody) => body is GasGiantDefinition
+```
+
+## isStarBody
+
+Narrow a resolved world body to a self-luminous star.
+
+```ts
+function isStarBody(body: PlanetBody | StarBody): body is StarBody;
 ```
 
 ## parsePlanetBody
@@ -261,6 +269,22 @@ Sample the generator's unrounded surface at one direction; packed-field reconstr
 
 ```ts
 const samplePlanet: (def: PlanetDefinition, n: Direction) => SurfaceSample
+```
+
+## StarBody
+
+A self-luminous surface. Its seed drives the shader directly, without generator maps.
+
+```ts
+type StarBody = Readonly<{
+    kind: 'star';
+    seed: number;
+    radius: number;
+    color: string;
+    intensity: number;
+    corona: number;
+    rays: number;
+}>;
 ```
 
 ## SurfaceSample

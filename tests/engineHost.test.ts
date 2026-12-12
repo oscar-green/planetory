@@ -46,7 +46,7 @@ test('saved geography wins over world generation settings; the world supplies st
   }
   const resolved = resolveWorld(look, body)
   expect(isGasBody(resolved.body)).toBe(false)
-  if (isGasBody(body) || isGasBody(resolved.body)) throw new Error('Expected solid')
+  if (isGasBody(body) || !('terrain' in resolved.body)) throw new Error('Expected solid')
   expect(resolved.body.terrain).toEqual(body.terrain)
   expect(resolved.body.climate).toEqual(body.climate)
   expect(resolved.body.clouds).toEqual(body.clouds)

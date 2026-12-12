@@ -1,5 +1,5 @@
 /**
- * Planetory: procedural planets with air, clouds, moons and rings for
+ * Planetory: procedural stars and planets with air, clouds, moons and rings for
  * three.js, built from a world description. Everything a host needs is here;
  * `planetory/generator` is the terrain generator alone and `planetory/worker`
  * is for bundlers that cannot emit the worker themselves.
@@ -26,6 +26,7 @@ export {
 export { DAY_SECONDS, resolveWorld, type ResolvedWorld } from './resolve.js'
 
 // The kinds and fields a world can have, for menus and sliders.
+export { isStarBody, type StarBody } from './generator/body.js'
 export { WORLD_KINDS, worldKind, type KindId, type WorldKind } from './kinds.js'
 export {
   appliesTo,
@@ -59,6 +60,7 @@ export {
   type BoundaryKind,
   type GasBlueprint,
   type Polylines,
+  type StarBlueprint,
   type SolidBlueprint,
   type SolidPreview,
 } from './blueprint.js'

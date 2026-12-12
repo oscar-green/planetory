@@ -31,7 +31,7 @@ const tables = {
   colors: () =>
     table(
       ['Body', 'Live', 'Rebuild'],
-      ['solid', 'gas', 'any'].map(body => {
+      [...new Set(COLOR_FIELDS.map(field => field.applies))].map(body => {
         const fields = COLOR_FIELDS.filter(field => field.applies === body)
         return [body, names(fields.filter(field => field.live)), names(fields.filter(field => !field.live))]
       }),

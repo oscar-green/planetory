@@ -189,7 +189,7 @@ test('solid and gas worlds get their own steps, ending with all layers and the r
 })
 
 test('every step before the reveal explains how it works, with named techniques', () => {
-  for (const kind of ['continents', 'giant'] as const) {
+  for (const kind of ['continents', 'giant', 'star'] as const) {
     const world = newWorld(kind, 7)
     for (const step of stepsFor(world)) {
       const tech = techFor(step.id, kindBody(world.kind))
@@ -225,7 +225,7 @@ test('how it works splits its text into plain runs and links', () => {
 })
 
 test('every option of every choice changes what the renderer builds and survives the address', () => {
-  for (const world of [solid, gas, newWorld('desert', 3)]) {
+  for (const world of [solid, gas, newWorld('desert', 3), newWorld('star', 6)]) {
     for (const step of stepsFor(world)) {
       for (const choice of step.choices) {
         if ('count' in choice) {

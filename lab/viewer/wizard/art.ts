@@ -49,7 +49,7 @@ export type GasArt = {
   /** Storm spirals (tag < 100) and their collars (tag 100 + index). */
   storms: Polylines
 }
-export type Art = SolidArt | GasArt
+export type Art = SolidArt | GasArt | { body: 'star' }
 
 class LineSet {
   points: number[] = []
@@ -418,8 +418,9 @@ function* gasArt(b: GasBlueprint): Generator<void, GasArt> {
 }
 
 /** A blueprint's line art in steps of a few milliseconds each. */
-export function artSteps(blueprint: Blueprint): Generator<void, Art> {
-  return blueprint.body === 'solid' ? solidArt(blueprint) : gasArt(blueprint)
+export function* artSteps(blueprint: Blueprint): Generator<void, Art> {
+  if (blueprint.body === 'star') return { body: 'star' }
+  return yield* blueprint.body === 'solid' ? solidArt(blueprint) : gasArt(blueprint)
 }
 /** Run steps to the end. */
 export function finish<T>(steps: Generator<void, T>): T {

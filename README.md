@@ -1,6 +1,6 @@
 # Planetory
 
-Procedural planets for three.js. Customize terrain, oceans, air, weather, moons and rings.
+Procedural planets and stars for three.js. Customize terrain, oceans, air, weather, moons and rings.
 
 **[Builder](https://planetory.ogre.se/lab/planet-viewer.html) · [Lab](https://planetory.ogre.se/lab/planet-viewer.html?kind=continents&seed=7) · [Docs](https://planetory.ogre.se/docs/) · [Examples](https://planetory.ogre.se/docs/examples) · [npm](https://www.npmjs.com/package/planetory)**
 
@@ -16,6 +16,7 @@ Procedural planets for three.js. Customize terrain, oceans, air, weather, moons 
 - **A whole world from a seed.** Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers.
 - **Air and weather.** Atmospheric scattering, clouds that drift and change, storms, lightning and city lights at night.
 - **Giants, moons and rings.** Gas giants with folded bands and storms. Moons and rings cast shadows.
+- **Stars.** Pick a solar, red, white or blue star, then adjust its colour, brightness, glow and rays.
 - **Lives in your scene.** Your renderer, camera, depth buffer and post-processing keep working.
 - **Change it while it runs.** Colours, light, air, clouds, moons and rings change in place.
 - **The planet as data.** Read height, plates and climate, or generate terrain in Node without drawing.
@@ -84,7 +85,7 @@ Using React Three Fiber? The [scene guide](https://planetory.ogre.se/docs/scene#
 
 ## Worlds
 
-A world is a small JSON object: a kind, a seed and optional overrides. The same world always gives the same planet.
+A world is a small JSON object: a kind, a seed and optional overrides. The same description always gives the same world.
 
 ```js
 import { worldFromJson, worldToJson } from 'planetory'
@@ -101,7 +102,9 @@ const saved = worldToJson(world)
 const loaded = worldFromJson(saved)
 ```
 
-Kinds: `continents`, `monsoon`, `steppe`, `islands`, `alien`, `desert`, `ice`, `dark`, `giant`, `ice-giant`, `hot-giant`.
+Kinds: `continents`, `monsoon`, `steppe`, `islands`, `alien`, `desert`, `ice`, `dark`, `giant`, `ice-giant`, `hot-giant`, `star`.
+
+For a self-luminous star, try `{ kind: 'star', seed: 7, style: 'blue' }`. Use `colors.star` for a custom colour. The surface and corona emit light without adding a three.js light to your scene.
 
 `NUMBER_FIELDS` and `COLOR_FIELDS` list every override with its range. The [worlds guide](https://planetory.ogre.se/docs/customize) has the same tables. Invalid input throws `WorldError`, naming the field.
 
