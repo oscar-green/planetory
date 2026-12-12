@@ -358,7 +358,32 @@ const GAS: Partial<Record<StepId, Tech>> = {
   },
 }
 
-/** The technical notes for a step of a solid or gas world; the reveal has none. */
-export function techFor(step: StepId, body: 'solid' | 'gas'): Tech | undefined {
-  return (body === 'gas' ? GAS : SOLID)[step]
+const STAR: Partial<Record<StepId, Tech>> = {
+  seed: {
+    techniques: [
+      ['Seeded noise', 'The seed picks a repeatable starting point in a three-dimensional field of random values.'],
+      ['Domain warping', 'Broad currents bend the pattern of smaller cells across the surface.'],
+      ['Granulation', 'The shader combines several scales of bright and dark cells to suggest hot plasma rising and cooling.'],
+    ],
+  },
+  light: {
+    intro: 'The star shines from every angle as it rotates.',
+    techniques: [
+      AXIS,
+      ['Limb darkening', 'The shader deepens the colour where the viewing ray grazes the surface.'],
+      ['Corona', 'A transparent shell adds light in plumes that fade with distance from the edge.'],
+    ],
+  },
+  layers: {
+    intro: 'The surface and corona share the same colour and clock.',
+    techniques: [
+      ['Emission', 'The surface supplies its own light, so there is no day or night side.'],
+      ['Depth testing', 'The opaque star hides the far side of the glowing shell behind it.'],
+      ['Bloom', 'On medium and high quality, bright pixels spread a little light into their surroundings.'],
+    ],
+  },
+}
+
+export function techFor(step: StepId, body: 'solid' | 'gas' | 'star'): Tech | undefined {
+  return { star: STAR, gas: GAS, solid: SOLID }[body][step]
 }

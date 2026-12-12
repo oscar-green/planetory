@@ -220,7 +220,7 @@ export function layerNumbers(id: LayerId, p: Prepared | undefined, world: WorldD
       case 'weather':
         return [`cloud cover ${pct(b.weather.cloudCover)}`, `storminess ${b.weather.storminess.toFixed(2)}`]
     }
-  } else {
+  } else if (b.body === 'gas') {
     switch (id) {
       case 'bands':
         return [`${b.bands} bands`, `contrast ${b.contrast.toFixed(2)}`]
@@ -239,6 +239,10 @@ export function layerNumbers(id: LayerId, p: Prepared | undefined, world: WorldD
 }
 
 export function createWizard(root: HTMLElement, editor: EditorBridge) {
+  const layerTitle = (id: LayerId, short = false) => {
+    if (address?.world.kind === 'star') return id === 'seed' ? 'Body type' : short ? 'Starlight' : 'Starlight and rotation'
+    return (short ? SHORT_TITLES : LONG_TITLES)[id]
+  }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const still = () => reduced.matches
 
@@ -251,7 +255,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   const skipButton = button('Skip to lab', 'next', () => leave(), {
     class: 'wz-skip',
     'aria-label': 'Skip to lab',
-    title: 'Open this planet in the lab now',
+    title: 'Open this world in the lab now',
   })
   const head = el(
     'header',
@@ -550,7 +554,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     shownKey = key
     if (first) metrics.firstData ??= performance.now() - metrics.opened
     const body = prepared.fields?.body
-    if (body && !warmed.has(body)) {
+    if (body && body !== 'star' && !warmed.has(body)) {
       warmed.add(body)
       warmMorph(morpher, prepared.fields!, () => Boolean(morph))
     }
@@ -1134,7 +1138,13 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (next)
       nav.append(
         button(
-          step.id === 'seed' ? 'Next' : next.id === 'reveal' ? 'Roll up the planet' : `Next: ${next.short}`,
+          step.id === 'seed'
+            ? 'Next'
+            : next.id === 'reveal'
+              ? world.kind === 'star'
+                ? 'Reveal the star'
+                : 'Roll up the planet'
+              : `Next: ${next.short}`,
           'next',
           () => go(next.id),
           {
@@ -1179,8 +1189,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       styleDialog.close()
   }
   /**
-   * The card is one size on every step, the tallest any step of a solid or a
-   * gas world needs, so its title and buttons never move. A phone caps it at
+   * The card is one size on every step, the tallest any step of any
+   * kind needs, so its title and buttons never move. A phone caps it at
    * a share of the screen and the body scrolls inside.
    */
   let cardSize = { key: '', height: 0 }
@@ -1199,10 +1209,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       const probe = el('section', { class: 'wz-card wz-probe', 'aria-hidden': 'true' })
       controls.append(probe)
       const world = address.world
-      const body = worldKind(world.kind)!.body
-      const other = choose(world, 'kind', WORLD_KINDS.find(kind => kind.body !== body)!.id)
+      const worlds = new Map([[worldKind(world.kind)!.body, world]])
+      for (const kind of WORLD_KINDS) if (!worlds.has(kind.body)) worlds.set(kind.body, choose(world, 'kind', kind.id))
       let height = 0
-      for (const w of [world, other])
+      for (const w of worlds.values())
         stepsFor(w).forEach((step, k, list) => {
           if (step.id === 'reveal') return
           fillCard(probe, list, k, w, phone, false)
@@ -1260,8 +1270,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         type: 'button',
         class: 'wz-hit',
         'data-layer': id,
-        'aria-label': `${String(k + 1).padStart(2, '0')} ${LONG_TITLES[id]}: open this step`,
-        title: LONG_TITLES[id],
+        'aria-label': `${String(k + 1).padStart(2, '0')} ${layerTitle(id)}: open this step`,
+        title: layerTitle(id),
       })
       if (id === address?.step) b.setAttribute('aria-current', 'step')
       b.onclick = () => {
@@ -1600,7 +1610,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       const numbers = layerNumbers(id, drawn, world)
       const y = g.free.y + 18
       badge(c, 22, y, active + 1, ACC, alpha, keep)
-      label(c, LONG_TITLES[id].toUpperCase(), 36, y, ACC, alpha, 'left', '600 11px ui-monospace, "SF Mono", Menlo, monospace')
+      label(c, layerTitle(id).toUpperCase(), 36, y, ACC, alpha, 'left', '600 11px ui-monospace, "SF Mono", Menlo, monospace')
       label(c, numbers.join(' · '), 36, y + 17, INK, alpha * 0.72, 'left', '10px ui-monospace, "SF Mono", Menlo, monospace')
       const [leader] = reach > 0 ? placeLeaders([{ index: active, id, y: y + 30, x: Math.min(g.free.w - 30, base.cx) }], drawn, map, 0) : []
       if (leader) drawLeader(c, shrink(leader), ACC, alpha)
@@ -1662,7 +1672,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         c.stroke()
       }
       badge(c, base.legendX + 9, row.y, k + 1, colour, a, keep)
-      label(c, LONG_TITLES[row.id], base.legendX + 26, row.y, colour, a, 'left', `${on ? 600 : 500} 13px system-ui, sans-serif`)
+      label(c, layerTitle(row.id), base.legendX + 26, row.y, colour, a, 'left', `${on ? 600 : 500} 13px system-ui, sans-serif`)
       if (!reached) continue
       layerNumbers(row.id, drawn, world).forEach((line, j) =>
         label(c, line, base.legendX + 26, row.y + 17 + j * 14, INK, a * 0.75, 'left', '10.5px ui-monospace, "SF Mono", Menlo, monospace'),
@@ -1768,7 +1778,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     const n = String(k + 1).padStart(2, '0')
     if (g.phone) {
       // Phones: number and one word, left of the sheet's near corner.
-      label(c, `${n} ${SHORT_TITLES[id].toUpperCase()}`, 10, y - 4, ink, a * 0.9, 'left', `600 ${mono}`)
+      label(c, `${n} ${layerTitle(id, true).toUpperCase()}`, 10, y - 4, ink, a * 0.9, 'left', `600 ${mono}`)
       return
     }
     c.strokeStyle = rgba(INK, a * 0.35)
@@ -1777,7 +1787,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     c.moveTo(x - 6, y)
     c.lineTo(x - 6 - 12 * typed, y)
     c.stroke()
-    label(c, `${n}  ${LONG_TITLES[id].toUpperCase()}`, x - 24, y - 7, ink, a * 0.95, 'right', `600 ${mono}`)
+    label(c, `${n}  ${layerTitle(id).toUpperCase()}`, x - 24, y - 7, ink, a * 0.95, 'right', `600 ${mono}`)
     label(c, numbers[0] ?? '', x - 24, y + 8, ink, a * 0.55, 'right', '10px ui-monospace, "SF Mono", Menlo, monospace')
   }
   function drawSheets(now: number, g: ReturnType<typeof geometry>) {

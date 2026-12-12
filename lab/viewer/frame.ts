@@ -102,7 +102,7 @@ post({ loaded: true })
 
 /** The night framing lights the planet from behind; every other framing keeps the world's sun. */
 function shown(message: FrameMessage): WorldDescription {
-  return message.view === 'night' ? { ...message.world, sunAzimuth: 160, sunElevation: 8 } : message.world
+  return message.view === 'night' && message.world.kind !== 'star' ? { ...message.world, sunAzimuth: 160, sunElevation: 8 } : message.world
 }
 
 /** What the frame shows, for checks: built moons and ring bands. */

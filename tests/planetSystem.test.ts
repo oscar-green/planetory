@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { moonLayout, PLANET_MOON_SALT, seededRandom } from '../src/companions.js'
 import { isGasBody } from '../src/generator/body.js'
 import {
+  appliesTo,
   COLOR_FIELDS,
   createBlueprint,
   createPlanetSystem,
@@ -153,8 +154,7 @@ test('every kind and starting style resolves to a body of its kind, deterministi
       assert.equal(isGasBody(a.body), kind.body === 'gas', `${kind.id}/${style.id}`)
       assert.deepEqual(a.body, b.body)
       assert.notDeepEqual(resolveWorld({ ...description, seed: 12 }).body, a.body)
-      for (const field of NUMBER_FIELDS)
-        if (field.applies === kind.body || field.applies === 'any') assert.ok(Number.isFinite(a.defaults[field.key]))
+      for (const field of NUMBER_FIELDS) if (appliesTo(field, kind.id)) assert.ok(Number.isFinite(a.defaults[field.key]))
     }
 })
 
@@ -163,14 +163,9 @@ test('every default value is a valid override, so a reset never fails to import'
     for (const style of kind.styles) {
       const resolved = resolveWorld(newWorld(kind.id, 5, style.id))
       const numbers = Object.fromEntries(
-        NUMBER_FIELDS.filter(f => f.applies === kind.body || f.applies === 'any').map(f => [
-          f.key,
-          Math.min(f.max, Math.max(f.min, resolved.defaults[f.key])),
-        ]),
+        NUMBER_FIELDS.filter(f => appliesTo(f, kind.id)).map(f => [f.key, Math.min(f.max, Math.max(f.min, resolved.defaults[f.key]))]),
       )
-      const colors = Object.fromEntries(
-        COLOR_FIELDS.filter(f => f.applies === kind.body || f.applies === 'any').map(f => [f.key, resolved.defaults.colors[f.key]]),
-      )
+      const colors = Object.fromEntries(COLOR_FIELDS.filter(f => appliesTo(f, kind.id)).map(f => [f.key, resolved.defaults.colors[f.key]]))
       assert.doesNotThrow(() => parseWorld({ ...newWorld(kind.id, 5, style.id), ...numbers, colors }), `${kind.id}/${style.id}`)
     }
 })
@@ -178,8 +173,7 @@ test('every default value is a valid override, so a reset never fails to import'
 test('generator colours reach the body palette; shader colours reach the style', () => {
   const plain = resolveWorld(newWorld('continents', 7))
   const painted = resolveWorld(world({ colors: { forest: '#ff0000', snow: '#00ff00', lava: '#0000ff', clouds: '#ff8800' } }))
-  assert.ok(!isGasBody(painted.body) && !isGasBody(plain.body))
-  if (isGasBody(painted.body) || isGasBody(plain.body)) return
+  assert.ok('terrain' in painted.body && 'terrain' in plain.body)
   assert.equal(painted.body.palette.forest, '#ff0000')
   assert.equal(painted.body.palette.snow, '#00ff00')
   assert.equal(painted.body.palette.grass, plain.body.palette.grass)
@@ -188,7 +182,7 @@ test('generator colours reach the body palette; shader colours reach the style',
   const giant = resolveWorld(world({ colors: { band2: '#123456' } }, 'giant'))
   assert.ok(isGasBody(giant.body) && giant.body.palette[1] === '#123456')
   const sea = resolveWorld(world({ seaLevel: 0.7 }))
-  assert.ok(!isGasBody(sea.body) && sea.body.terrain.sea === 0.7)
+  assert.ok('terrain' in sea.body && sea.body.terrain.sea === 0.7)
 })
 
 function stubRenderer() {

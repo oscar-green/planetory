@@ -1,4 +1,4 @@
-import { isGasBody, planetBodyKey, type PlanetBody } from './generator/body.js'
+import { isStarBody, isGasBody, planetBodyKey, type PlanetBody } from './generator/body.js'
 import { resolveWorld } from './resolve.js'
 import type { WorldDescription } from './world.js'
 import { airOptics, airOpticsKey, type PlanetAir } from './surface/airTables.js'
@@ -80,6 +80,7 @@ export function preloadPlanet(
   cancel(): void
 } {
   const { body, style } = resolveWorld(world, options.body)
+  if (isStarBody(body)) return { ready: Promise.resolve(), cancel() {} }
   const request = acquirePlanetPixels(body, isGasBody(body) ? undefined : style.air)
   const ready = request.data.then(() => {})
   void ready.catch(() => {})

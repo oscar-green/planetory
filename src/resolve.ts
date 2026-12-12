@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { createPlanetBody, isGasBody, parsePlanetBody, type PlanetBody } from './generator/body.js'
+import { createPlanetBody, isStarBody, type StarBody, isGasBody, parsePlanetBody, type PlanetBody } from './generator/body.js'
 import { parsePlanetDefinition, type PlanetDefinition } from './generator/definition.js'
 import { parseGasGiant, seededGasStorms, type GasGiantDefinition } from './generator/gasDefinition.js'
 import { plateCount } from './generator/tectonic.js'
@@ -17,7 +17,7 @@ export const DAY_SECONDS = 2400
 /** Everything a planet system is built from, resolved from a description. */
 export type ResolvedWorld = Readonly<{
   world: WorldDescription
-  body: PlanetBody
+  body: PlanetBody | StarBody
   style: PlanetStyle
   /** Colours that are only uniforms or companions, in linear light. */
   clouds: Rgb
@@ -63,9 +63,10 @@ const pick = (seed: number, label: string, [min, max]: readonly [number, number]
   Math.round((min + ((max - min) * seedFor(seed, `world-v1:${label}`)) / 4294967296) * 10000) / 10000
 
 /** The world's body before overrides of colour or climate. */
-function baseBody(world: WorldDescription): PlanetBody {
+function baseBody(world: WorldDescription): PlanetBody | StarBody {
   const kind = worldKind(world.kind)!,
     style = kindStyle(kind, world.style)
+  if (kind.body === 'star') return { kind: 'star', seed: world.seed, radius: 1, ...style.star! }
   const id = `${kind.id}-${world.seed}`
   if (kind.body === 'gas') return createPlanetBody({ id, seed: world.seed, gas: style.palette })
   const base = createPlanetBody({ id, seed: world.seed, family: kind.family }) as PlanetDefinition
@@ -88,8 +89,15 @@ const BAND_COLORS = ['band1', 'band2', 'band3', 'band4', 'storm'] as const
 const SHADER_COLORS = { shallows: [0.1, 0.62, 0.6], tar: [0.055, 0.036, 0.02], cities: [1, 0.55, 0.2], lava: [1, 0.32, 0.06] } as const
 const MOON_TINT: Rgb = [0.66, 0.66, 0.66]
 
-function applyBody(base: PlanetBody, world: WorldDescription): PlanetBody {
+function applyBody(base: PlanetBody | StarBody, world: WorldDescription): PlanetBody | StarBody {
   const colors = world.colors ?? {}
+  if (isStarBody(base))
+    return {
+      ...base,
+      color: colors.star ?? base.color,
+      intensity: world.intensity ?? base.intensity,
+      corona: world.corona ?? base.corona,
+    }
   if (isGasBody(base)) {
     const palette = BAND_COLORS.map((key, index) => colors[key] ?? base.palette[index]) as unknown as GasGiantDefinition['palette']
     return parseGasGiant({
@@ -112,7 +120,7 @@ function applyBody(base: PlanetBody, world: WorldDescription): PlanetBody {
 
 /**
  * Resolve a world and its look. An optional saved body supplies geography, ignoring
- * world generator overrides; palette colours still apply. Solid/gas mismatches throw WorldError.
+ * world generator overrides; palette colours still apply. A mismatched body or a saved planet supplied for a star throws WorldError.
  * Pass a body alone for its family's or gas palette's plain look and default companions.
  */
 export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: PlanetBody): ResolvedWorld {
@@ -132,11 +140,12 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
   )
   const kind = worldKind(world.kind)!,
     kindDefault = kindStyle(kind, world.style)
-  if (validated && isGasBody(validated) !== (kind.body === 'gas')) throw new WorldError(`body type contradicts kind "${world.kind}"`)
+  if (validated && kind.body !== (isGasBody(validated) ? 'gas' : 'solid'))
+    throw new WorldError(`body type contradicts kind "${world.kind}"`)
   const base = validated ?? baseBody(world)
   const body = applyBody(base, validated ? { kind: world.kind, seed: world.seed, colors: world.colors } : world)
-  const plain = bodyOnly ? defaultPlanetStyle(base) : styleFor(base, kindDefault),
-    dressed = bodyOnly ? defaultPlanetStyle(body) : styleFor(body, kindDefault)
+  const plain = bodyOnly && !isStarBody(base) ? defaultPlanetStyle(base) : styleFor(base, kindDefault),
+    dressed = bodyOnly && !isStarBody(body) ? defaultPlanetStyle(body) : styleFor(body, kindDefault)
   const colors = world.colors ?? {}
   const style: PlanetStyle = {
     look: {
@@ -164,7 +173,7 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     air: {
       ...dressed.air,
       density: world.airDensity ?? dressed.air.density,
-      scatter: colors.air && !isGasBody(body) ? peak(linearFromHex(colors.air)) : dressed.air.scatter,
+      scatter: colors.air ? peak(linearFromHex(colors.air)) : dressed.air.scatter,
     },
     gas: {
       turbulence: world.streaks ?? dressed.gas.turbulence,
@@ -184,7 +193,8 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
   const azimuth = THREE.MathUtils.degToRad(world.sunAzimuth ?? 70),
     elevation = THREE.MathUtils.degToRad(world.sunElevation ?? 12)
   const defaultColors = {} as Record<ColorKey, string>
-  if (isGasBody(base)) BAND_COLORS.forEach((key, index) => (defaultColors[key] = base.palette[index]))
+  if (isStarBody(base)) defaultColors.star = base.color
+  else if (isGasBody(base)) BAND_COLORS.forEach((key, index) => (defaultColors[key] = base.palette[index]))
   else {
     for (const key of LAND_COLORS) defaultColors[key] = base.palette[key]
     for (const [key, value] of Object.entries(SHADER_COLORS)) defaultColors[key as ColorKey] = hexFromLinear(value)
@@ -194,10 +204,10 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
   defaultColors.sun = '#ffffff'
   defaultColors.moons = hexFromLinear(MOON_TINT)
   const defaults = {
-    seaLevel: isGasBody(base) ? 0 : base.terrain.sea,
-    warmth: isGasBody(base) ? 0 : base.climate.warmth,
-    moisture: isGasBody(base) ? 0 : base.climate.wetness,
-    cloudCover: isGasBody(base) ? 0 : base.clouds.coverage,
+    seaLevel: 'terrain' in base ? base.terrain.sea : 0,
+    warmth: 'terrain' in base ? base.climate.warmth : 0,
+    moisture: 'terrain' in base ? base.climate.wetness : 0,
+    cloudCover: 'terrain' in base ? base.clouds.coverage : 0,
     storms: plain.look.storminess,
     weatherChange: plain.look.weatherChange,
     ice: dressed.look.glacial,
@@ -210,20 +220,22 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     lava: plain.night.lava,
     lightning: plain.night.lightning,
     shallowGlow: plain.night.shallowsStrength,
-    bands: isGasBody(base) ? base.bands : 0,
-    turbulence: isGasBody(base) ? base.turbulence : 0,
-    contrast: isGasBody(base) ? base.contrast : 0,
-    plates: isGasBody(base) ? 0 : plateCount(base),
-    stormCount: isGasBody(base) ? base.storms.length : 0,
+    bands: 'bands' in base ? base.bands : 0,
+    turbulence: 'bands' in base ? base.turbulence : 0,
+    contrast: 'bands' in base ? base.contrast : 0,
+    plates: 'terrain' in base ? plateCount(base) : 0,
+    stormCount: 'bands' in base ? base.storms.length : 0,
     streaks: plain.gas.turbulence,
     haze: plain.gas.ice,
     glow: plain.gas.thermal,
+    intensity: isStarBody(base) ? base.intensity : 1,
+    corona: isStarBody(base) ? base.corona : 1,
     axisTilt: defaultTilt,
     spin: 1,
     sunAzimuth: 70,
     sunElevation: 12,
     ambient: 1,
-    moons: kind.body === 'gas' ? 2 : 1,
+    moons: kind.body === 'star' ? 0 : kind.body === 'gas' ? 2 : 1,
     moonSize: 1,
     moonDistance: 1,
     colors: defaultColors,

@@ -1,6 +1,6 @@
 # Describe a world
 
-A world is a flat JSON object: a kind, a seed and optional overrides. `{ kind: 'islands', seed: 42 }` is a whole world. The same world always gives the same planet, on every quality.
+A world is a flat JSON object: a kind, a seed and optional overrides. `{ kind: 'islands', seed: 42 }` is a whole world. The same description gives the same world on every quality.
 
 [Run islands and the ringed giant](../examples/customize/index.html).
 
@@ -45,15 +45,33 @@ export const giant = {
 | `giant` | gas | `teal`, `violet`, `emerald` | Gas giant with storms and folded bands. |
 | `ice-giant` | gas | `blue`, `slate` | Soft, hazy gas giant with faint bands. |
 | `hot-giant` | gas | `burgundy` | Gas giant glowing on its night side. |
+| `star` | star | `solar`, `red`, `white`, `blue` | A glowing surface of churning plasma surrounded by a luminous corona. |
 <!-- /table -->
 
 Set `style` to pick one: `{ kind: 'islands', seed: 42, style: 'stormy' }`. The first style is the default. `changeKind(world, kind)` keeps the seed and drops overrides the new kind does not take.
 
 Seeds are whole numbers from 0 to 4294967295.
 
+## Stars
+
+Start with `solar`, `red`, `white` or `blue`. The seed sets the surface pattern. Rotation and plasma motion follow your clock.
+
+```js
+const star = { kind: 'star', seed: 7, style: 'blue' }
+const system = createPlanetSystem(renderer, star)
+await system.ready
+system.apply({ ...star, colors: { star: '#ff7099' }, intensity: 1.2, corona: 0.8 })
+```
+
+The colour tints both the surface and its surrounding plasma. Set `corona` to zero for a bare disc. Set `intensity` to zero to turn off all emission.
+
+Stars have no day or night side, moons or rings. Their shader runs without terrain or weather workers. Save the world description to recreate a star. The `options.body` argument is for saved planets.
+
 ## Number fields
 
 Every field is optional. Leave one out and the kind, style and seed decide it. `resolveWorld(world).defaults` holds the values they chose.
+
+In these tables, `planet` covers both solid and gas planets. `any` includes stars too.
 
 "Live" fields apply to a running system without a rebuild. See [live changes](editing.md).
 
@@ -71,7 +89,7 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `desert` | solid | 0 to 1 | yes | Dry land as canyons, sand seas and salt flats. |
 | `vegetation` | solid | 0 to 1 | yes | How much of the biome map shows plant cover. |
 | `dust` | solid | 0 to 1 | yes | Drifting dust over dry land. |
-| `airDensity` | any | 0 to 2.5 | yes | Thickness of the atmosphere and strength of its glow. Set to 0 for no atmospheric glow. |
+| `airDensity` | planet | 0 to 2.5 | yes | Thickness of the atmosphere and strength of its glow. Set to 0 for no atmospheric glow. |
 | `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
 | `cityClustering` | solid | 0 to 1 | yes | Low spreads city light across towns and countryside; high packs it into dense cities. |
 | `lava` | solid | 0 to 1 | yes | Volcanoes feeding lava rivers and crusted molten seas; black basalt by day. |
@@ -84,14 +102,16 @@ Every field is optional. Leave one out and the kind, style and seed decide it. `
 | `streaks` | gas | 0 to 1 | yes | Thin streaks and curls along the bands. |
 | `haze` | gas | 0 to 1 | yes | Ice-giant haze that softens the bands. |
 | `glow` | gas | 0 to 1 | yes | Heat glow on the night side. |
+| `intensity` | star | 0 to 4 | yes | Light emitted by the surface and its corona. |
+| `corona` | star | 0 to 3 | yes | Strength of the glowing plasma around the star. |
 | `axisTilt` | any | 0 to 90° | yes | Tilt of the spin axis; rings and moons follow it. |
 | `spin` | any | 0 to 20 | yes | Turns per day; 1 is one turn every 40 minutes of clock time. |
-| `sunAzimuth` | any | -180 to 180° | yes | Where the sun stands around the planet, in world space: 0° is +z, 90° is +x. |
-| `sunElevation` | any | -80 to 80° | yes | How far the sun stands above (+y) or below the horizontal. |
-| `ambient` | any | 0 to 3 | yes | Starlight and skyglow on the night side, moons and rings; 0 leaves the night black but for its own lights. |
-| `moons` | any | 0 to 4, whole | yes | Number of moons; their size and orbit follow the seed. |
-| `moonSize` | any | 0.25 to 4 | yes | Multiplies every moon’s seeded size. |
-| `moonDistance` | any | 0.5 to 3 | yes | Multiplies every moon’s seeded orbit radius; farther moons orbit more slowly. |
+| `sunAzimuth` | planet | -180 to 180° | yes | Where the sun stands around the planet, in world space: 0° is +z, 90° is +x. |
+| `sunElevation` | planet | -80 to 80° | yes | How far the sun stands above (+y) or below the horizontal. |
+| `ambient` | planet | 0 to 3 | yes | Starlight and skyglow on the night side, moons and rings; 0 leaves the night black but for its own lights. |
+| `moons` | planet | 0 to 4, whole | yes | Number of moons; their size and orbit follow the seed. |
+| `moonSize` | planet | 0.25 to 4 | yes | Multiplies every moon’s seeded size. |
+| `moonDistance` | planet | 0.5 to 3 | yes | Multiplies every moon’s seeded orbit radius; farther moons orbit more slowly. |
 <!-- /table -->
 
 `plates` and `stormCount` keep the seed's own plates and storms in order, and add or drop from the end. `liquid` is `'water'` or `'tar'`.
@@ -107,7 +127,8 @@ Colours go in `colors` as six-digit sRGB hex, such as `'#13677e'`. Do not conver
 | --- | --- | --- |
 | solid | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle`, `ocean`, `shallows`, `tar`, `air`, `clouds`, `cities`, `lava` |  |
 | gas | `band1`, `band2`, `band3`, `band4`, `storm` |  |
-| any | `sun`, `moons` |  |
+| star | `star` |  |
+| planet | `sun`, `moons` |  |
 <!-- /table -->
 
 The same data is exported as `COLOR_FIELDS`.

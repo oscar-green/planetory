@@ -5,8 +5,23 @@ import type { GasPalette } from '../config/gasGiants.js'
 
 /** A resolved solid or gas definition; narrow with `isGasBody`. */
 export type PlanetBody = PlanetDefinition | GasGiantDefinition
+/** A self-luminous surface. Its seed drives the shader directly, without generator maps. */
+export type StarBody = Readonly<{
+  kind: 'star'
+  seed: number
+  radius: number
+  color: string
+  intensity: number
+  corona: number
+}>
+
+/** Narrow a resolved world body to a self-luminous star. */
+export function isStarBody(body: PlanetBody | StarBody): body is StarBody {
+  return 'kind' in body && body.kind === 'star'
+}
+
 /** Narrow a resolved body to a gas definition. */
-export const isGasBody = (body: PlanetBody): body is GasGiantDefinition => 'kind' in body && body.kind === 'gas-giant'
+export const isGasBody = (body: PlanetBody | StarBody): body is GasGiantDefinition => 'kind' in body && body.kind === 'gas-giant'
 /** Validate either a solid or a gas definition according to its kind discriminator. */
 export function parsePlanetBody(value: unknown): PlanetBody {
   return value && typeof value === 'object' && 'kind' in value ? parseGasGiant(value) : parsePlanetDefinition(value)

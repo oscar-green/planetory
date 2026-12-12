@@ -268,6 +268,7 @@ export class Blender {
   private gas: GasFields = { body: 'gas', brightness: new Float32Array(COAST_W * COAST_H), levels: [0, 0, 0, 0] }
   blend(a: Fields, b: Fields, t: number, needs: Needs): Fields | undefined {
     if (a.body !== b.body) return undefined
+    if (a.body === 'star') return a
     if (a.body === 'solid' && b.body === 'solid') {
       const o = this.solid
       o.span = lerp(a.span, b.span, t)
@@ -367,6 +368,7 @@ export function snapshot(a: Fields, b: Fields | undefined, t: number): Fields {
 }
 /** A standalone copy of fields that may sit in a blender's reused buffers. */
 export function copyFields(f: Fields): Fields {
+  if (f.body === 'star') return f
   if (f.body === 'gas')
     return {
       body: 'gas',
@@ -496,6 +498,7 @@ export class Morpher {
   private sea = new Int8Array(GRID_W * GRID_H)
   trace(f: Fields, needs: Needs): TracedLines {
     const out: TracedLines = {}
+    if (f.body === 'star') return out
     if (f.body === 'gas') {
       if (needs.bands) {
         const b = new LineBuffer()

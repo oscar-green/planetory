@@ -42,10 +42,10 @@ const BIOMES: readonly [
 
 ## Blueprint
 
-A solid or gas blueprint. Check `body` before accessing body-specific layers.
+A solid, gas or star blueprint. Check `body` before accessing body-specific layers.
 
 ```ts
-type Blueprint = SolidBlueprint | GasBlueprint;
+type Blueprint = SolidBlueprint | GasBlueprint | StarBlueprint;
 ```
 
 ## blueprintBuffers
@@ -84,10 +84,10 @@ type BlueprintMoon = {
 
 ## BlueprintPreview
 
-A coarse solid preview or a full gas blueprint. Solid previews omit drainage and weather.
+A coarse solid preview or a full gas or star blueprint. Solid previews omit drainage and weather.
 
 ```ts
-type BlueprintPreview = SolidPreview | GasBlueprint;
+type BlueprintPreview = SolidPreview | GasBlueprint | StarBlueprint;
 ```
 
 ## BlueprintRing
@@ -144,7 +144,7 @@ type BoundaryKind = 'convergent' | 'divergent' | 'transform';
 
 ## CELESTIAL_EMITTER_LAYER
 
-Layer index for intentional bloom emitters in system.scene (currently atmosphere limbs). Also read by system.render's bloom. Emitters retain layer 0. Hosts may enable additional layers; use system.planet and system.moons as opaque bloom occluders.
+Layer index for intentional bloom emitters in system.scene (atmosphere limbs, stars and their coronas). Also read by system.render's bloom. Emitters retain layer 0. Hosts may enable additional layers; use system.planet and system.moons as opaque bloom occluders.
 
 ```ts
 const CELESTIAL_EMITTER_LAYER = 3
@@ -210,7 +210,7 @@ function createBlueprint(input: WorldDescription, options?: {
 
 ## createBlueprintPreview
 
-A first look at a solid world in about a third of the time of `createBlueprint`: plates and climate exactly as the blueprint has them, the elevation only on their 256 x 128 grid (`height`), and no coastline, drainage or weather. Gas worlds are quick to build whole, so their preview is the full blueprint.
+A first look at a solid world in about a third of the time of `createBlueprint`: plates and climate exactly as the blueprint has them, the elevation only on their 256 x 128 grid (`height`), and no coastline, drainage or weather. Gas worlds and stars are quick to build whole, so their preview is the full blueprint.
 
 ```ts
 function createBlueprintPreview(input: WorldDescription): BlueprintPreview;
@@ -218,7 +218,7 @@ function createBlueprintPreview(input: WorldDescription): BlueprintPreview;
 
 ## createPlanetSystem
 
-One planet with its air, clouds, moons and rings, lit by its own sun, built from a world description on a caller's renderer. Pass options.body to pin saved geography under that world's look, or pass a body as the second argument for its plain family/palette look. The caller owns the camera and the clock. Await `ready`, then each frame call `update(camera, seconds)` followed by either `render(camera)` or your own `renderer.render` of a scene that contains `system.scene`. Call `dispose()` when done.
+A self-luminous star or a planet with its air, clouds, moons and rings, built from a world description on a caller's renderer. Pass options.body to pin saved geography under that world's look, or pass a body as the second argument for its plain family/palette look. The caller owns the camera and the clock. Await `ready`, then each frame call `update(camera, seconds)` followed by either `render(camera)` or your own `renderer.render` of a scene that contains `system.scene`. Call `dispose()` when done.
 
 ```ts
 function createPlanetSystem(renderer: THREE.WebGLRenderer, world: WorldDescription | PlanetBody, options?: PlanetSystemOptions): PlanetSystem;
@@ -252,6 +252,14 @@ type GasBlueprint = Common & {
     storms: BlueprintStorm[];
     wind: BlueprintWind;
 };
+```
+
+## isStarBody
+
+Narrow a resolved world body to a self-luminous star.
+
+```ts
+function isStarBody(body: PlanetBody | StarBody): body is StarBody;
 ```
 
 ## KindId
@@ -337,7 +345,7 @@ type PlanetoryOptions = {
 
 ## PlanetSystem
 
-What createPlanetSystem returns: the three.js objects of one planet and the calls that drive it.
+What createPlanetSystem returns: the three.js objects of one world and the calls that drive it.
 
 ```ts
 type PlanetSystem = {
@@ -406,7 +414,7 @@ Everything a planet system is built from, resolved from a description.
 ```ts
 type ResolvedWorld = Readonly<{
     world: WorldDescription;
-    body: PlanetBody;
+    body: PlanetBody | StarBody;
     style: PlanetStyle;
     clouds: Rgb;
     sun: Rgb;
@@ -433,7 +441,7 @@ type ResolvedWorld = Readonly<{
 
 ## resolveWorld
 
-Resolve a world and its look. An optional saved body supplies geography, ignoring world generator overrides; palette colours still apply. Solid/gas mismatches throw WorldError. Pass a body alone for its family's or gas palette's plain look and default companions.
+Resolve a world and its look. An optional saved body supplies geography, ignoring world generator overrides; palette colours still apply. A mismatched body or a saved planet supplied for a star throws WorldError. Pass a body alone for its family's or gas palette's plain look and default companions.
 
 ```ts
 function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: PlanetBody): ResolvedWorld;
@@ -547,6 +555,31 @@ type SolidPreview = Common & {
 };
 ```
 
+## StarBlueprint
+
+The resolved emission of a star, with its placement and spin.
+
+```ts
+type StarBlueprint = Common & {
+    body: 'star';
+} & Pick<StarBody, 'color' | 'intensity' | 'corona'>;
+```
+
+## StarBody
+
+A self-luminous surface. Its seed drives the shader directly, without generator maps.
+
+```ts
+type StarBody = Readonly<{
+    kind: 'star';
+    seed: number;
+    radius: number;
+    color: string;
+    intensity: number;
+    corona: number;
+}>;
+```
+
 ## SurfaceQuality
 
 The three renderer tiers: low, medium and high. Canonical geography is identical on every tier.
@@ -638,7 +671,7 @@ type WorldKind = Readonly<{
     id: KindId;
     label: string;
     description: string;
-    body: 'solid' | 'gas';
+    body: 'solid' | 'gas' | 'star';
     family?: PlanetFamily;
     styles: readonly KindStyle[];
 }>;

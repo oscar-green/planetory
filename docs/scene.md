@@ -27,7 +27,7 @@ host.draw = () => renderer.render(scene, camera)
 
 ## Two ways to draw
 
-- `renderer.render(yourScene, camera)`: the planet among your objects, without stars or bloom. Your scene provides the background.
+- `renderer.render(yourScene, camera)`: the planet among your objects, without the background sky or bloom. Your scene provides the background.
 - `system.render(camera)`: the system alone, with stars and bloom. It clears the canvas, so it is not an overlay.
 
 Call `system.update(camera, seconds)` before either.
@@ -40,6 +40,8 @@ Call `system.update(camera, seconds)` before either.
 - Ring radii are multiples of the planet radius. World angles are degrees.
 
 ## Light
+
+A world with `kind: 'star'` emits its own colour, even with `sky: false`. Its corona draws in your scene on every quality. To light another Planetory world, point its `sun` vector toward the star and set its `colors.sun` to the desired tint. Add your own three.js light for other meshes.
 
 The planet, its moons and ring are lit by one sun, and by nothing else. The system adds no lights to your scene, and your lights, environment and fog do not reach it.
 
@@ -115,7 +117,7 @@ await system.ready
 
 ## Your own bloom
 
-`CELESTIAL_EMITTER_LAYER` marks the objects that should glow. Currently that is the atmosphere at the limb, not every bright pixel. They stay on layer 0 too, so they draw as usual.
+`CELESTIAL_EMITTER_LAYER` marks the objects that should glow. These include the atmosphere at the limb, stellar surfaces and coronas. They stay on layer 0 too, so they draw as usual.
 
 ```js
 import { CELESTIAL_EMITTER_LAYER } from 'planetory'

@@ -7,6 +7,7 @@ import {
   MAX_RING_BANDS,
   newWorld,
   NUMBER_FIELDS,
+  parseWorld,
   resolveWorld,
   RING_LIMITS,
   WORLD_KINDS,
@@ -331,7 +332,11 @@ const GAS_SUBJECTS: readonly Subject[] = [
     parameters: ['exposure'],
   },
 ]
-const subjects = () => (worldKind(state.world.kind)!.body === 'solid' ? SOLID_SUBJECTS : GAS_SUBJECTS)
+const STAR_SUBJECTS: readonly Subject[] = [
+  SOLID_SUBJECTS[0],
+  { id: 'star', title: 'Star', icon: 'star', numbers: ['intensity', 'corona'], colours: ['star'], features: [] },
+]
+const subjects = () => ({ solid: SOLID_SUBJECTS, gas: GAS_SUBJECTS, star: STAR_SUBJECTS })[worldKind(state.world.kind)!.body]
 const subjectParameters = (s: Subject) =>
   LOOK_PARAMETERS.filter(p => (s.features as readonly string[]).includes(p.feature) || s.parameters?.includes(p.id))
 
@@ -708,10 +713,17 @@ function worldControls(s: Subject) {
     kinds,
     el('p', { class: 'help kind-help', text: kind.description }),
     seedRow,
+    ...(kind.body === 'star'
+      ? [
+          subheading('Star style'),
+          segmented('Star style', kind.styles, state.world.style ?? kind.styles[0].id, (style, source) => {
+            setWorld(parseWorld({ ...state.world, style, colors: undefined }), source, true)
+          }),
+        ]
+      : []),
     subheading('Rotation'),
     ...numberRows(s.numbers),
-    subheading('Renderer', 'Every subject’s Detail switches at once.'),
-    switches,
+    ...(kind.body === 'star' ? [] : [subheading('Renderer', 'Every subject’s Detail switches at once.'), switches]),
     ...s.features.map(featureCard),
   ]
 }
@@ -1057,7 +1069,9 @@ function renderTransport() {
       'camera',
       'camera',
       'Camera',
-      (Object.keys(FRAMINGS) as Framing[]).map(id => ({ id, label: FRAMINGS[id].label })),
+      (Object.keys(FRAMINGS) as Framing[])
+        .filter(id => state.world.kind !== 'star' || (id !== 'night' && id !== 'moon'))
+        .map(id => ({ id, label: FRAMINGS[id].label })),
       state.view,
       id => {
         state.view = id
@@ -1084,6 +1098,7 @@ function renderTransport() {
 }
 
 function renderControls() {
+  if (state.world.kind === 'star' && (state.view === 'night' || state.view === 'moon')) state.view = 'globe'
   const scroll = controls.scrollTop,
     focused = document.activeElement?.id
   resolved = resolveWorld(state.world)

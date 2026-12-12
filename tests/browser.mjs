@@ -1,3 +1,4 @@
+import { checkStars } from './stars.mjs'
 import { checkLabDrag } from './planetLabDrag.mjs'
 import { checkLabLayout } from './planetLabLayout.mjs'
 import { checkPlanetPreparation } from './planetPreparation.mjs'
@@ -20,6 +21,7 @@ const gpu = args.includes('--gpu')
 const repeat = args.includes('--repeat') ? Number(option('--repeat')) : 1
 const checks = {
   wizard,
+  stars: checkStars,
   editor,
   land,
   zoom: checkViewerZoom,

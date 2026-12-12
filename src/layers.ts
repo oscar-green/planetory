@@ -3,7 +3,7 @@
  * their ordinary draw; these bits just add them to the small glow buffer.
  */
 /**
- * Layer index for intentional bloom emitters in system.scene (currently atmosphere limbs).
+ * Layer index for intentional bloom emitters in system.scene (atmosphere limbs, stars and their coronas).
  * Also read by system.render's bloom. Emitters retain layer 0. Hosts may enable
  * additional layers; use system.planet and system.moons as opaque bloom occluders.
  */

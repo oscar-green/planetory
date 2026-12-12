@@ -148,6 +148,7 @@ export function preparationKey(s: Settings): string {
   const parsed = parseWorld(s.world)
   const world: Record<string, unknown> = { ...parsed }
   for (const key of LIVE_NUMBERS) delete world[key]
+  if (world.kind === 'star') delete world.style
   delete world.rings
   const colors = Object.entries(parsed.colors ?? {})
   // The frame builds the colour-uniform program up front, so every live colour stays live.

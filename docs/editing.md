@@ -22,8 +22,8 @@ export async function change(host, next) {
 
 ## Live or rebuild
 
-- Live: spin, tilt, sun position, moons, rings, the strength fields, air density, gas band contrast, and every colour. The [field tables](customize.md#number-fields) mark each one.
-- Rebuild: seed, kind, style, liquid, climate and plates. Also `quality` and `sky`, which are options, not world fields.
+- Live: spin, tilt, sun position, moons, rings, the strength fields, air density, gas band contrast, star style, intensity, corona and every colour. The [field tables](customize.md#number-fields) mark each one.
+- Rebuild: seed, kind, planet style, liquid, climate and plates. Also `quality` and `sky`, which are options, not world fields.
 
 A new atmosphere colour or air density takes effect after about 0.2 s, once a worker has built its scattering tables. The old air stays on screen until then. If the request fails, the old air remains and a later edit can retry.
 

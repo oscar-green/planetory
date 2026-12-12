@@ -4,7 +4,7 @@
  */
 
 // Bodies.
-export { createPlanetBody, isGasBody, parsePlanetBody, type PlanetBody } from './body.js'
+export { createPlanetBody, isGasBody, isStarBody, parsePlanetBody, type PlanetBody, type StarBody } from './body.js'
 export type { PlanetDefinition } from './definition.js'
 export type { GasGiantDefinition } from './gasDefinition.js'
 export { PLANET_FAMILIES, type PlanetFamily } from '../config/planetClimates.js'

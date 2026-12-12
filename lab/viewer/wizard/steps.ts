@@ -193,6 +193,22 @@ const FINAL: Step[] = [
 ]
 
 export function stepsFor(world: WorldDescription): Step[] {
+  if (world.kind === 'star')
+    return [
+      { ...SOLID[0], title: 'Body type', short: 'Body type' },
+      {
+        ...AXIS,
+        title: 'Starlight and rotation',
+        text: 'The star emits light across its whole surface. Adjust the brightness, the glow around its edge and the tilt of its axis.',
+        choices: [
+          { id: 'intensity', label: 'Brightness', options: relative('Dim', 'Bright') },
+          { id: 'corona', label: 'Corona', options: relative('None', 'Strong') },
+          TILT,
+        ],
+      },
+      { ...FINAL[0], text: 'Choose a sheet to change the star’s style, glow or rotation.' },
+      { ...FINAL[1], title: 'The star', short: 'Star', text: 'See the star and its corona in motion.' },
+    ]
   return [...(worldKind(world.kind)!.body === 'gas' ? GAS : SOLID), ...FINAL]
 }
 /** The layer steps only, in build order. */
@@ -214,6 +230,8 @@ const RELATIVE: Record<string, Relative> = {
   bands: { key: 'bands', by: 7 },
   contrast: { key: 'contrast', by: 0.3 },
   turbulence: { key: 'turbulence', by: 0, lower: 0.12, higher: 0.95 },
+  intensity: { key: 'intensity', by: 0, lower: 0.45, higher: 2 },
+  corona: { key: 'corona', by: 0, lower: 0, higher: 2 },
   tilt: { key: 'axisTilt', by: 0, lower: 2, higher: 48 },
 }
 /** Glacier ice levels; the kind's default is whichever it equals, if any. */
@@ -286,6 +304,7 @@ export function choose(world: WorldDescription, choiceId: string, optionId: stri
   const next = structuredClone(world) as Record<string, unknown>
   if (choiceId === 'kind') return changeKindKeepingSeed(world, optionId as KindId)
   if (choiceId === 'style') {
+    if (world.kind === 'star') delete next.colors
     const first = worldKind(world.kind)!.styles[0].id
     if (optionId === first) delete next.style
     else next.style = optionId

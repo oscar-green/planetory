@@ -810,6 +810,7 @@ function drawWater(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: 
 /** Terminator, night hatching, slope hachures and summit shadows near the terminator. */
 function drawLight(ctx: CanvasRenderingContext2D, p: Prepared, m: Mapper, look: Look) {
   stroke(ctx, m, GRATICULE, { a: look.a, w: 1.6, c: look.c, prog: look.prog, tag: t => t === 3 })
+  if (p.blueprint.body === 'star') return
   look = { ...look, a: look.a * 0.45, c: INK }
   const sun = m.sun
   const term = new Builder()
@@ -1399,7 +1400,7 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
       age: o.neutral ? 3 : age,
     }
   }
-  const lightOn = reached('light')
+  const lightOn = reached('light') && p?.blueprint.body !== 'star'
   if (wanted('orbit') && p) drawOrbits(ctx, p, m, lookOf('orbit'), 'back')
   const keep = o.keep ?? 1
   if (d && part !== 'focus') {
@@ -1410,6 +1411,25 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, p: Prepared | undefined
     g.addColorStop(1, rgba('20,20,21', o.alpha * keep))
     ctx.fillStyle = g
     ctx.fill()
+    if (p?.blueprint.body === 'star') {
+      const b = p.blueprint
+      const glow = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r * 1.35)
+      glow.addColorStop(0, b.color)
+      glow.addColorStop(0.74, b.color + '55')
+      glow.addColorStop(
+        0.741,
+        b.color +
+          Math.round(Math.min(b.corona, 3) * 70)
+            .toString(16)
+            .padStart(2, '0'),
+      )
+      glow.addColorStop(1, b.color + '00')
+      ctx.save()
+      ctx.globalAlpha = o.alpha * keep * Math.min(0.85, b.intensity * 0.42)
+      ctx.fillStyle = glow
+      ctx.fillRect(d.x - 1.35 * d.r, d.y - 1.35 * d.r, d.r * 2.7, d.r * 2.7)
+      ctx.restore()
+    }
   }
   LIT = lightOn ? m.sun : null
   for (const id of order) if (id !== 'orbit' && id !== 'air' && wanted(id)) drawLayer(ctx, id, p, m, lookOf(id))
@@ -1567,7 +1587,7 @@ function limbSection(ctx: CanvasRenderingContext2D, p: Prepared, m: GlobeMap, o:
       ctx.lineWidth = 0.8
       ctx.stroke(tops)
     }
-  } else if (reached('bands')) {
+  } else if (b.body === 'gas' && reached('bands')) {
     const line = new Path2D()
     for (let s = 0; s <= N; s++) {
       const th = a0 + ((a1 - a0) * s) / N

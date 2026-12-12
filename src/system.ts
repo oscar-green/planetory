@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { isGasBody, type PlanetBody } from './generator/body.js'
+import { isStarBody, isGasBody, type PlanetBody } from './generator/body.js'
 import { acquirePlanetPixels } from './preload.js'
 import { lookMultiplier } from './surface/lookTuning.js'
+import { createStarView } from './surface/star.js'
 import { createSurfaceView, type SurfaceQuality } from './surface/view.js'
 import { updateColours, type PlanetStyle } from './surface/style.js'
 import { seedFor } from './generator/noise.js'
@@ -49,7 +50,7 @@ export type PlanetSystemOptions = {
   companionPlane?: THREE.Vector3
   /** Analytic companion shadows and material patches. Defaults to true; false gives moons and rings stock materials lit by the host. */
   shadows?: boolean
-  /** Background stars in `render`. On unless false. Stars are never part of `scene`. */
+  /** Background stars in `render`. On unless false. Background stars are never part of `scene`. */
   sky?: boolean
   /**
    * A direction toward your own sun, in world space. The system reads it on
@@ -63,6 +64,7 @@ export type PlanetSystemOptions = {
 function preparationKey(input: WorldDescription): string {
   const world = { ...parseWorld(input) }
   for (const field of NUMBER_FIELDS) if (field.live) delete world[field.key]
+  if (world.kind === 'star') delete world.style
   delete world.rings
   world.colors = Object.fromEntries(
     Object.entries(world.colors ?? {}).filter(([key]) => !COLOR_FIELDS.find(field => field.key === key)!.live),
@@ -73,6 +75,7 @@ function preparationKey(input: WorldDescription): string {
 /** Development tuning multipliers that change what the generator is asked for. */
 function tuned(resolved: ResolvedWorld): ResolvedWorld {
   const body = resolved.body
+  if (isStarBody(body)) return resolved
   const tunedBody: PlanetBody = isGasBody(body)
     ? { ...body, contrast: Math.min(1.5, Math.max(0.5, body.contrast * lookMultiplier('gasContrast'))) }
     : { ...body, clouds: { ...body.clouds, coverage: Math.min(1, body.clouds.coverage * lookMultiplier('cloudCover')) } }
@@ -120,17 +123,17 @@ function tuneGrade(uniforms: Record<string, THREE.IUniform>) {
   if (uniforms.uGradeExtra) uniforms.uGradeExtra.value.x *= lookMultiplier('coldShadow')
 }
 
-/** What createPlanetSystem returns: the three.js objects of one planet and the calls that drive it. */
+/** What createPlanetSystem returns: the three.js objects of one world and the calls that drive it. */
 export type PlanetSystem = {
   /**
-   * The planet with its air, moons and ring, centred on its own origin. Add it
+   * The star or planet and its surroundings, centred on its own origin. Add it
    * to your scene, then move, turn and scale it like any object; keep the scale
-   * the same on every axis. It holds no lights and no stars.
+   * the same on every axis. It holds no lights or background sky.
    */
   scene: THREE.Scene
   /** Opaque globe and bloom occluder. Hosts may enable additional render layers on it. */
   planet: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
-  /** The planet's radius in `scene`'s own units, before any scale you give it. */
+  /** The body's radius in `scene`'s own units, before any scale you give it. */
   radius: number
   /** Opaque moon meshes and bloom occluders; hosts may enable additional render layers. Setting visible=false also disables their analytic shadows on the next update. */
   readonly moons: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>[]
@@ -155,7 +158,7 @@ export type PlanetSystem = {
   /** Pose and light the system for a camera and a clock time in seconds. Call before every draw. */
   update(camera: THREE.Camera, time: number): void
   /**
-   * Draw the system alone: stars, the planet and a bloom of its air. Clears its
+   * Draw the system alone with a background sky and bloom. Clears its
    * destination, so it is not an overlay. To mix in your own objects, add
    * `scene` to your scene and render that instead.
    */
@@ -165,7 +168,7 @@ export type PlanetSystem = {
 }
 
 /**
- * One planet with its air, clouds, moons and rings, lit by its own sun, built
+ * A self-luminous star or a planet with its air, clouds, moons and rings, built
  * from a world description on a caller's renderer. Pass options.body to pin saved
  * geography under that world's look, or pass a body as the second argument for
  * its plain family/palette look. The caller owns the camera and the clock.
@@ -196,12 +199,15 @@ export function createPlanetSystem(
   // Shown by `render`; a scene inside another scene has no background.
   scene.background = new THREE.Color(0x020203)
   const shadows = createVicinityShadows()
-  const view = createSurfaceView(
-    PLANET_RADIUS,
-    body,
-    { uniforms: shadows, declarations: VICINITY_SHADOW_GLSL, enabled: options.shadows !== false },
-    { quality, style: resolved.style },
-  )
+  const view = isStarBody(body)
+    ? createStarView(PLANET_RADIUS, body)
+    : createSurfaceView(
+        PLANET_RADIUS,
+        body,
+        { uniforms: shadows, declarations: VICINITY_SHADOW_GLSL, enabled: options.shadows !== false },
+        { quality, style: resolved.style },
+      )
+  const surface = view.kind === 'planet' ? view : undefined
   const planet = view.mesh
   planet.rotation.order = 'ZXY'
   const uniforms = (planet.material as THREE.ShaderMaterial).uniforms
@@ -314,7 +320,7 @@ export function createPlanetSystem(
       const version = contextVersion
       try {
         // Weather and gas flow are prepared for the host's first clock time.
-        await view.prepare(renderer, initialTime * lookMultiplier('weatherSpeed'))
+        await surface?.prepare(renderer, initialTime * lookMultiplier('weatherSpeed'))
       } catch (error) {
         if (version === contextVersion && !gl.isContextLost()) throw error
         continue
@@ -323,19 +329,21 @@ export function createPlanetSystem(
     }
   }
 
-  const request = acquirePlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
+  const request = isStarBody(body) ? undefined : acquirePlanetPixels(body, isGasBody(body) ? undefined : resolved.style.air)
   // Programs, targets and bakes that need no worker pixels run while the worker works.
   const preparing = Promise.resolve().then(prepareView)
   void preparing.catch(() => {})
   // Nothing is installed after failed generation: stop work that waits for it.
-  void request.data.catch(error => {
+  void request?.data.catch(error => {
     lifetime.abort(error)
-    view.cancelPreparation?.()
+    surface?.cancelPreparation?.()
   })
-  const installed = request.data.then(async data => {
+  const installed = Promise.resolve(request?.data).then(async data => {
     signal.throwIfAborted()
-    view.install(data)
-    await prepareLookMaps(planet, body, data, signal)
+    if (data && surface && !isStarBody(body)) {
+      surface.install(data)
+      await prepareLookMaps(planet, body, data, signal)
+    }
     // Compile every shader off the main thread, then draw once out of sight, before the first
     // real draw. Three otherwise waits inside that draw for the surface program to link and for
     // the driver to build its pipeline, which blocks the page for a second or more.
@@ -353,7 +361,7 @@ export function createPlanetSystem(
       // The context can be lost during the worker wait, scene compile or draw-ahead fence.
       if (!interrupted()) {
         try {
-          view.upload(renderer)
+          surface?.upload(renderer)
           planet.visible = true
           await Promise.all([scene, ...(sky ? [sky.object] : [])].map(object => compileForTarget(renderer, null, object, ahead, scene)))
           if (!cancelled()) await drawAhead(renderer, scene, ahead, cancelled)
@@ -400,7 +408,8 @@ export function createPlanetSystem(
       // Keep the turn at the last drawn time, so a new spin speed does not jump the surface around.
       resolved = { ...after, spinPhase: before.spinPhase + lastTime * (before.spinRate - after.spinRate) }
       liveUniforms(uniforms, resolved.style)
-      view.restyle(after.body, after.style)
+      if (view.kind === 'star' && isStarBody(after.body)) view.restyle(after.body)
+      else if (surface && !isStarBody(after.body)) surface.restyle(after.body, after.style)
       buildCompanions()
       glow.invalidate()
     },
@@ -408,6 +417,11 @@ export function createPlanetSystem(
       lastTime = time
       if (options.orientation) planet.quaternion.copy(options.orientation).normalize()
       else planet.rotation.set(resolved.axisTilt, resolved.spinPhase + time * resolved.spinRate, resolved.axisLongitude)
+      if (view.kind === 'star') {
+        scene.updateWorldMatrix(true, true)
+        view.update(time)
+        return
+      }
       equator.rotation.set(resolved.axisTilt, 0, resolved.axisLongitude)
       if (options.companionPlane) {
         const normal = offset.copy(options.companionPlane)
@@ -474,7 +488,7 @@ export function createPlanetSystem(
     dispose() {
       if (disposal) return disposal
       lifetime.abort(new Error('Planet preparation cancelled'))
-      request.cancel()
+      request?.cancel()
       disposeCompanions()
       sky?.dispose()
       glow.dispose()
