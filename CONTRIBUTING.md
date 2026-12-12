@@ -1,6 +1,6 @@
 # Contributing
 
-Design notes for the renderer and the lab are in [internals/](internals/renderer.md).
+Start with the [renderer design](internals/renderer.md) and the [December rendering review](internals/rendering-review-2026-12.md#december-12-results). The review records the zoom experiments, GPU measurements and how to repeat the 120 Hz Lab comparison.
 
 ## Setup
 

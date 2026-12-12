@@ -4,6 +4,20 @@ A review of every rendering algorithm on 2026-12-11, followed by six experiments
 This file records what was found, what went in, what was left out and why, so the experiment branches can be deleted.
 How the renderer works today is in [renderer.md](renderer.md).
 
+## December 12 results
+
+- [Zoom detail](#zoom-experiments) in `f209d7c` fades ridges and cloud lighting in with projected pixel size. It also corrects the north slope and smooths transitions between noise scales.
+- [Rivers, forests and giant storms](#rivers-forests-and-giant-storms) in `c7c2770` and `c55d255` improve drainage, banks, vegetation and rotating storm interiors. Land map version 7 refreshes cosmetic data once. Keep canonical geography and placement stable.
+- [Frame cost](#120-hz-lab-investigation) in `055672f`, `d39a46c` and `8a4f9a1` fell by about 25% in GPU timer comparisons at 4× and 8× on the M5 Max. The 4× scene dropped from 19 draws to four. These changes keep the default sampling density.
+
+### What to check next
+
+The [80% density Lab view](../docs/quality.md#compare-close-ups-in-the-lab) received positive visual feedback. The original M1 report was about 80 fps when zoomed in. Sustained 120 Hz on that machine remains unverified. The lighter view uses `p.skyDensity=0.8` on high, multiplying the usual 0.9 source pixels per CSS pixel by 0.8 to give 0.72. The temporal history stays at native resolution. There is no automatic density adjustment.
+
+Run `yarn lab` and compare the two links in the quality guide with the tab in front. Record the device, browser, viewport, pixel ratio, FPS and frame p95 during playback, drag and zoom. At 120 Hz a missed refresh can stretch an 8.33 ms interval to 16.67 ms. Check the river junction at 4×, the moving storm eye on giant seed 7 and the transition across the horizon. If a fixed setting still misses budget, compare adaptive density against both fixed settings before changing defaults. Watch for flicker during resizing and lost detail in motion.
+
+The December 12 run passed 177 unit tests, lint and the build. Isolated Chromium checks covered live edits, clock history, moon tracking, a gas giant swap, both density settings and the hosting fixture. The full Playwright editor suite still needs a rerun on a host where Chrome can launch. Both local Chrome and the cached Chromium process aborted before the suite started.
+
 ## Summary
 
 | Experiment                               | Outcome                                 | Where                               |

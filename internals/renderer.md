@@ -1,5 +1,7 @@
 # Renderer ownership
 
+For measurements and comparison scenes, see the [December rendering review](rendering-review-2026-12.md#december-12-results).
+
 ## Geography and presentation
 
 Every planet has a resolved versioned definition. All quality settings use the
@@ -356,6 +358,12 @@ as much. Uncapped on an M-series Mac the sky costs about 1.1 ms of GPU per frame
 0.55 ms for the half refresh, which shades only half its pixels a frame.
 `planetOff=temporal` restores the half refresh for comparison.
 
+For orthographic close-ups, [planetCoversSky](../src/sky.ts) checks that the
+opaque planet covers all four canvas corners. When it does, the system skips
+the star field, its full-size depth pass and the limb bloom chain. The surface
+still shades the air over the ground. Perspective views, extra bloom emitters
+and views with any visible horizon keep the full path.
+
 ## Preparation and ownership
 
 A loader reuses one idle surface worker. Nested helpers split terrain and horizon
@@ -408,6 +416,12 @@ old system stays drawn and untouched until the next one's `ready`; a newer build
 number cancels it; failure keeps the old one. Changing construction settings
 still prepares a new frame behind the visible one. Edits wait 120 ms after the
 last input, so a moving slider starts one build, not one per event.
+
+The Lab compares the effective world in each message with the last one applied.
+Only a world change needs `apply`. Calling it on a clock tick or camera move
+clears the temporal history every frame. The Lab defaults to high and the
+package defaults to medium. The [density comparison](../docs/quality.md#compare-close-ups-in-the-lab)
+uses a Lab URL parameter and leaves saved worlds unchanged.
 
 ## Blueprint authoring
 
