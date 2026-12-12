@@ -163,10 +163,11 @@ vec4 sampleLandWater(vec2 uv) {
 #ifdef PLANET_CRAGS
 /** Split broad slopes into crags. Sum the rotated bands before forming
  * ridges so a finer band breaks up an existing crest. The footprint changes
- * amplitude only. The gradient includes the frequency of each band. */
-vec3 cragSlope(vec3 n, float footprint) {
+ * amplitude only. Return the unshaped noise for vegetation and the slope
+ * of the ridges for lighting, sharing the same samples. */
+vec4 cragDetail(vec3 n, float footprint) {
   const float base=285.0;
-  if(footprint*base>=0.36) return vec3(0.0);
+  if(footprint*base>=0.36) return vec4(0.0);
   // Bend the lattice with a coarser, fixed field to hide straight cell rows.
   vec3 p=n+vec3(0.003,-0.002,0.004)*terrainNoise(n*157.0+uCloudSeed);
   float frequency=base,weight=1.0;
@@ -182,7 +183,7 @@ vec3 cragSlope(vec3 n, float footprint) {
     frequency*=2.13;
   }
   // Slope of -sqrt(x*x+epsilon), in units of the first band.
-  return -rock.yzw*rock.x*inversesqrt(rock.x*rock.x+0.028)/base;
+  return vec4(rock.x,-rock.yzw*rock.x*inversesqrt(rock.x*rock.x+0.028)/base);
 }
 #endif
 

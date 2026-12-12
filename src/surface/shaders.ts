@@ -250,6 +250,20 @@ ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     float peakSnow=smoothstep(snowLine,snowLine+0.06,altitude+detail*0.05)*(1.0-biome.a);
     float iceRelief=hills.x*0.6+mountains*0.35+steep*0.8;
 #endif
+#ifdef PLANET_CRAGS
+    vec4 crag=cragDetail(n,surfaceFootprint);
+    float outcrop=mountains*smoothstep(0.01,0.18,steep);
+    float rockiness=mix(0.005,0.017,outcrop)*(1.0-uDesert*(1.0-smoothstep(0.07,0.17,altitude)));
+    landRelief+=crag.yzw*rockiness;
+    // Open glades in forest and break up the grassland below. Let the
+    // world's grass palette show through, with snow and beaches laid last.
+    float growth=uVegetation*(1.0-biome.a)*(1.0-snowfield)*smoothstep(0.21,0.53,field.g);
+    float glade=smoothstep(0.21,0.66,crag.x*0.52+0.38*biomeFine+hills.x*0.22);
+    float forest=growth*smoothstep(0.46,0.74,field.g+biomeFine*0.12);
+    float closeUp=1.0-smoothstep(0.00055,0.00125,surfaceFootprint);
+    land=mix(land,uBiomePalette[4],0.105*glade*forest*closeUp);
+    land*=1.0+closeUp*(crag.x*mix(0.052,0.224,growth)+0.3*growth*(detail-0.5));
+#endif
     land=mix(land,uSnow,peakSnow);
     // Sand beaches on a thin band above the waterline, where it is not icy. The
     // band has a fixed height profile, box-filtered over the land part of the
@@ -257,11 +271,6 @@ ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     float beach=beachCover(altitude,beachFootprint)*(1.0-biome.a)*(1.0-uTar)*shoreVariation;
     land=mix(land,uSand,beach*0.7);
     landIce=glacierSurface(land,n,max(snowfield,peakSnow),iceRelief,1.0,surfaceFootprint);
-#ifdef PLANET_CRAGS
-    float outcrop=mountains*smoothstep(0.01,0.18,steep);
-    float rockiness=mix(0.005,0.017,outcrop)*(1.0-uDesert*(1.0-smoothstep(0.07,0.17,altitude)));
-    landRelief+=cragSlope(n,surfaceFootprint)*rockiness;
-#endif
 #ifdef PLANET_RIVERS
     landIce.rgb=drainageSurface(landIce.rgb,n,uv,landWater,altitude,max(max(snowfield,peakSnow),biome.a),
       uDesert*max(smoothstep(0.32,0.12,field.g),1.0-uVegetation),surfaceFootprint,landWet,landRelief);

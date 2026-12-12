@@ -12,7 +12,12 @@ export { LOOK_PARAMETERS } from '../../dist/surface/lookTuning.js'
  */
 export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: string; label: string; description: string }>[] = [
   { id: 'erosion', group: 'Terrain', label: 'Carved mountain ranges', description: 'Downhill gullies, bare rock and snowy ridges.' },
-  { id: 'crags', group: 'Terrain', label: 'Close-up rock relief', description: 'Finer ridges appear as you zoom in on medium and high.' },
+  {
+    id: 'crags',
+    group: 'Terrain',
+    label: 'Close-up ground detail',
+    description: 'Finer ridges and forest clearings appear as you zoom in on medium and high.',
+  },
   { id: 'rivers', group: 'Terrain', label: 'Rivers and lakes', description: 'Drainage, valley floors, wetlands and inland water.' },
   {
     id: 'relief',

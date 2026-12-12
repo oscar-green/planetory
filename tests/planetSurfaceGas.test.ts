@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'vitest'
 import { DataUtils } from 'three'
+import { gasFlowClock, gasFlowUniforms } from '../src/surface/gasFlow.js'
 import { GAS_PALETTES, type GasPalette } from '../src/config/gasGiants.js'
 import { createGasGiant, decodeGasGiant, parseGasGiant, serializeGasGiant } from '../src/generator/gasDefinition.js'
 import { createGasMapBuilder, createGasSampler, gasAppearanceKey, gasWeatherAt, generateGasMap } from '../src/generator/gasAppearance.js'
@@ -21,6 +22,23 @@ test('gas worlds are reproducible, immutable resolved non-surface definitions', 
   assert.ok(Object.isFrozen(a) && Object.isFrozen(a.palette) && Object.isFrozen(a.storms[0]))
   assert.notDeepEqual(make(), createGasGiant({ id: 'gas-fixture', seed: 17820, palette: 'lagoon' }))
 })
+
+test('asymmetric storm filaments rotate continuously across half and full turns', () => {
+  const uniforms = gasFlowUniforms(make())
+  const period = Math.abs(uniforms.uGasFlowStormPeriod.value[0])
+  const position = (time: number) => {
+    gasFlowClock(uniforms, time)
+    const angle = uniforms.uGasFlowStormTurn.value[0]
+    return [Math.cos(angle), Math.sin(angle)]
+  }
+  assert.ok(position(period / 2)[0] < -0.999)
+  for (const t of [0, period / 2, period, period * 100000]) {
+    const [x, y] = position(t - 0.001)
+    const [u, v] = position(t + 0.001)
+    assert.ok(Math.hypot(u - x, v - y) < 0.0001)
+  }
+})
+
 test('gas definitions reject corrupt, unsupported and unbounded inputs', () => {
   const a = make()
   for (const bad of [

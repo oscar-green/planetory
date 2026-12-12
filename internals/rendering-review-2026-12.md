@@ -210,12 +210,12 @@ All browser measurements above used Chromium through ANGLE Metal on one Apple M5
 ### What to try next, in order
 
 1. **Cloud shapes from orbit.** Seed 7 shows large smooth white streaks across several solid kinds. Compare wind shear and cloud-top lighting separately in [weatherSim.ts](../src/surface/weatherSim.ts) and [cloudLook.ts](../src/surface/cloudLook.ts). Judge the same storms in motion and at dusk. Keep an eye on the spiral structure the shorter advection experiment lost.
-2. **River patterns at close range.** The seed 7 continents view at 1.6 radii shows parallel channels on the central plain. Inspect the eight-way downhill choices across filled flats in [landMaps.ts](../src/surface/landMaps.ts). Check drainage continuity, river mouths and downstream settlement changes before changing the cached maps.
+2. **River patterns at close range.** The seed 7 continents view at 1.6 radii showed parallel channels on the central plain. See the [river experiment](#rivers-forests-and-giant-storms) below.
 3. **Low-end frame and preparation cost.** Repeat the camera test on mobile and Windows, including slow orbit, rapid clock changes and a fixed orientation with moving weather. Time the fallback mip build on the main thread. If it delays interaction, move that work to the surface worker. Keep the existing default tier until these measurements cover both motion quality and memory.
 
 ## Zoom experiments
 
-Try seed 7 on medium or high, pause the clock and zoom from 1× to 8×. In the development Lab, toggle **Close-up rock relief** and **Close-up cloud light** independently, or append `&off=crags,billows` to an existing world URL. Leave simulated weather and sculpted cloud light enabled for the cloud comparison.
+Try seed 7 on medium or high, pause the clock and zoom from 1× to 8×. In the development Lab, toggle **Close-up ground detail** and **Close-up cloud light** independently, or append `&off=crags,billows` to an existing world URL. Leave simulated weather and sculpted cloud light enabled for the cloud comparison.
 
 - [Rock relief](../src/surface/landDetail.ts) adds two fixed scales on medium and three on high. A broad warp breaks up the grid. Combining the bands before shaping a ridge keeps finer features connected. The effect is strongest on steep mountain flanks and fades across low desert basins. It changes the shading only.
 - [Cloud light](../src/surface/cloudLook.ts) follows the same drifting noise as cloud density. Medium lights a second band and high lights a third. The slopes fade sooner than the density to avoid sparkling. An earlier, stronger version left dark pits in storm tops.
@@ -235,3 +235,17 @@ Compared the complete solid fragment shader against `4851186` on the same prepar
 
 - In two runs, high land close-ups at 4000 pixels radius cost an extra 0.02–0.13 ms per draw by median batch time. High cloudy close-ups ranged from unchanged to +0.16 ms. Medium land added about 0.10 ms.
 - The whole disc at 370 pixels radius varied by −0.01 to +0.06 ms on high and +0.11 to +0.16 ms on medium. The large spread between batches makes the small differences uncertain. These are isolated draw costs on one desktop GPU. Mobile, Windows and frame pacing under load remain unmeasured.
+
+## Rivers, forests and giant storms
+
+December 12 follow-up against `f209d7c`. Compare seed 7 on high. Turn clouds off for continents and zoom to 12× over a river junction. On the giant, watch the eye at 3.5× with the clock running.
+
+- A uniform rise across filled depressions made parallel staircases. [Seeded resistance](../src/surface/landMaps.ts) breaks those up. Count each river cell where the next five steps all point the same way, including overlapping runs. Continents seed 7 went from 4,964 to 813 such cells, with the longest run down from 33 steps to 12. Counts fell by 69–86% across continents 7 and 12, monsoon 7, steppe 41 and desert 7. None of the five showed crossing diagonals. Total runoff on each matched to the nearest unit.
+- Land map version 7 rebuilds the cosmetic cache once. Rivers, valleys and lights along rivers can move. Coastlines and placement data stay fixed. Shading the outside of joined river segments keeps bank highlights out of junctions. Lake interiors get no bank treatment.
+- The [forest clearings](../src/surface/shaders.ts) reuse ridge samples. An independent layer of noise looked like camouflage. The [giant storms](../src/surface/gasFlow.ts) bend filaments around eddies before winding them into a spiral. Winding alone looked like concentric rings. Both effects run on medium and high without extra textures or draw calls.
+
+### GPU cost
+
+Chromium on ANGLE Metal, Apple M5 Max, 1920×1280 sRGB target, orthographic camera, seed 7, no sky, moons, solid cloud layer or compositor. Swapped fragment shaders on the same prepared scene to isolate drawing cost from map generation. Each shader ran six batches of 40 draws after eight warm-ups, alternating order.
+
+Median high-quality GPU time per draw rose from 1.08 to 1.16 ms over the eye (1,450 pixel radius) and from 3.03 to 3.18 ms over the river (4,000 pixel radius). At a 600 pixel radius the giant cost about 0.34 ms either way. These timings cover one desktop GPU. Mobile and Windows still need measurements.

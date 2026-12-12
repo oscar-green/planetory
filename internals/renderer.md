@@ -69,8 +69,11 @@ rest of the way along the retained wind, so nothing pops. Origins blend in
 latitude and unwrapped longitude: gas sheared along a jet sits at longitudes far
 apart in neighbouring texels, and blending chords pulled it off its latitude, a
 zigzag at every shear line that each step mixed in further. Storm spirals turn at
-their own rate. With `gaslive` off time is held at step 0, which is the old single
-bake.
+their own rate. On medium and high, fine filaments turn with each storm. A
+full turn preserves the orientation of asymmetric eddies when the clock wraps.
+Filtering in the storm's own ellipse keeps large spirals visible from orbit
+and fades smaller filaments as they shrink below a pixel. With `gaslive` off
+time is held at step 0, which is the old single bake.
 
 Gas preparation runs before `ready` resolves, in yielded slices of at most eight
 passes: up to two half cycles of steps for the prepared time (100 to 194 passes).
@@ -220,12 +223,14 @@ zone becomes a soft-edged mosaic of both biomes. River corridors, valley and
 gully floors push toward the wetter biome and ridges toward the drier and
 colder one; bare rock keeps narrower, crisper edges. The canonical colour
 still decides the layout (the exact blend is subtracted as before), and the
-palette stays live.
+palette stays live. On medium and high, the same noise used for close-up
+rock slopes also opens patches of grass in moist forests. This fades with
+the projected pixel size and sits below snow and beach colours.
 
 Every renderer feature (`cost`, `ocean`, `orbitsea`, `limbfix`, `air`, `lookdev`, `weather`,
-`cloudlight`, `gassim`, `gasflow`, `gassharp`, `gaslive`, `erosion`, `rivers`, `shadows`, `relief`,
-`ecotones`) is on by
-default; in the lab, `?planetOff=<name>` or `?planetOff=all` compiles it out
+`cloudlight`, `billows`, `gassim`, `gasflow`, `gassharp`, `gaslive`, `erosion`, `crags`, `rivers`,
+`shadows`, `relief`, `ecotones`, `night`, `temporal`) is on by default.
+In the lab, `?planetOff=<name>` or `?planetOff=all` turns it off
 for comparison ([features.ts](../src/surface/features.ts)). The off
 switch keeps the plate geography; it does not restore the retired generator.
 

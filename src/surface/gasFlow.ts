@@ -32,7 +32,7 @@ export function gasFlowUniforms(definition: GasGiantDefinition) {
         const storm = definition.storms[i]
         if (!storm) return 0
         const size = Math.min(1.6, Math.max(0.6, Math.sqrt(storm.width / 0.12)))
-        return (storm.twist < 0 ? -1 : 1) * 600 * (0.7 + 0.6 * random(`storm:${i}`)) * size
+        return (storm.twist < 0 ? -1 : 1) * 1200 * (0.7 + 0.6 * random(`storm:${i}`)) * size
       }),
     },
     // Jet direction at each storm's latitude: its wake trails downstream.
@@ -55,10 +55,10 @@ export function gasFlowClock(uniforms: ReturnType<typeof gasFlowUniforms>, time:
     time / 360 - Math.floor(time / 360),
     0,
   )
-  // Two spiral arms repeat every half turn.
+  // The arms repeat after half a turn, but the turbulence needs the full turn.
   uniforms.uGasFlowStormPeriod.value.forEach((period, i) => {
     const turns = period ? time / Math.abs(period) : 0
-    uniforms.uGasFlowStormTurn.value[i] = Math.sign(period) * (turns - Math.floor(turns)) * Math.PI
+    uniforms.uGasFlowStormTurn.value[i] = Math.sign(period) * (turns - Math.floor(turns)) * TAU
   })
 }
 
@@ -176,6 +176,36 @@ float gfPolar(vec3 n, out float vortex, out float ring) {
   #endif
 }
 
+#ifndef GAS_FLOW_LOW
+// Each storm has its own scale. Filter in the local ellipse so the filaments
+// of large storms survive from orbit, even when the narrow jets fade out.
+float gfStormFold(vec4 core, float turn, float spin, float cell, inout float radius) {
+  if(core.w<=0.0 || cell>=0.24) return 0.0;
+  vec3 seed=uGasFlowSeed.xyz*30.0;
+  float c=cos(turn),s=sin(turn);
+  vec2 local=mat2(c,-s,s,c)*core.xy;
+  // Bend the radius in the spinning frame before winding the dye. Without
+  // this displacement the storm forms concentric, perfectly smooth rings.
+  vec3 z=vec3(local*4.8,core.z)+seed;
+  float billow=terrainNoise(z)-0.5;
+  float curl=terrainNoise(z*2.7+billow*1.1)-0.5;
+  float bend=billow*0.095*(1.0-smoothstep(0.06,0.24,cell))
+            +curl*0.043*(1.0-smoothstep(0.022,0.085,cell));
+  radius+=bend*smoothstep(0.0,0.38,radius);
+  float angle=spin*3.65*log(radius+0.23);
+  c=cos(angle);s=sin(angle);
+  vec3 p=vec3(mat2(c,s,-s,c)*local*3.9,core.z)+seed;
+  float a=terrainNoise(p)-0.5;
+  float b=terrainNoise(p*2.7+a*1.8)-0.5;
+  float d=terrainNoise(p*6.5+b*1.5+a*3.1)-0.5;
+  float fold=a*0.80*(1.0-smoothstep(0.2,0.8,cell*9.0))
+            +b*0.70*(1.0-smoothstep(0.2,0.8,cell*22.0))
+            +d*0.42*(1.0-smoothstep(0.2,0.8,cell*62.0));
+  radius+=fold*0.10*smoothstep(0.12,0.6,radius);
+  return fold;
+}
+#endif
+
 /** Only fine structure is evaluated per pixel; the simulation supplies the bands. */
 vec3 gasFlowDetail(vec3 n, vec3 albedo) {
   vec3 p=n; float stormMask=0.0, eye=0.0, wake=0.0;
@@ -212,15 +242,21 @@ vec3 gasFlowDetail(vec3 n, vec3 albedo) {
   vec2 radial=vec2(dot(core.xy,qx),dot(core.xy,qy))/max(r*(r+0.06),0.00001);
   vec2 gradient=2.0*angular+spin*4.0*radial+2.5*vec2(dFdx(churn),dFdy(churn));
   float spiral=sin(phase)*(1.0-smoothstep(0.4,1.4,abs(gradient.x)+abs(gradient.y)));
+  float cell=max(length(qx),length(qy));
+  float fold=0.0;
+  #ifndef GAS_FLOW_LOW
+  fold=gfStormFold(core,turn,spin,cell,r);
+  #endif
   float inside=(1.0-smoothstep(0.78,1.0,r))*step(0.001,core.w);
-  float rim=exp(-pow((r-0.98)/0.08,2.0))*step(0.001,core.w);
+  float edge=(r-0.98)/0.08;
+  float rim=exp(-edge*edge)*step(0.001,core.w);
   float collar=smoothstep(0.98,1.12,r)*(1.0-smoothstep(1.15,1.48,r))*step(0.001,core.w);
   vec3 stormLab=mix(mix(uGasFlowLab[3],uGasFlowLab[4],0.55),uGasFlowLab[4]+vec3(0.06,0.0,0.0),eye);
-  stormLab.x*=0.93+0.28*spiral*smoothstep(0.05,0.45,r)*(1.0-smoothstep(0.7,0.95,r))+churn*0.4;
+  stormLab.x*=0.93+fold*0.49+0.28*spiral*smoothstep(0.05,0.45,r)*(1.0-smoothstep(0.7,0.95,r))+churn*0.4;
   // Filter the entire storm when its narrow axis is subpixel, including its collar.
-  float stormFade=1.0-smoothstep(0.2,0.8,max(length(dFdx(core.xy)),length(dFdy(core.xy))));
+  float stormFade=1.0-smoothstep(0.2,0.8,cell);
   albedo=mix(albedo,clamp(gfLinear(stormLab),0.0,1.0),inside*${lookLiteral('gasStorm', '0.72')}*stormFade);
-  albedo=mix(albedo,clamp(gfLinear(uGasFlowLab[3]+vec3(0.04,0.0,0.0)),0.0,1.0),collar*0.5*(0.8+churn)*stormFade);
+  albedo=mix(albedo,clamp(gfLinear(uGasFlowLab[3]+vec3(0.04,0.0,0.0)),0.0,1.0),collar*0.5*clamp(0.8+churn+fold*1.2,0.0,2.0)*stormFade);
   return clamp(albedo*(1.0-0.08*rim*stormFade),0.0,1.0);
 }
 `
