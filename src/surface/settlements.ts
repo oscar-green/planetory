@@ -232,7 +232,7 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
   for (let y = 0; y < ch; y++)
     for (let x = 0; x < cw; x++)
       development[y * cw + x] = smoothstep(0.32, 0.68, fbm(direction(x * 8 + 3.5, y * 8 + 3.5), 2.2, seed ^ 0xc171e5, 3))
-  const floors = areas.map(area => 0.14 + 0.5 * (1 - smoothstep(4000, 40000, area)))
+  const floors = areas.map(area => 0.035 + 0.605 * (1 - smoothstep(4000, 40000, area)))
   for (let y = 0; y < gh; y++) {
     const fy = Math.max(0, Math.min(ch - 1.001, (y + 0.5) / 4 - 0.5)),
       y0 = Math.floor(fy),
@@ -248,7 +248,7 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
       const top = development[y0 * cw + xa] * (1 - tx) + development[y0 * cw + xb] * tx,
         bottom = development[(y0 + 1) * cw + xa] * (1 - tx) + development[(y0 + 1) * cw + xb] * tx
       const floor = floors[landmass[i]]
-      habitable[i] *= floor + (1 - floor) * (top + (bottom - top) * ty)
+      habitable[i] *= floor + (1 - floor) * smoothstep(0.18, 0.82, top + (bottom - top) * ty)
     }
   }
   // Hinterland: habitability gathered over a few texels, so places sit in good regions.
@@ -547,13 +547,13 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
     const s = place.size,
       r = radius(s),
       c = cosLat[place.y]
-    const brightness = Math.pow(s, 0.7) * 30
+    const brightness = Math.pow(s, 0.7) * 15
     // Bright core and dimmer suburbs.
-    splat(place.x, place.y, r * 0.35, brightness * 0.35)
-    splat(place.x, place.y, r * 0.8, brightness * 0.4)
+    splat(place.x, place.y, r * 0.19, brightness * 0.18)
+    splat(place.x, place.y, r * 0.7, brightness * 0.2)
     // Irregular lobes and satellite towns, more along the roads that leave the city.
     const directions = roadsFrom.get(place) ?? []
-    const lobes = Math.round(3 + 10 * Math.sqrt(s))
+    const lobes = Math.round(4 + 16 * Math.sqrt(s))
     for (let k = 0; k < lobes; k++) {
       let angle = rand() * Math.PI * 2
       if (directions.length && rand() < 0.7) {
@@ -563,18 +563,44 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
       const far = r * (0.5 + rand() * 1.6)
       for (let t = 1; t <= 3; t++) {
         const d = (far * t) / 3
-        splat(place.x + (Math.cos(angle) * d) / c, place.y + Math.sin(angle) * d, r * (0.28 - t * 0.05), (brightness * 0.12) / (1 + t))
+        splat(
+          place.x + (Math.cos(angle) * d) / c,
+          place.y + Math.sin(angle) * d,
+          0.32 + r * (0.09 - t * 0.017),
+          (brightness * 0.05) / (1 + t),
+        )
       }
       if (rand() < 0.5) {
         const d = r * (1.5 + rand() * 1.8)
-        splat(place.x + (Math.cos(angle) * d) / c, place.y + Math.sin(angle) * d, 0.6, brightness * 0.03)
+        splat(place.x + (Math.cos(angle) * d) / c, place.y + Math.sin(angle) * d, 0.48, brightness * 0.012)
       }
     }
   }
   for (const place of places) {
     if (place.kind === 0) sprawl(place)
-    else splat(place.x + rand() - 0.5, place.y + rand() - 0.5, 0.45 + Math.sqrt(place.size) * 3, Math.pow(place.size, 0.7) * 30)
+    else {
+      const power = Math.pow(place.size, 0.7) * (place.kind === 1 ? 12 : 5)
+      splat(place.x + rand() - 0.5, place.y + rand() - 0.5, 0.38 + Math.sqrt(place.size) * 2, power)
+    }
   }
+  // Development follows the actual bends of busy routes. Short runs of lights
+  // with gaps and a few scattered neighbours give even minor junctions a centre.
+  for (const road of roads.concat(lanes))
+    along(
+      road,
+      () => 0.65 + rand() * 1.8,
+      (x, y, fx, fy) => {
+        const busy = busyness(fx, fy)
+        if (rand() > busy * (0.4 + clustered(direction(x, y)))) return
+        const power = (0.01 + 0.1 * rand() ** 2) * busy
+        splat(fx - 0.5, fy - 0.5, 0.42, power)
+        for (let k = 0; k < 4; k++) {
+          const dx = (normal() * 2.8) / cosLat[y],
+            dy = normal() * 2.8
+          splat(x + dx, y + dy, 0.42, power * rand() * 0.45)
+        }
+      },
+    )
   // A faint rural glow over developed land, which the shader breaks into specks; lights stop at the shore.
   for (let y = 0; y < height; y++) {
     const fy = Math.max(0, Math.min(gh - 1.001, (y + 0.5) / 2 - 0.5)),

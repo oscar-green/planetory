@@ -99,8 +99,8 @@ float lightningFlash(vec3 n, float cloud) {
  * texels around a point are fetched once; density is filtered bilinearly and
  * each texel's road line is evaluated at the point, so roads stay thin when
  * magnified. Magnified light gathers into soft clusters and then point
- * lights, keeping its mean; unresolved roads spread to about a pixel at the
- * same total light, so nothing shimmers.
+ * lights, with local street grids at close range. Unresolved roads spread
+ * to about a pixel as the finer detail fades.
  */
 export const cityLightSampling = /* glsl */ `
 uniform highp sampler2D uSettlements;
@@ -137,44 +137,50 @@ vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
   road*=1.0-0.6*packed;
   float light=density*${(LIGHT_SCALE * 1.8).toFixed(4)};
   if(light+road<=0.001) return vec3(0.0);
-  // Seen close, a metro's core is held below white so its blocks and lights show.
-  light=mix(light,light/(1.0+light/1.5),1.0-smoothstep(0.15,0.6,pixel));
-  // Magnified light gathers into clusters: three levels of a lognormal cascade,
-  // each a smooth lumpy multiplier that averages one, so the mean holds and
-  // every cluster has a bright middle and a soft edge rather than a cut-out.
-  // Sparse light gathers hard into a few places; dense light only ripples.
   vec3 q=n*texelsPerRadian;
-  // About a quarter stays as smooth glow, so clusters keep a halo.
-  float halo=0.25-0.13*packed;
-  float detail=light*(1.0-halo);
-  float gather=mix(10.0,3.5,smoothstep(0.02,1.2,light))*(1.0+0.35*packed);
-  float scale=1.6;
+  // Outlying strips go dark between towns. The busiest routes keep a thin
+  // thread in the gaps, with pools of light where roads enter settlements.
+  float district=mix(terrainNoise(q*0.46+7.7),0.5,smoothstep(0.9,2.0,pixel));
+  road*=0.18+0.8*smoothstep(0.35,0.7,district)+0.65*smoothstep(0.04,0.4,light);
+  // Start at neighbourhood scale so even a distant metro has dark gaps.
+  // Fade each finer band toward its mean as the pixel grows.
+  float gather=mix(7.0,4.6,smoothstep(0.02,1.2,light))*(1.0+0.2*packed);
+  float detail=1.0;
+  float scale=0.9;
   mat3 turn=mat3(1.0);
-  for(int k=0;k<3;k++) {
-    float resolved=1.0-smoothstep(0.3,0.75,pixel*scale);
+  for(int k=0;k<4;k++) {
+    float resolved=1.0-smoothstep(0.32,0.9,pixel*scale);
     if(resolved<=0.0) break;
-    vec3 at=turn*q*scale;
-    float noise=terrainNoise(at+float(k)*17.3)*0.7+terrainNoise(at*2.3-float(k)*5.1)*0.3-0.5;
-    // The noise is near normal with deviation 0.145; subtracting half the variance keeps the mean at one.
+    float noise=terrainNoise(turn*q*scale+float(k)*17.3)-0.5;
     float strength=gather*resolved;
-    detail*=exp(strength*noise-strength*strength*0.0105);
-    scale*=3.0;turn=FORGE_TURN*turn;
+    detail*=exp(strength*noise-strength*strength*0.017);
+    scale*=2.35;turn=FORGE_TURN*turn;
   }
+  // Light accumulates around the arterial roads as well as downtown.
+  // Compress the brightest cores so the districts inside them stay distinct.
+  float base=light/(1.0+light*0.65);
+  // Streets follow two sets of axes, bending and changing orientation
+  // between districts. Break the grid into short lit runs and individual lamps.
 #if PLANET_DETAIL_LAYERS >= 2
-  // Point lights where they are resolved; they average one.
-  float points=1.0-smoothstep(0.25,0.6,pixel*6.0);
-  if(points>0.0) {
-    float spot=terrainNoise(q*6.0+3.3)*0.6+terrainNoise(q*15.0-1.7)*0.4;
-    spot=spot*spot*spot*spot;
-    detail*=mix(1.0,spot*14.0,points*0.8);
+  float blocks=1.0-smoothstep(0.16,0.5,pixel*3.6);
+  if(blocks>0.0) {
+    vec3 at=q*3.6;
+    float bend=terrainNoise(q*1.1+3.1);
+    vec2 gridA=abs(fract(at.xy*vec2(1.13,0.83)+vec2(district,bend)*0.55)-0.5);
+    vec2 gridB=abs(fract((FORGE_TURN*at).xz+vec2(bend,district)*0.85)-0.5);
+    float width=max(0.09,pixel*3.6*0.85);
+    vec2 streets=(1.0-smoothstep(vec2(0.0),vec2(width),vec2(min(gridA.x,gridA.y),min(gridB.x,gridB.y))))/width;
+    float grid=mix(streets.x,streets.y,smoothstep(0.36,0.64,bend))*0.5;
+    float spot=terrainNoise(at*2.7+7.4);
+    detail*=mix(1.0,grid,blocks*0.55)*mix(1.0,spot*spot*spot*5.2,1.0-smoothstep(0.35,0.85,pixel*9.72));
   }
 #endif
-  light=light*halo+detail;
-  light*=land;
-  // Sodium orange outskirts and roads, whiter where light is dense and in some districts.
-  float white=smoothstep(0.55,0.8,terrainNoise(q*1.3+7.7))*0.7;
-  vec3 colour=mix(PLANET_CITY_DIM,PLANET_CITY_BRIGHT,max(smoothstep(0.8,3.0,light),white));
-  return colour*min(light,5.0)+PLANET_CITY_DIM*road*land;
+  float lamps=(base+road*0.42)*detail;
+  float halo=0.17-0.085*packed;
+  float glow=base*halo+road*0.28+1.36*lamps/(0.37+lamps);
+  // Warm sodium in the outskirts, cooler lamps in some districts and dense cores.
+  float white=0.72*smoothstep(0.3,0.78,district)+0.54*smoothstep(0.32,1.4,glow);
+  return mix(PLANET_CITY_DIM,PLANET_CITY_BRIGHT,min(white,1.0))*glow*land;
 }
 `
 

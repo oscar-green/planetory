@@ -28,7 +28,7 @@ import { buildLava } from './lava.js'
  * so gullies, valleys and shadows describe one terrain.
  */
 
-export const LAND_MAPS_VERSION = 7
+export const LAND_MAPS_VERSION = 8
 /** Height of the canonical field in planet radii, as the shader's bump uses it. */
 export const LAND_RELIEF = 0.034
 export const HORIZON_DIRECTIONS = 8
