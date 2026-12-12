@@ -235,7 +235,10 @@ export async function run({ browser, origin, artifacts }) {
     const next = page.locator('.wz-next')
     const bounds = await kinds.boundingBox()
     const styleBounds = await styles.boundingBox()
-    expect(styleBounds.x).toBeGreaterThanOrEqual(bounds.x + bounds.width)
+    expect(styleBounds.y).toBeGreaterThanOrEqual(bounds.y + bounds.height)
+    expect(styleBounds.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(styleBounds.x + styleBounds.width).toBe(bounds.x + bounds.width)
+    expect(styleBounds.y + styleBounds.height).toBeLessThan((await next.boundingBox()).y)
     const tiles = await kinds.getByRole('radio').evaluateAll(nodes =>
       nodes.map(node => {
         const { width, height } = node.getBoundingClientRect()

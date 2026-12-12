@@ -25,7 +25,8 @@
 }
 .wz-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
+  align-items: center;
 }
 .wz-actions button[hidden] {
   display: none;
@@ -34,6 +35,9 @@
   position: relative;
   min-height: 0;
   overflow: hidden;
+  background:
+    radial-gradient(ellipse at 60% 48%, #20232a88, transparent 62%),
+    radial-gradient(#ffffff0e 0.8px, transparent 1px) center / 24px 24px;
 }
 .wz-canvas {
   position: absolute;
@@ -54,9 +58,6 @@
   flex-direction: column;
   gap: 12px;
 }
-.wz-controls.first {
-  width: 524px;
-}
 /* The step card: one height on every step (wizard.ts sets it), its buttons at the bottom. */
 .wz-card {
   flex: none;
@@ -64,10 +65,11 @@
   flex-direction: column;
   width: 372px;
   pointer-events: auto;
-  padding: 18px 20px 18px;
+  padding: 18px 20px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #1b1b1cf2;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: inset 0 1px #ffffff08;
 }
 .wz-card[hidden] {
   display: none;
@@ -94,29 +96,40 @@
   gap: 8px;
   margin: 0 0 8px;
 }
-.wz-top .wz-count {
+.wz-position {
   margin: 0;
-}
-.wz-count {
-  margin: 0 0 8px;
-  color: var(--faint);
+  color: var(--accent);
   font:
-    500 10.5px ui-monospace,
-    'SF Mono',
+    550 11px/1.35 ui-monospace,
     Menlo,
     monospace;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.055em;
   text-transform: uppercase;
 }
+.wz-progress {
+  display: flex;
+  gap: 4px;
+  width: 45%;
+}
+.wz-progress span {
+  flex: 1;
+  height: 3px;
+  background: #404044;
+  border-radius: 2px;
+}
+.wz-progress .filled {
+  background: var(--accent);
+}
 .wz-card h2 {
-  margin: 0 0 4px;
-  font-size: 17px;
+  margin: 0 0 7px;
+  font-size: 21px;
+  letter-spacing: -0.02em;
   font-weight: 600;
 }
 .wz-text {
   margin: 0 0 12px;
   color: var(--muted);
-  line-height: 1.45;
+  line-height: 1.55;
 }
 .wz-choice {
   margin: 10px 0 0;
@@ -125,40 +138,61 @@
 .wz-label {
   display: block;
   margin-bottom: 5px;
-  color: var(--faint);
-  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
 }
 .wz-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
 }
 .wz-options button {
   flex: 1 0 auto;
   min-height: 30px;
   padding: 4px 9px;
-}
-.wz-kind-picker {
-  position: relative;
-}
-.wz-kind-extras {
-  position: absolute;
-  top: 0;
-  left: calc(100% + 32px);
-  width: 140px;
-  padding: 10px;
-  border: 1px solid var(--line);
+  background: #222225;
   border-radius: 8px;
-  background: var(--panel);
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
-.wz-kind-extras:empty {
-  display: none;
+.wz-options button:hover {
+  border-color: #5a5a61;
+  background: var(--hover);
 }
-.wz-kind-extras .wz-choice {
+.wz-options button.selected,
+.wz-tabs button.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #ffda9d;
+}
+.wz-style {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.wz-style .wz-label {
   margin: 0;
 }
-.wz-kind-extras .wz-options {
+.wz-description {
+  margin: 14px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.wz-style .wz-options {
   display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.wz-style button {
+  padding: 4px;
+  min-height: 42px;
+  font-size: 12px;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 .wz-options.kinds {
   display: grid;
@@ -168,13 +202,15 @@
 .wz-options.kinds button {
   flex-direction: column;
   gap: 3px;
-  min-height: 46px;
-  padding: 6px 2px;
+  min-height: 60px;
+  padding: 4px 2px;
+  line-height: 1.25;
+  text-wrap: balance;
   font-size: 11px;
 }
 .wz-options.kinds .icon {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   color: var(--muted);
 }
 .wz-options.kinds button.selected .icon {
@@ -183,11 +219,12 @@
 .wz-nav {
   display: flex;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 14px;
 }
 .wz-nav button {
   flex: 1;
-  min-height: 36px;
+  min-height: 38px;
+  border-radius: 8px;
 }
 .wz-nav .primary {
   flex: 1.6;
@@ -216,8 +253,9 @@
   overflow: hidden;
   pointer-events: auto;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #1b1b1cf2;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: inset 0 1px #ffffff08;
 }
 .wz-tech.closed {
   flex: none;
@@ -234,9 +272,9 @@
   border: 0;
   border-radius: 10px;
   background: none;
-  color: var(--faint);
+  color: var(--muted);
   font:
-    500 10.5px ui-monospace,
+    550 11px ui-monospace,
     'SF Mono',
     Menlo,
     monospace;
@@ -277,13 +315,16 @@
   margin: 0;
 }
 .wz-tech-list dt {
-  margin-top: 10px;
+  margin-top: 12px;
   font-weight: 600;
+}
+.wz-tech-list dt:first-child {
+  margin-top: 4px;
 }
 .wz-tech-list dd {
   margin: 2px 0 0;
   color: var(--muted);
-  line-height: 1.45;
+  line-height: 1.55;
 }
 /* Links to sources and further reading: part of the sentence until hovered. */
 .wz-tech-body a {
@@ -319,6 +360,16 @@
   color: var(--text);
 }
 
+.wizard:not(.wz-phone) {
+  .wz-body > .wz-text {
+    font-size: 14px;
+    margin: 4px 0 18px;
+  }
+  .wz-choice:not(.wz-style) .wz-options:not(.kinds) button,
+  .wz-count button {
+    min-height: 36px;
+  }
+}
 /* Phones: the drawing above, the card below. */
 .wizard.wz-phone {
   .wz-head {
@@ -351,7 +402,24 @@
     width: 100%;
     padding: 14px 16px 16px;
     border-width: 1px 0 0;
-    border-radius: 12px 12px 0 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .wz-options.kinds button {
+    min-height: 64px;
+  }
+  .wz-position {
+    letter-spacing: 0;
+    font-size: 10.5px;
+  }
+  .wz-top {
+    gap: 4px;
+  }
+  .wz-tabs {
+    flex: none;
+  }
+  .wz-tabs button {
+    padding: 4px 8px;
+    min-height: 32px;
   }
   .wz-card h2 {
     display: none;
@@ -364,6 +432,15 @@
   }
   .wz-nav {
     margin-top: 12px;
+  }
+}
+@media (min-width: 600px) and (orientation: portrait) {
+  .wizard.wz-phone .wz-card {
+    padding-inline: max(24px, (100% - 560px)/2);
+  }
+  .wizard.wz-phone .wz-options.kinds button {
+    font-size: 13px;
+    min-height: 72px;
   }
 }
 @media (orientation: landscape) {
@@ -396,7 +473,8 @@
   display: grid;
 }
 @media (prefers-reduced-motion: reduce) {
-  .wizard {
+  .wizard,
+  .wz-options button {
     transition: none;
   }
 }

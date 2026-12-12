@@ -280,7 +280,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   /** On a phone, the card shows the techniques in place of the step's text and choices. */
   let techTab = false
   const phoneLayout = matchMedia(
-    '(max-width: 760px), (pointer: coarse) and (max-width: 1000px) and (max-height: 540px) and (orientation: landscape)',
+    '(max-width: 940px), (pointer: coarse) and (max-width: 1000px) and (max-height: 540px) and (orientation: landscape)',
   )
   const landscape = matchMedia('(orientation: landscape)')
   const styleDialog = el('dialog', { class: 'wz-style-dialog', 'aria-label': 'Planet style' })
@@ -1001,7 +1001,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     const step = steps[k]
     const world = address.world
     layersButton.hidden = step.id === 'layers'
-    controls.classList.toggle('first', step.id === 'seed')
     card.hidden = step.id === 'reveal' && !editorError
     const tech = techFor(step.id, worldKind(world.kind)!.body)
     const phone = phoneLayout.matches
@@ -1053,14 +1052,20 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   function fillCard(target: HTMLElement, list: Step[], k: number, world: WorldDescription, phone: boolean, techShown: boolean) {
     const step = list[k]
     const tech = techFor(step.id, worldKind(world.kind)!.body)
+    const count = list.length - 1 // The reveal has no card.
     const top = el(
       'div',
       { class: 'wz-top' },
       el('p', {
-        class: 'wz-count',
-        text: `${String(k + 1).padStart(2, '0')} / ${String(list.length - 1).padStart(2, '0')} · ${step.short}`,
+        class: 'wz-position',
+        text: phone ? `${k + 1}/${count} · ${step.short}` : `Step ${k + 1} of ${count}`,
       }),
     )
+    if (!phone) {
+      const progress = el('div', { class: 'wz-progress', 'aria-hidden': 'true' })
+      for (let i = 0; i < count; i++) progress.append(el('span', { class: i <= k ? 'filled' : '' }))
+      top.append(progress)
+    }
     const shownTech = techShown ? tech : undefined
     if (phone && tech) {
       const tabs = el('div', { class: 'wz-tabs', role: 'tablist', 'aria-label': 'What the card shows' })
@@ -1086,7 +1091,6 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     const body = el('div', { class: 'wz-body' })
     if (shownTech) body.append(techBody(shownTech))
     else if (step.text) body.append(el('p', { class: 'wz-text', text: step.text }))
-    const kindExtras = el('div', { class: 'wz-kind-extras' })
     for (const choice of shownTech ? [] : step.choices) {
       if ('count' in choice) {
         body.append(countControl(choice.count, choice.label, choice.noun, world))
@@ -1094,7 +1098,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       }
       if (phone && choice.id === 'style') continue
       const options = optionsOf(world, choice)
-      if (options.length < 2) continue
+      if (options.length < 2) {
+        if (choice.id === 'style') body.append(el('p', { class: 'wz-description', text: worldKind(world.kind)!.description }))
+        continue
+      }
       const current = selected(world, choice.id)
       const group = el('div', {
         class: `wz-options${choice.id === 'kind' ? ' kinds' : ''}`,
@@ -1124,13 +1131,8 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         )
         group.append(b)
       }
-      const field = el('div', { class: 'wz-choice' }, el('span', { class: 'wz-label', text: choice.label }), group)
-      if (choice.id === 'kind') {
-        field.classList.add('wz-kind-picker')
-        field.append(kindExtras)
-        body.append(field)
-      } else if (step.id === 'seed') kindExtras.append(field)
-      else body.append(field)
+      const label = choice.id === 'kind' ? undefined : el('span', { class: 'wz-label', text: choice.label })
+      body.append(el('div', { class: choice.id === 'style' ? 'wz-choice wz-style' : 'wz-choice' }, label, group))
     }
     const next = list[k + 1]
     const nav = el('div', { class: 'wz-nav' })
@@ -1311,7 +1313,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (m === 'plate') {
       const base = plateGeometry(g)
       if (base.phone) return
-      const rowH = Math.min(62, (g.free.h - 200) / layers.length)
+      const rowH = Math.min(62, (g.free.h - 100) / layers.length)
       const top = g.free.y + Math.max(40, (g.free.h - rowH * layers.length) / 2 - 30)
       layers.forEach((_, k) => put(buttons[k], base.legendX - 4, top + k * rowH + 8 - 13, base.legendW + 8, rowH - 2))
     } else if (m === 'sheets') {
@@ -1346,7 +1348,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       const r = Math.min(free.w * 0.4, (free.h - 84) * 0.42)
       return { cx: free.x + free.w / 2, cy: free.y + 58 + (free.h - 58) / 2, r, legendX: 0, legendW: 0, phone }
     }
-    const legendW = Math.min(330, free.w * 0.3)
+    const legendW = Math.min(330, Math.max(175, free.w * 0.3))
     const legendX = free.x + free.w - legendW - 24
     const globeW = legendX - free.x - 40
     const r = Math.min(globeW * 0.4, free.h * 0.33)
@@ -1616,10 +1618,10 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       if (leader) drawLeader(c, shrink(leader), ACC, alpha)
       return
     }
-    const rowH = Math.min(62, (g.free.h - 200) / layers.length)
+    const rowH = Math.min(62, (g.free.h - 100) / layers.length)
     const top = g.free.y + Math.max(40, (g.free.h - rowH * layers.length) / 2 - 30)
     const rows = layers.map((id, k) => ({ index: k, id, y: top + k * rowH + 8 }))
-    label(c, 'LAYERS', base.legendX, top - 22, INK, alpha * 0.5, 'left', '600 10px ui-monospace, "SF Mono", Menlo, monospace')
+    label(c, 'LAYERS', base.legendX, top - 22, INK, alpha * 0.7, 'left', '600 10px ui-monospace, "SF Mono", Menlo, monospace')
     c.strokeStyle = rgba(INK, alpha * 0.18)
     c.lineWidth = 1
     c.beginPath()
@@ -1663,13 +1665,19 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
         reached = k <= active,
         on = k === active
       const colour = on || row.id === hot ? ACC : INK
-      const a = alpha * (on || row.id === hot ? 1 : reached ? 0.78 : 0.28)
-      if (row.id === hot && keep >= 1) {
-        c.strokeStyle = rgba(ACC, alpha * 0.45)
-        c.lineWidth = 1
+      const a = alpha * (on || row.id === hot ? 1 : reached ? 0.86 : 0.58)
+      if ((on || row.id === hot) && keep >= 1) {
         c.beginPath()
-        c.roundRect(base.legendX - 3.5, row.y - 12.5, base.legendW + 7, rowH - 4, controlRadius)
-        c.stroke()
+        c.roundRect(base.legendX - 6, row.y - 13, base.legendW + 12, rowH - 4, controlRadius)
+        if (on) {
+          c.fillStyle = rgba(ACC, alpha * 0.08)
+          c.fill()
+        }
+        if (row.id === hot) {
+          c.strokeStyle = rgba(ACC, alpha * 0.45)
+          c.lineWidth = 1
+          c.stroke()
+        }
       }
       badge(c, base.legendX + 9, row.y, k + 1, colour, a, keep)
       label(c, layerTitle(row.id), base.legendX + 26, row.y, colour, a, 'left', `${on ? 600 : 500} 13px system-ui, sans-serif`)
