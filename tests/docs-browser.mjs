@@ -35,8 +35,7 @@ async function runExamples(browser, origin, suffix, interactions = true) {
     const context = await browser.newContext({
       viewport: { width: 1000, height: 760 },
       deviceScaleFactor: 1,
-      isMobile: name === 'system',
-      hasTouch: name === 'system',
+      ...(name === 'system' && { isMobile: true, hasTouch: true, reducedMotion: 'reduce', deviceScaleFactor: 2 }),
     })
     const page = await context.newPage(),
       errors = [],
@@ -53,48 +52,52 @@ async function runExamples(browser, origin, suffix, interactions = true) {
     if (name === 'blueprint') await expect(page.locator('#map')).toHaveAttribute('data-ready', 'true', { timeout: 180000 })
     const first = await assertPlanet(page, resolve(directory, `${name}-${suffix}.png`))
     if (interactions && name === 'system') {
-      const pause = page.getByRole('button', { name: 'Pause' })
-      if (await pause.isVisible()) await pause.click()
-      const maris = page.getByRole('button', { name: 'Maris' })
-      const left = async () => (await maris.boundingBox()).x
-      const start = await left()
+      await expect(page.locator('.label')).toHaveCount(0)
+      const heading = page.getByRole('heading')
+      const reset = page.getByRole('button', { name: 'Reset view' })
+      const quality = page.locator('#quality')
+      await expect(quality).toContainText('medium')
+      // With reduced motion, Maris starts at (376, 295). Pan, zoom in and out, then pick it.
       await page.mouse.move(500, 380)
       await page.mouse.down()
       await page.mouse.move(580, 380, { steps: 4 })
       await page.mouse.up()
-      await expect.poll(left).toBeCloseTo(start + 80, 0)
       await page.mouse.wheel(0, -400)
-      await expect.poll(left).toBeLessThan(start + 65)
       await page.mouse.wheel(0, 400)
-      await expect.poll(left).toBeCloseTo(start + 80, 0)
-      await maris.click()
-      await expect(page.getByRole('heading')).toHaveText('Following Maris')
+      await page.mouse.click(456, 295)
+      await expect(heading).toHaveText('Following Maris')
       const close = await assertPlanet(page, resolve(directory, `system-close-${suffix}.png`))
       assert.ok((await imageDifference(page, first, close)) > 2)
-      await page.getByRole('button', { name: 'Reset view' }).click()
-      await expect(maris).toBeVisible()
-      await expect.poll(left).toBeCloseTo(start, 0)
       await page.setViewportSize({ width: 390, height: 844 })
-      await expect(page.locator('body > canvas')).toHaveCSS('width', '390px')
-      await expect(maris).toBeInViewport()
-      const mobileStart = await left()
+      const canvas = page.locator('body > canvas')
+      await expect(canvas).toHaveCSS('width', '390px')
+      for (const [level, width] of [
+        ['high', 780],
+        ['low', 390],
+        ['medium', 585],
+      ]) {
+        await quality.click()
+        await ready(page)
+        await expect(quality).toContainText(level)
+        await expect(canvas).toHaveAttribute('width', String(width))
+        await expect(heading).toHaveText('Following Maris')
+      }
+      await reset.click()
       const cdp = await context.newCDPSession(page)
       const touch = (type, points) =>
         cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
-      // The same swipe rotates Maris to the left with one finger and pans right with two.
-      for (const fingers of [1, 2]) {
-        const points = x =>
-          [
-            [x, 520],
-            [x, 620],
-          ].slice(0, fingers)
+      // Pick Maris where each gesture should put it relative to its starting point (144, 387).
+      for (const [fingers, x, y] of [
+        [1, 127, 405],
+        [2, 204, 387],
+      ]) {
+        const points = x => [520, 620].slice(0, fingers).map(y => [x, y])
         await touch('touchStart', points(160))
         for (let x = 170; x <= 220; x += 10) await touch('touchMove', points(x))
         await touch('touchEnd', [])
-        if (fingers === 1) await expect.poll(left).toBeLessThan(mobileStart - 5)
-        else await expect.poll(left).toBeCloseTo(mobileStart + 60, 0)
-        await page.click('#reset')
-        await expect.poll(left).toBeCloseTo(mobileStart, 0)
+        await page.touchscreen.tap(x, y)
+        await expect(heading).toHaveText('Following Maris')
+        await reset.click()
       }
       await touch('touchStart', [
         [170, 422],
@@ -105,7 +108,8 @@ async function runExamples(browser, origin, suffix, interactions = true) {
         [245, 422],
       ])
       await touch('touchEnd', [])
-      await expect.poll(left).toBeLessThan(mobileStart - 30)
+      await page.touchscreen.tap(93, 352)
+      await expect(heading).toHaveText('Following Maris')
       await cdp.detach()
     }
     if (interactions && name === 'customize') {

@@ -62,29 +62,62 @@ sun.subVectors(star.position, system.scene.position)
 - On a touchscreen, drag with one finger to rotate, drag with two to pan, and pinch to zoom.
 - With a mouse, drag to pan, right-drag to rotate, and scroll to zoom.
 
-The [solar star](customize.md#stars) sits at the origin. Each planet keeps its own vector pointing toward the star. The orbits are circular, with sizes and periods chosen to keep the planets easy to see.
+**Quality** cycles through [Low, Medium and High](quality.md). The example starts at Medium. It also caps the renderer's pixel ratio at 1, 1.5 and 2 respectively to limit the cost on high-density screens.
 
-<!-- example: examples/system/main.js#L58-L73 -->
+Each body starts as a simple sphere. Its group carries the orbit, so replacing the sphere keeps the finished planet in exactly the same place. Each planet tracks its own direction to the [solar star](customize.md#stars).
+
+<!-- example: examples/system/main.js#L58-L80 -->
 ```js
-const star = createPlanetSystem(renderer, { kind: 'star', style: 'solar', seed: 7 }, { sky: false })
-star.scene.scale.setScalar(3.25 / star.radius)
+const sphere = new THREE.SphereGeometry(1, 32, 16)
+scene.add(new THREE.HemisphereLight('#ffffff', '#252535', 2))
+function body(name, world, radius, color) {
+  const group = new THREE.Group()
+  const ghost = new THREE.Mesh(sphere, new THREE.MeshLambertMaterial({ color }))
+  ghost.scale.setScalar(radius)
+  group.add(ghost)
+  scene.add(group)
+  return { name, world, radius, group, position: group.position, ghost }
+}
 
-// Distances and periods are chosen for the view. Each planet has its own direction to the same sun.
-function planet(name, world, radius, orbit, phase, period) {
-  const light = new THREE.Vector3()
-  const system = createPlanetSystem(renderer, world, { sun: light, sky: false })
-  system.scene.scale.setScalar(radius / system.radius)
-  const position = system.scene.position
+const star = body('Sun', { kind: 'star', style: 'solar', seed: 7 }, 3.25, '#ffd28a')
+
+function planet(name, world, radius, color, orbit, phase, period) {
+  const planetBody = body(name, world, radius, color)
+  const sun = new THREE.Vector3()
   function move(seconds) {
     const angle = phase + (seconds * 2 * Math.PI) / period
-    position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
-    light.subVectors(star.scene.position, position)
+    planetBody.position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
+    sun.subVectors(star.position, planetBody.position)
   }
-  return { name, system, position, radius, orbit, move }
+  return { ...planetBody, orbit, sun, move }
 }
 ```
 
-Wait for the star and all four planets to be ready, then add their scenes to one three.js scene. Each frame, call `move(seconds)` for the planets and `update(camera, seconds)` for all five systems. Draw the scene once with `renderer.render(scene, camera)`.
+The first load prepares all five bodies in parallel. Each one replaces its sphere as soon as it is ready. Changing quality rebuilds one body at a time, keeping the previous version visible until its replacement is ready.
+
+<!-- example: examples/system/main.js#L176-L193 -->
+```js
+async function loadBody(body, quality) {
+  const system = createPlanetSystem(renderer, body.world, { quality, sky: false, sun: body.sun, initialTime: seconds })
+  body.pending = system
+  try {
+    await system.ready
+    if (closed) return
+    system.scene.scale.setScalar(body.radius / system.radius)
+    body.group.clear().add(system.scene)
+    if (body.system) void body.system.dispose()
+    else body.ghost.material.dispose()
+    body.system = system
+  } catch (error) {
+    void system.dispose()
+    throw error
+  } finally {
+    body.pending = undefined
+  }
+}
+```
+
+Each frame, call `move(seconds)` for the planets and `update(camera, seconds)` for every ready system. Draw the scene once with `renderer.render(scene, camera)`.
 
 ## Renderer settings
 

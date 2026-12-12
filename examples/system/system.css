@@ -78,16 +78,40 @@ button:hover,
 button:focus-visible {
   color: var(--accent);
 }
-.label {
+#quality {
   position: absolute;
-  top: 0;
-  left: 0;
-  font-size: 12px;
+  top: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border: 1px solid #ffffff24;
+  border-radius: 12px;
+  background: #161921ed;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: left;
+}
+#quality strong {
+  display: block;
+  min-width: 56px;
+  font-size: 14px;
   font-weight: 500;
-  letter-spacing: 0.06em;
-  text-shadow:
-    0 1px 4px #000,
-    0 0 6px #000;
+  color: var(--text);
+  text-transform: capitalize;
+}
+#quality svg {
+  color: var(--accent);
+}
+#quality:disabled {
+  cursor: progress;
+}
+#quality:disabled svg {
+  color: var(--faint);
+}
+#quality:enabled:hover {
+  border-color: var(--accent);
 }
 @media (min-width: 501px) {
   #follow::before {
@@ -98,8 +122,15 @@ button:focus-visible {
   #follow:not([hidden]) {
     display: block;
   }
-  .label {
-    font-size: 11px;
-    letter-spacing: normal;
+}
+@media (max-width: 359px) {
+  header {
+    left: 2px;
+  }
+  h1 {
+    font-size: 18px;
+  }
+  #quality {
+    right: 12px;
   }
 }

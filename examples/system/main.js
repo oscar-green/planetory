@@ -5,7 +5,6 @@ import { giant } from '../customize/worlds.js'
 
 const canvas = document.querySelector('canvas')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 const scene = new THREE.Scene()
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 300)
@@ -55,30 +54,38 @@ scene.background = backdrop()
 resize()
 addEventListener('resize', resize)
 
-const star = createPlanetSystem(renderer, { kind: 'star', style: 'solar', seed: 7 }, { sky: false })
-star.scene.scale.setScalar(3.25 / star.radius)
+// Keep each orbit on a group so the sphere and the finished world share a position.
+const sphere = new THREE.SphereGeometry(1, 32, 16)
+scene.add(new THREE.HemisphereLight('#ffffff', '#252535', 2))
+function body(name, world, radius, color) {
+  const group = new THREE.Group()
+  const ghost = new THREE.Mesh(sphere, new THREE.MeshLambertMaterial({ color }))
+  ghost.scale.setScalar(radius)
+  group.add(ghost)
+  scene.add(group)
+  return { name, world, radius, group, position: group.position, ghost }
+}
 
-// Distances and periods are chosen for the view. Each planet has its own direction to the same sun.
-function planet(name, world, radius, orbit, phase, period) {
-  const light = new THREE.Vector3()
-  const system = createPlanetSystem(renderer, world, { sun: light, sky: false })
-  system.scene.scale.setScalar(radius / system.radius)
-  const position = system.scene.position
+const star = body('Sun', { kind: 'star', style: 'solar', seed: 7 }, 3.25, '#ffd28a')
+
+function planet(name, world, radius, color, orbit, phase, period) {
+  const planetBody = body(name, world, radius, color)
+  const sun = new THREE.Vector3()
   function move(seconds) {
     const angle = phase + (seconds * 2 * Math.PI) / period
-    position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
-    light.subVectors(star.scene.position, position)
+    planetBody.position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
+    sun.subVectors(star.position, planetBody.position)
   }
-  return { name, system, position, radius, orbit, move }
+  return { ...planetBody, orbit, sun, move }
 }
 
 const planets = [
-  planet('Ember', { kind: 'desert', seed: 12, moons: 0 }, 1.35, 7.5, 0.35, 80),
-  planet('Maris', { kind: 'continents', seed: 7, moons: 0, cloudCover: 0.3 }, 1.95, 13, -2.35, 155),
-  planet('Aurelia', { ...giant, moons: 0 }, 2.9, 21, -0.32, 260),
-  planet('Boreas', { kind: 'ice-giant', seed: 21, moons: 0 }, 2.35, 29, 2.82, 410),
+  planet('Ember', { kind: 'desert', seed: 12, moons: 0 }, 1.35, '#cf8658', 7.5, 0.35, 80),
+  planet('Maris', { kind: 'continents', seed: 7, moons: 0, cloudCover: 0.3 }, 1.95, '#6d99ae', 13, -2.35, 155),
+  planet('Aurelia', { ...giant, moons: 0 }, 2.9, '#dbb68c', 21, -0.32, 260),
+  planet('Boreas', { kind: 'ice-giant', seed: 21, moons: 0 }, 2.35, '#6398ce', 29, 2.82, 410),
 ]
-const systems = [star, ...planets.map(body => body.system)]
+const bodies = [star, ...planets]
 
 const title = document.querySelector('h1')
 const hint = document.querySelector('#follow')
@@ -97,7 +104,7 @@ function follow(body) {
   if (body) {
     camera.position.add(body.position)
     controls.target.copy(body.position)
-    zoom((Math.min(camera.top, camera.right) * (body.system.ring ? 0.38 : 0.58)) / body.radius)
+    zoom((Math.min(camera.top, camera.right) * (body.world.rings?.length ? 0.38 : 0.58)) / body.radius)
   }
 }
 document.querySelector('#reset').onclick = () => follow()
@@ -110,14 +117,6 @@ for (const body of planets) {
   const orbit = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(circle.getPoints(256)), path)
   orbit.rotation.x = Math.PI / 2
   scene.add(orbit)
-  const label = document.createElement('button')
-  label.className = 'label'
-  label.textContent = body.name
-  label.hidden = true
-  label.onclick = () => follow(body)
-  document.body.append(label)
-  body.label = label
-  body.screen = new THREE.Vector3()
 }
 
 let start
@@ -127,7 +126,14 @@ canvas.addEventListener('pointerdown', event => {
 canvas.addEventListener('click', event => {
   const point = new THREE.Vector2(event.clientX, event.clientY)
   if (!start || start.distanceTo(point) > 5) return
-  const body = planets.find(p => !p.label.hidden && point.distanceTo(p.screen) < Math.max(16, p.pixels))
+  if (!path.visible) return
+  const screen = new THREE.Vector3()
+  const body = planets.find(p => {
+    screen.copy(p.position).project(camera)
+    screen.set(((screen.x + 1) * width) / 2, ((1 - screen.y) * height) / 2, 0)
+    const pixels = (p.radius * camera.zoom * height) / (2 * camera.top)
+    return point.distanceTo(screen) < Math.max(16, pixels)
+  })
   if (body) follow(body)
 })
 
@@ -143,12 +149,13 @@ pause.onclick = () => {
 updatePause()
 
 const status = document.querySelector('#status')
-let ready = false
+let loaded = false
+let closed = false
 let previous = 0
 let seconds = 0
 const delta = new THREE.Vector3()
 renderer.setAnimationLoop(time => {
-  if (ready && !paused) seconds += Math.min(0.1, (time - previous) / 1000)
+  if (previous && !paused) seconds += Math.min(0.1, (time - previous) / 1000)
   previous = time
   // Move both ends of the view with the planet, preserving the user's pan and tilt.
   if (following) delta.copy(following.position)
@@ -160,39 +167,78 @@ renderer.setAnimationLoop(time => {
   }
   controls.update()
   camera.updateMatrixWorld()
-  if (ready) {
-    path.visible = camera.zoom <= 3
-    hint.hidden = !path.visible
-    for (const system of systems) system.update(camera, seconds)
-    for (const body of planets) {
-      const { screen, label } = body
-      label.hidden = !path.visible
-      if (label.hidden) continue
-      screen.copy(body.position).project(camera)
-      const above = screen.y > 0
-      screen.set(((screen.x + 1) * width) / 2, ((1 - screen.y) * height) / 2, 0)
-      body.pixels = (body.radius * camera.zoom * height) / (2 * camera.top)
-      const y = above ? screen.y - body.pixels : screen.y + body.pixels
-      label.style.transform = `translate(-50%, ${above ? '-100%' : '0'}) translate(${screen.x}px, ${y}px)`
-    }
-  }
+  path.visible = camera.zoom <= 3
+  hint.hidden = !path.visible
+  for (const body of bodies) body.system?.update(camera, seconds)
   renderer.render(scene, camera)
 })
 
+async function loadBody(body, quality) {
+  const system = createPlanetSystem(renderer, body.world, { quality, sky: false, sun: body.sun, initialTime: seconds })
+  body.pending = system
+  try {
+    await system.ready
+    if (closed) return
+    system.scene.scale.setScalar(body.radius / system.radius)
+    body.group.clear().add(system.scene)
+    if (body.system) void body.system.dispose()
+    else body.ghost.material.dispose()
+    body.system = system
+  } catch (error) {
+    void system.dispose()
+    throw error
+  } finally {
+    body.pending = undefined
+  }
+}
+
+const qualityButton = document.querySelector('#quality')
+const levels = ['low', 'medium', 'high']
+let quality = 'medium'
+async function load(quality) {
+  qualityButton.disabled = true
+  qualityButton.querySelector('strong').textContent = quality
+  status.hidden = false
+  status.textContent = 'Preparing planets…'
+  renderer.setPixelRatio(Math.min(devicePixelRatio, { low: 1, medium: 1.5, high: 2 }[quality]))
+  try {
+    if (!loaded) {
+      const results = await Promise.allSettled(bodies.map(body => loadBody(body, quality)))
+      const failed = results.find(result => result.status === 'rejected')
+      if (failed) throw failed.reason
+      sphere.dispose()
+      loaded = true
+    } else {
+      // Keep the current picture without doubling GPU memory during a quality change.
+      for (const body of bodies) {
+        if (closed) return
+        await loadBody(body, quality)
+      }
+    }
+    status.hidden = true
+    status.textContent = 'Ready'
+  } catch (error) {
+    status.textContent = String(error)
+  } finally {
+    qualityButton.disabled = false
+  }
+}
+qualityButton.onclick = () => {
+  quality = levels[(levels.indexOf(quality) + 1) % levels.length]
+  void load(quality)
+}
+
 addEventListener('pagehide', event => {
   if (event.persisted) return
+  closed = true
   renderer.setAnimationLoop(null)
   controls.dispose()
-  for (const system of systems) void system.dispose()
+  for (const body of bodies) {
+    void body.pending?.dispose()
+    void body.system?.dispose()
+  }
   renderer.dispose()
 })
 
-try {
-  await Promise.all(systems.map(system => system.ready))
-  for (const system of systems) scene.add(system.scene)
-  ready = true
-  status.hidden = true
-  status.textContent = 'Ready'
-} catch (error) {
-  status.textContent = String(error)
-}
+// Let the first frame of spheres paint before starting the builds.
+requestAnimationFrame(() => requestAnimationFrame(() => load(quality)))
