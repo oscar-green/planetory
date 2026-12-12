@@ -44,15 +44,23 @@ test('settlements light wet land with towns and roads, and are deterministic', (
   assert.deepEqual(settle(0.6).map, wet.map)
   let onLand = 0,
     total = 0,
-    roadTexels = 0
+    roadTexels = 0,
+    roadLight = 0,
+    clipped = 0
   for (let i = 0; i < WIDTH * HEIGHT; i++) {
     const light = (wet.map[i * 4] / 255) ** 2
     total += light
     if (wet.field[i * 4] / 255 > SEA - 0.01) onLand += light
-    if (wet.map[i * 4 + 1]) roadTexels++
+    if (light === 1) clipped++
+    if (wet.map[i * 4 + 1]) {
+      roadTexels++
+      roadLight += light
+    }
   }
   assert.ok(onLand / total > 0.97, 'Light stays on land')
   assert.ok(roadTexels > 500, 'Roads link the cities')
+  assert.ok(roadLight > total * 0.8, 'Light concentrates along city avenues and connecting roads')
+  assert.ok(clipped < total * 0.05, 'Bright cores leave room for variation in the baked lights')
 })
 
 test('deserts stay dark', () => {
