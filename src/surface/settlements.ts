@@ -62,8 +62,8 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-/** The Zipf size of the last of `count` cities. */
-const smallestCity = (count: number) => 1 / Math.pow(count, 1.05)
+/** A shifted Zipf distribution gives several large cities before the long tail of towns. */
+const citySize = (rank: number) => 1 / Math.pow(1 + rank * 0.32, 1.22)
 const DX = [1, 1, 0, -1, -1, -1, 0, 1]
 const DY = [0, 1, 1, 1, 0, -1, -1, -1]
 /** Cost per half-resolution cell on roads already built, relative to new ground. */
@@ -253,10 +253,15 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
   }
   // Hinterland: habitability gathered over a few texels, so places sit in good regions.
   const hinterland = blur(habitable, gw, gh, 2)
-  /** A random texel of a cell, in field texels. */
+  /** A random land texel of a habitable cell, even where it straddles the shore. */
   const texelOf = (c: number) => {
     const x = c % gw
-    return { x: x * 2 + (rand() < 0.5 ? 0 : 1), y: ((c - x) / gw) * 2 + (rand() < 0.5 ? 0 : 1) }
+    const tx = x * 2 + (rand() < 0.5 ? 0 : 1),
+      ty = ((c - x) / gw) * 2 + (rand() < 0.5 ? 0 : 1)
+    // At least two of the four texels are land, so one of these three must be dry.
+    if (land[ty * width + tx]) return { x: tx, y: ty }
+    if (land[ty * width + (tx ^ 1)]) return { x: tx ^ 1, y: ty }
+    return { x: tx, y: ty ^ 1 }
   }
 
   // 2. Cities: weighted candidates, ranked by a lognormal potential, spaced by size.
@@ -271,7 +276,7 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
   }))
   candidates.sort((a, b) => b.potential - a.potential)
   // Settled area scales the number of cities, so archipelagos stay sparse.
-  const cityCount = Math.max(6, Math.min(320, Math.round(total / 100)))
+  const cityCount = Math.max(6, Math.min(200, Math.round(total / 155)))
   const radius = (size: number) => 0.7 + 5.5 * Math.sqrt(size)
   const index = new PlaceIndex(width, height, cosLat)
   const places: Place[] = []
@@ -283,7 +288,7 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
     if (places.length >= cityCount) break
     // Zipf by rank, but a city's sprawl fits its landmass: no metro floods a small island.
     const fits = Math.max(0, Math.sqrt(areas[landmass[cell(x, y)]] / Math.PI) / 3 - 0.7) / 5.5
-    const size = Math.max(smallestCity(cityCount), Math.min(1 / Math.pow(places.length + 1, 1.05), fits * fits)),
+    const size = Math.max(citySize(cityCount - 1), Math.min(citySize(places.length), fits * fits)),
       v = direction(x, y)
     const reach = 2.5 + 2.2 * radius(size)
     if (!index.any(x, y, reach + 2.2 * radius(1), other => distance(v, other.v) < reach + 2.2 * radius(other.size)))
@@ -543,58 +548,67 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
       }
     }
   }
+  // Suburbs follow main roads out of the centre. In larger cities a ring road links the inner suburbs.
+  const avenues: Road[] = []
   const sprawl = (place: Place) => {
     const s = place.size,
       r = radius(s),
       c = cosLat[place.y]
-    const brightness = Math.pow(s, 0.7) * 15
-    // Bright core and dimmer suburbs.
-    splat(place.x, place.y, r * 0.19, brightness * 0.18)
-    splat(place.x, place.y, r * 0.7, brightness * 0.2)
-    // Irregular lobes and satellite towns, more along the roads that leave the city.
-    const directions = roadsFrom.get(place) ?? []
-    const lobes = Math.round(4 + 16 * Math.sqrt(s))
-    for (let k = 0; k < lobes; k++) {
-      let angle = rand() * Math.PI * 2
-      if (directions.length && rand() < 0.7) {
-        const [dx, dy] = directions[Math.floor(rand() * directions.length)]
-        angle = Math.atan2(dy, dx * c) + (rand() - 0.5) * 0.5
+    const brightness = Math.pow(s, 0.72) * 13
+    splat(place.x, place.y, 0.26 + r * 0.17, brightness * 0.25)
+    splat(place.x, place.y, r * 0.62, brightness * 0.2)
+    // Use the exits of routed roads first, then add local avenues.
+    const angles = (roadsFrom.get(place) ?? []).map(([dx, dy]) => Math.atan2(dy, dx * c))
+    const arms = Math.round(2 + 8 * Math.sqrt(s))
+    while (angles.length < arms) angles.push((rand() * 2 - 1) * Math.PI)
+    angles.sort((a, b) => a - b)
+    const ring = r * (0.62 + rand() * 0.34)
+    const belt: Road = []
+    for (const angle of angles) {
+      const spoke: Road = [[place.x + 0.5, place.y + 0.5]]
+      const far = r * (1.25 + rand() * 1.5)
+      const curve = (rand() - 0.5) * 0.5
+      const power = (brightness / angles.length) * (0.16 + rand() * 0.39)
+      // Two steps to the inner suburbs, three to the edge of town.
+      for (let t = 1; t <= 5; t++) {
+        const d = t <= 2 ? (ring * t) / 2 : ring + ((far - ring) * (t - 2)) / 3
+        const a = angle + (curve * d) / far
+        const x = place.x + (Math.cos(a) * d) / c,
+          y = place.y + Math.sin(a) * d
+        if (!land[Math.round(y) * width + wrapX(Math.round(x))]) break
+        const point: [number, number] = [x + 0.5, y + 0.5]
+        spoke.push(point)
+        if (t === 2) belt.push(point)
+        const junction = t === 2 || t === 5
+        splat(x, y, 0.35 + r * 0.05, power * (junction ? 0.34 : 0.11))
       }
-      const far = r * (0.5 + rand() * 1.6)
-      for (let t = 1; t <= 3; t++) {
-        const d = (far * t) / 3
-        splat(
-          place.x + (Math.cos(angle) * d) / c,
-          place.y + Math.sin(angle) * d,
-          0.32 + r * (0.09 - t * 0.017),
-          (brightness * 0.05) / (1 + t),
-        )
-      }
-      if (rand() < 0.5) {
-        const d = r * (1.5 + rand() * 1.8)
-        splat(place.x + (Math.cos(angle) * d) / c, place.y + Math.sin(angle) * d, 0.48, brightness * 0.012)
-      }
+      if (spoke.length >= 3 && r > 1.4) avenues.push(spoke)
+    }
+    if (r > 2.2 && belt.length >= 4) {
+      belt.push(belt[0])
+      avenues.push(chaikin(belt))
     }
   }
   for (const place of places) {
     if (place.kind === 0) sprawl(place)
     else {
-      const power = Math.pow(place.size, 0.7) * (place.kind === 1 ? 12 : 5)
+      const power = Math.pow(place.size, 0.7) * (place.kind === 1 ? 4 : 1.5)
       splat(place.x + rand() - 0.5, place.y + rand() - 0.5, 0.38 + Math.sqrt(place.size) * 2, power)
     }
   }
   // Development follows the actual bends of busy routes. Short runs of lights
   // with gaps and a few scattered neighbours give even minor junctions a centre.
-  for (const road of roads.concat(lanes))
+  const network = roads.concat(lanes)
+  for (const road of network)
     along(
       road,
       () => 0.65 + rand() * 1.8,
       (x, y, fx, fy) => {
         const busy = busyness(fx, fy)
         if (rand() > busy * (0.4 + clustered(direction(x, y)))) return
-        const power = (0.01 + 0.1 * rand() ** 2) * busy
+        const power = (0.006 + 0.05 * rand() ** 2) * busy
         splat(fx - 0.5, fy - 0.5, 0.42, power)
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < 2; k++) {
           const dx = (normal() * 2.8) / cosLat[y],
             dy = normal() * 2.8
           splat(x + dx, y + dy, 0.42, power * rand() * 0.45)
@@ -619,7 +633,7 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
         b = y0 * gw + ((x0 + 1) % gw)
       const top = habitable[a] * (1 - tx) + habitable[b] * tx,
         bottom = habitable[a + gw] * (1 - tx) + habitable[b + gw] * tx
-      light[i] += Math.min(0.05, (top + (bottom - top) * ty) * 0.02)
+      light[i] += Math.min(0.016, (top + (bottom - top) * ty) * 0.005)
     }
   }
 
@@ -627,11 +641,11 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
   // direction and signed offset, so the shader draws thin lines without blur.
   const out = new Uint8Array(count * 4)
   const roadDistance = new Float32Array(count).fill(ROAD_RANGE)
-  for (const p of roads.concat(lanes))
+  const bakeRoad = (p: Road, traffic?: number) => {
     for (let k = 1; k < p.length; k++) {
       const [ax, ay] = p[k - 1],
         [bx, by] = p[k]
-      const level = Math.max(busyness(ax, ay), busyness(bx, by))
+      const level = traffic ?? Math.max(busyness(ax, ay), busyness(bx, by))
       // Quiet lanes carry villages but no lit line.
       if (level <= 0.12) continue
       const code = Math.round(Math.min(1, level) * 255)
@@ -673,8 +687,11 @@ export function buildSettlements({ field, biomes, weights, rivers, smooth, width
         }
       }
     }
+  }
+  for (const road of network) bakeRoad(road)
+  for (const avenue of avenues) bakeRoad(avenue, 0.52)
   for (let i = 0; i < count; i++) out[i * 4] = Math.round(Math.sqrt(Math.min(1, light[i] / LIGHT_SCALE)) * 255)
-  return { map: out, cities: cities.length, places: places.length, roads: roads.length + lanes.length }
+  return { map: out, cities: cities.length, places: places.length, roads: network.length }
 }
 
 /** `x` shifted by whole turns to lie within half a turn of `near`. */

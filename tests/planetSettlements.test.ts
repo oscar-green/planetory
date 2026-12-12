@@ -59,8 +59,8 @@ test('settlements light wet land with towns and roads, and are deterministic', (
   }
   assert.ok(onLand / total > 0.97, 'Light stays on land')
   assert.ok(roadTexels > 500, 'Roads link the cities')
-  assert.ok(roadLight > total * 0.5, 'Most light follows the transport network')
-  assert.ok(clipped < total * 0.1, 'Bright cores leave room for variation in the baked lights')
+  assert.ok(roadLight > total * 0.8, 'Light concentrates along city avenues and connecting roads')
+  assert.ok(clipped < total * 0.05, 'Bright cores leave room for variation in the baked lights')
 })
 
 test('deserts stay dark', () => {
