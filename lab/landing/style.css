@@ -4,7 +4,7 @@
   font: 16px/1.5 var(--site-font);
   /* The stage colour of the lab, behind the stars. */
   --space: #020203;
-  --page: min(1120px, 100vw - 48px);
+  --page: min(1120px, 100% - 40px);
 }
 * {
   box-sizing: border-box;
@@ -37,7 +37,7 @@ pre {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  min-height: min(100svh, 820px);
+  min-height: clamp(590px, 56vw, 780px);
   padding: 0 max(24px, (100vw - 1120px) / 2);
   background: var(--space);
   overflow: hidden;
@@ -48,7 +48,7 @@ pre {
   inset: auto 0 0;
   /* Over the still and the canvas alike, so the two match. */
   z-index: 1;
-  height: 120px;
+  height: 92px;
   background: linear-gradient(transparent, var(--bg));
   pointer-events: none;
 }
@@ -72,13 +72,21 @@ pre {
   position: relative;
   z-index: 1;
 }
+.hero.live::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, #020203a6, #02020399 33%, transparent 57%);
+  pointer-events: none;
+}
 header {
   grid-column: 1 / -1;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  padding: 18px 0;
+  padding: 22px 0;
   /* Only the links take the pointer, so the planet turns from anywhere else. */
   pointer-events: none;
 }
@@ -91,7 +99,7 @@ header a {
   gap: 8px;
   font-size: 17px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.02em;
 }
 header nav {
   display: flex;
@@ -114,35 +122,42 @@ footer a:hover {
   pointer-events: auto;
 }
 h1 {
-  font-size: clamp(38px, 5.4vw, 66px);
+  font-size: clamp(35px, 5vw, 62px);
   line-height: 1.04;
   font-weight: 650;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
+  letter-spacing: -0.035em;
+  color: #fafafa;
+}
+h1 span {
+  display: block;
+}
+h1 em {
+  color: var(--accent);
+  font-style: normal;
 }
 .lead {
-  max-width: 30em;
+  max-width: 25em;
   margin-top: 20px;
-  font-size: clamp(17px, 1.6vw, 20px);
-  color: var(--muted);
+  font-size: clamp(16px, 1.6vw, 19px);
+  color: #c4c4ca;
   text-wrap: pretty;
 }
 .install {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  margin-top: 28px;
-  padding: 8px 8px 8px 16px;
+  margin-top: 24px;
+  padding: 6px 6px 6px 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #1b1b1ccc;
   backdrop-filter: blur(6px);
-  font-size: clamp(13px, 3.6vw, 15px);
+  font-size: clamp(11px, 3.4vw, 14px);
   white-space: nowrap;
 }
 .install code::before {
   content: '$ ';
-  color: var(--faint);
+  color: var(--accent);
 }
 .install button {
   min-width: 64px;
@@ -163,9 +178,13 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 28px;
+  margin-top: 18px;
 }
 .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   padding: 10px 18px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -183,6 +202,14 @@ h1 {
   background: var(--accent);
   color: #1b1b1c;
   font-weight: 650;
+}
+.doors a:last-child {
+  background: none;
+  border-color: transparent;
+  color: #ccc;
+}
+.doors a:last-child:hover {
+  color: white;
 }
 .button.primary:hover {
   background: #edbd7b;
@@ -213,12 +240,19 @@ h1 {
   position: absolute !important;
   z-index: 2 !important;
   right: max(24px, (100vw - 1120px) / 2);
-  bottom: 40px;
+  bottom: 24px;
   font-size: 13px;
   color: var(--faint);
 }
 .live-note {
   pointer-events: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.live-note::before {
+  content: '↔';
+  margin-right: 7px;
+  color: var(--accent);
 }
 /* While the live planet loads: a spinner that says what is happening when pointed at or focused. */
 .loading-note {
@@ -270,12 +304,12 @@ main {
   margin: 0 auto;
 }
 main > section {
-  padding: 56px 0 24px;
+  padding: 46px 0 24px;
 }
 h2 {
   font-size: clamp(24px, 3vw, 32px);
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
 }
 .intro {
   max-width: 44em;
@@ -291,20 +325,20 @@ h2 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
-  margin-top: 28px;
+  margin-top: 20px;
 }
 .worlds a {
   display: grid;
   align-content: start;
   gap: 2px;
-  padding-bottom: 12px;
+  padding-bottom: 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
   overflow: hidden;
   transition: border-color 0.15s;
 }
-.worlds a:hover {
+.worlds a:is(:hover, :focus-visible) {
   border-color: var(--accent);
 }
 .worlds img {
@@ -316,13 +350,22 @@ h2 {
   background: var(--space);
   transition: scale 0.4s;
 }
-.worlds a:hover img {
+.worlds a:is(:hover, :focus-visible) img {
   scale: 1.04;
 }
 .worlds b,
 .worlds span {
   position: relative;
   padding: 0 14px;
+}
+.worlds b::after {
+  content: '↗';
+  float: right;
+  font-weight: 400;
+  color: var(--faint);
+}
+.worlds a:is(:hover, :focus-visible) b::after {
+  color: var(--accent);
 }
 .worlds b,
 .sites b {
@@ -334,62 +377,115 @@ h2 {
   color: var(--muted);
 }
 
-/* "What it does": a card each, its text over a small drawing (features.ts). */
+/* Each illustration has a native control so it can also be explored by touch or keyboard. */
 .can {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
-  margin: 28px 0 0;
+  margin: 20px 0 0;
   padding: 0;
   list-style: none;
 }
 .can li {
-  position: relative;
   display: flex;
   flex-direction: column;
-  padding: 24px 24px 0;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: linear-gradient(var(--bg), var(--panel));
+  border-radius: 12px;
+  background: var(--panel);
   overflow: hidden;
-  transition: border-color 0.3s;
+  transition: border-color 0.2s;
 }
-/* A soft light that follows the pointer over a card (features.ts sets --x and --y). */
-.can li::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(280px circle at var(--x, 50%) var(--y, 50%), var(--accent-soft), transparent 70%);
-  opacity: 0;
-  transition: opacity 0.4s;
-  pointer-events: none;
-}
-.can li:hover {
-  border-color: #48484c;
-}
-.can li:hover::before {
-  opacity: 0.45;
-}
-.can li > * {
-  position: relative;
+.can li:is(:hover, :focus-within) {
+  border-color: #796044;
 }
 .can canvas {
+  order: -1;
   display: block;
-  width: calc(100% + 48px);
-  height: 230px;
-  margin: auto -24px 0;
+  width: 100%;
+  height: 190px;
+  background: radial-gradient(ellipse at 50% 70%, #1c2531, #0b0e14 80%);
+  border-bottom: 1px solid #ffffff0f;
 }
-h3 {
-  font-size: 17px;
+.can canvas[data-feature='giant'] {
+  background: radial-gradient(ellipse at center, #2c211c, #100e11 75%);
+}
+.can canvas:not(.ready),
+.demo[hidden] {
+  display: none;
+}
+.can h3 {
+  font-size: 18px;
+  letter-spacing: -0.015em;
   font-weight: 600;
+  margin: 17px 20px 0;
 }
 .can p {
-  margin-top: 6px;
-  font-size: 15px;
+  margin: 5px 20px 12px;
+  font-size: 14px;
   color: var(--muted);
   text-wrap: pretty;
 }
+.demo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  margin: auto 20px 16px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.demo output,
+.demo span {
+  margin-left: auto;
+  font:
+    12px ui-monospace,
+    Menlo,
+    monospace;
+  color: var(--accent);
+  min-width: 4ch;
+  text-align: right;
+}
+.demo button {
+  background: var(--raised);
+  padding: 8px 14px;
+  border: 1px solid #424245;
+  border-radius: 7px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.demo button:hover {
+  background: var(--hover);
+  border-color: var(--faint);
+}
+.demo input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(to right, var(--accent) var(--fill), #48484c var(--fill)) center / 100% 3px no-repeat;
+  cursor: ew-resize;
+}
 
+.demo input::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.demo input::-moz-range-thumb {
+  background: var(--accent);
+  border: 0;
+}
+.can canvas {
+  cursor: pointer;
+}
+.can li:has(input) canvas {
+  cursor: ew-resize;
+  touch-action: pan-y pinch-zoom;
+}
 .start {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
@@ -474,6 +570,11 @@ footer .maker {
   gap: 10px;
 }
 
+@media (max-width: 1000px) {
+  .doors a:last-child {
+    display: none;
+  }
+}
 @media (max-width: 900px) {
   .worlds {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -495,15 +596,44 @@ footer .maker {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(300px, 1fr);
     min-height: 0;
+    padding: 0 20px;
+  }
+  .hero.live::before {
+    background: linear-gradient(#02020366, #02020399 35%, transparent 55%);
+  }
+  h1 {
+    font-size: clamp(31px, 9vw, 50px);
+  }
+  .lead {
+    margin-top: 14px;
+  }
+  .install {
+    margin-top: 20px;
+    gap: 6px;
+    padding-left: 9px;
+  }
+  .install button {
+    min-width: 52px;
+    padding: 6px;
+    font-size: 12px;
+  }
+  .doors {
+    margin-top: 12px;
+    gap: 8px;
+  }
+  .button {
+    font-size: 14px;
+    padding: 10px 14px;
+    gap: 6px;
   }
   .pitch {
-    padding: 24px 0 0;
+    padding: 14px 0 0;
   }
   .hero-planet {
     grid-column: 1;
     grid-row: 3;
     height: min(92vw, 460px);
-    margin: 8px -24px 48px;
+    margin: 14px -20px 48px;
   }
   .live-note {
     right: 0;
@@ -519,7 +649,27 @@ footer .maker {
     display: none;
   }
 }
-@media (max-width: 520px) {
+@media (max-width: 580px) {
+  header {
+    gap: 8px;
+  }
+  header nav {
+    font-size: 14px;
+    gap: 12px;
+  }
+  .worlds b,
+  .worlds span {
+    padding: 0 10px;
+  }
+  .worlds b {
+    font-size: 14px;
+  }
+  .worlds span {
+    font-size: 13px;
+  }
+  main > section {
+    padding: 32px 0 12px;
+  }
   .can {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -32,16 +32,16 @@
         </nav>
       </header>
       <div class="pitch">
-        <h1>Procedural planets for three.js</h1>
+        <h1>Procedural planets <span>for <em>three.js</em></span></h1>
         <p class="lead">
-          Customize terrain, oceans, air, weather, moons and rings, drawn live on your own renderer.
+          Shape terrain, oceans and weather. Add moons and rings, then render it all in your own scene.
         </p>
         <p class="install">
           <code>npm install planetory three</code>
           <button id="copy" type="button" hidden>Copy</button>
         </p>
         <p class="doors">
-          <a class="button primary" href="./lab/planet-viewer.html">Build a planet</a>
+          <a class="button primary" href="./lab/planet-viewer.html">Build a planet <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 8h12m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
           <a class="button" href="./lab/planet-viewer.html?kind=continents&seed=7">Open the lab</a>
           <a class="button" href="./docs/">Read the docs</a>
         </p>
@@ -55,12 +55,12 @@
         <span class="spinner" aria-hidden="true"></span>
         <span class="tip">This is a still picture. The live planet is loading: sharper, moving, and yours to turn.</span>
       </p>
-      <p class="live-note" hidden>Drawn live by Planetory. Drag to turn it.</p>
+      <p class="live-note" hidden>Drag to rotate</p>
     </section>
 
     <main>
       <section aria-labelledby="worlds-title">
-        <h2 id="worlds-title">Try out these variations in the lab</h2>
+        <h2 id="worlds-title">Explore worlds in the lab</h2>
         <div class="worlds">
           <a href="./lab/planet-viewer.html?kind=continents&style=lit&seed=8&view=night">
             <img src="./lab/landing/cities.webp" width="560" height="560" alt="The night side of a planet, its coasts traced by city lights" />
@@ -68,15 +68,15 @@
           </a>
           <a href="./lab/planet-viewer.html?kind=islands&seed=42&cloudCover=0.35">
             <img src="./lab/landing/islands.webp" width="560" height="560" loading="lazy" alt="A blue planet scattered with green islands" />
-            <b>Ocean islands</b><span>Mostly sea, with fragmented coasts.</span>
+            <b>Ocean islands</b><span>Scattered islands in a vast ocean.</span>
           </a>
           <a href="./lab/planet-viewer.html?kind=desert&seed=3">
             <img src="./lab/landing/desert.webp" width="560" height="560" loading="lazy" alt="An orange desert planet with dark basins and glowing lava" />
-            <b>Hot desert</b><span>Dust storms, tar basins and lava rivers.</span>
+            <b>Hot desert</b><span>Dust storms and rivers of lava.</span>
           </a>
           <a href="./lab/planet-viewer.html?kind=alien&style=violet&seed=4">
             <img src="./lab/landing/alien.webp" width="560" height="560" loading="lazy" alt="A planet with violet vegetation under a purple sky" />
-            <b>Alien biosphere</b><span>Vegetation in unearthly colours.</span>
+            <b>Alien biosphere</b><span>Forests in shades of violet.</span>
           </a>
           <a href="./lab/planet-viewer.html?kind=ice&seed=3">
             <img src="./lab/landing/ice.webp" width="560" height="560" loading="lazy" alt="A white planet of glaciers and frozen seas" />
@@ -86,7 +86,7 @@
             href="./lab/planet-viewer.html?kind=giant&seed=19&bands=12&stormCount=3&axisTilt=28&moons=2&c.band1=634f43&c.band2=ab8560&c.band3=dec49a&c.band4=fff0d2&rings=1.4%3A2.4%3A0.7%3Ac8b89a&view=wide&zoom=2.1"
           >
             <img src="./lab/landing/rings.webp" width="560" height="560" loading="lazy" alt="A tan banded gas giant with a wide ring" />
-            <b>Banded giant</b><span>Rings and moons that cast shadows.</span>
+            <b>Banded giant</b><span>Shadows from rings and moons.</span>
           </a>
           <a href="./lab/planet-viewer.html?kind=ice-giant&seed=2">
             <img src="./lab/landing/ice-giant.webp" width="560" height="560" loading="lazy" alt="A hazy blue gas giant with pale streaks" />
@@ -101,37 +101,42 @@
 
       <section aria-labelledby="can-title">
         <h2 id="can-title">What it does</h2>
-        <!-- Each card's small drawing is made by lab/landing/features.ts. -->
         <ul class="can">
           <li>
-            <h3>A whole world from a seed</h3>
-            <p>Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers off the main thread.</p>
+            <h3>A world from a seed</h3>
+            <p>Generate plates, rivers and biomes in a worker. The same seed gives you the same world.</p>
             <canvas data-feature="seed" aria-hidden="true"></canvas>
+            <div class="demo" hidden><button type="button">New seed</button><output></output></div>
           </li>
           <li>
             <h3>Air and weather</h3>
-            <p>Light scattered by the atmosphere, clouds that drift and change, storms, lightning and city lights at night.</p>
+            <p>Watch sunlight scatter through the air as clouds drift over the horizon.</p>
             <canvas data-feature="weather" aria-hidden="true"></canvas>
+            <label class="demo" hidden>Sun height <input type="range" min="-10" max="35" value="6" /><span aria-hidden="true"></span></label>
           </li>
           <li>
             <h3>Giants, moons and rings</h3>
-            <p>Gas giants with folded bands and storms. Moons and rings shadow the planet and each other.</p>
+            <p>Tilt a gas giant on its axis. Its rings and moons follow the plane of the equator.</p>
             <canvas data-feature="giant" aria-hidden="true"></canvas>
+            <label class="demo" hidden>Axis tilt <input type="range" min="-35" max="35" value="18" /><span aria-hidden="true"></span></label>
           </li>
           <li>
-            <h3>Lives in your scene</h3>
-            <p>Add it like any object. Your renderer, camera, depth buffer and post-processing keep working.</p>
+            <h3>Part of your scene</h3>
+            <p>Add a planet to your three.js scene. Keep your camera, depth buffer and post-processing.</p>
             <canvas data-feature="scene" aria-hidden="true"></canvas>
+            <div class="demo" hidden><button type="button">Add planet</button><output></output></div>
           </li>
           <li>
-            <h3>Change it while it runs</h3>
-            <p>Colours, light, air, clouds, moons and rings change in place. Save a world as JSON or a link.</p>
+            <h3>Live edits</h3>
+            <p>Change clouds, light and colours as you render. Save your settings as JSON or a link.</p>
             <canvas data-feature="change" aria-hidden="true"></canvas>
+            <label class="demo" hidden>Cloud cover <input type="range" value="40" /><span aria-hidden="true"></span></label>
           </li>
           <li>
-            <h3>The planet as data</h3>
-            <p>Read height, plates and climate as a blueprint, or generate terrain in Node without drawing.</p>
+            <h3>Terrain as data</h3>
+            <p>Read height and climate from a blueprint, even in Node without a renderer.</p>
             <canvas data-feature="data" aria-hidden="true"></canvas>
+            <label class="demo" hidden>Sample row <input type="range" min="0" max="24" value="14" /><span aria-hidden="true"></span></label>
           </li>
         </ul>
       </section>
