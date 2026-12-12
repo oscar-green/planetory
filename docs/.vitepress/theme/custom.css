@@ -18,8 +18,8 @@
   --vp-c-brand-2: #edbd7b;
   --vp-c-brand-3: var(--accent);
   --vp-c-brand-soft: var(--accent-soft);
-  --vp-c-divider: #262628;
-  --vp-c-gutter: #262628;
+  --vp-c-divider: #2b2b2e;
+  --vp-c-gutter: var(--vp-c-divider);
   --vp-c-border: var(--line);
   --vp-nav-bg-color: var(--bg);
   --vp-sidebar-bg-color: var(--bg);
@@ -28,7 +28,7 @@
   --vp-code-font-size: 0.85em;
   --vp-code-color: #d6d6d9;
   --vp-code-bg: var(--panel);
-  --vp-code-block-bg: #161617;
+  --vp-code-block-bg: #0e0e10;
   --vp-code-block-divider-color: #262628;
   --vp-code-line-height: 1.65;
   --vp-code-copy-code-bg: var(--panel);
@@ -66,9 +66,9 @@
   }
 }
 .VPNavBarTitle .title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 .VPNavBarMenuLink {
   font-size: 14px;
@@ -81,9 +81,14 @@
 }
 @media (min-width: 768px) {
   .VPNavBarSearch .DocSearch-Button {
+    min-width: clamp(180px, 20vw, 260px);
+    justify-content: space-between;
     border: 1px solid var(--vp-c-divider);
     border-radius: 8px;
     background: transparent;
+  }
+  .VPNavBarSearch .DocSearch-Button-Keys {
+    margin-left: auto;
   }
   .VPNavBarSearch .DocSearch-Button:hover {
     border-color: var(--line);
@@ -120,14 +125,18 @@
 
 .VPSidebar .group + .group {
   border-top: 0;
-  padding-top: 18px;
+  padding-top: 12px;
 }
 .VPSidebarItem.level-0 > .item > .text,
 .VPSidebarItem.level-0 > .item > h2.text {
-  padding: 4px 10px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--vp-c-text-3) !important;
+  padding: 4px 10px 8px;
+  color: var(--vp-c-text-2) !important;
+}
+.VPSidebarItem.level-0 > .item > .text,
+.VPDocAsideOutline .outline-title {
+  font: 550 11px/1.5 var(--vp-font-family-mono);
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
 }
 .VPSidebarItem.level-0 {
   padding-bottom: 0;
@@ -140,7 +149,7 @@
   align-items: center;
   gap: 10px;
   margin: 1px 0;
-  padding: 5px 10px;
+  padding: 6px 10px;
   border-radius: 6px;
   color: var(--vp-c-text-3);
 }
@@ -153,8 +162,7 @@
   background: currentColor;
   mask: var(--icon) center / contain no-repeat;
 }
-.VPSidebarItem.level-1 .link:hover,
-.VPSidebarItem.level-1.is-active > .item .link {
+.VPSidebarItem.level-1 .link:hover {
   color: var(--vp-c-text-1);
 }
 .VPSidebarItem.level-1 .link:hover {
@@ -171,16 +179,18 @@
   color: var(--vp-c-text-1);
 }
 .VPSidebarItem.level-1.is-active > .item .link {
-  background: var(--raised);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .VPSidebarItem.level-1.is-active > .item .link .text {
-  color: var(--vp-c-text-1) !important;
+  color: var(--accent) !important;
+  font-weight: 550;
 }
 .VPSidebarItem .indicator {
   display: none;
 }
 .VPSidebar .nav {
-  padding-top: 12px;
+  padding-top: 18px;
 }
 @media (min-width: 960px) {
   .VPSidebar {
@@ -196,7 +206,7 @@
 }
 @media (min-width: 960px) {
   .VPDoc {
-    padding-top: 56px !important;
+    padding-top: 40px !important;
   }
 }
 .vp-doc {
@@ -224,17 +234,18 @@
   font-weight: 600;
 }
 .vp-doc h1 {
-  font-size: 32px;
+  font-size: clamp(28px, 3vw, 34px);
+  text-wrap: balance;
   line-height: 1.15;
   letter-spacing: -0.025em;
 }
 .vp-doc h1 + p {
   margin-top: 14px;
-  font-size: 16.5px;
+  font-size: 16px;
   color: var(--vp-c-text-2);
 }
 .vp-doc h2 {
-  margin: 56px 0 12px;
+  margin: 40px 0 12px;
   padding-top: 0;
   border-top: 0;
   font-size: 22px;
@@ -242,7 +253,7 @@
   letter-spacing: -0.018em;
 }
 .vp-doc h3 {
-  margin: 36px 0 8px;
+  margin: 28px 0 8px;
   font-size: 17px;
   line-height: 1.4;
   letter-spacing: -0.01em;
@@ -264,7 +275,7 @@
   color: var(--vp-c-text-1);
   font-weight: 450;
   text-decoration: underline;
-  text-decoration-color: #5c5c61;
+  text-decoration-color: #916e40;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   transition:
@@ -272,7 +283,7 @@
     text-decoration-color 0.15s;
 }
 .vp-doc a:hover {
-  color: var(--vp-c-text-1);
+  color: var(--accent);
   text-decoration-color: var(--accent);
 }
 .vp-doc a > code {
@@ -281,6 +292,7 @@
 
 /* Inline code sits flat in the text. */
 .vp-doc :not(pre) > code {
+  box-decoration-break: clone;
   padding: 2px 5px;
   border: 1px solid #2b2b2e;
   border-radius: 5px;
@@ -290,27 +302,76 @@
 
 /* Code blocks: one hairline frame on a darker well. */
 .vp-doc div[class*='language-'] {
-  margin: 18px 0;
-  border: 1px solid var(--vp-c-divider);
+  margin: 14px 0;
+  border: 1px solid var(--line);
   border-radius: 10px !important;
 }
 .vp-doc div[class*='language-'] code {
+  padding: 0 20px;
   font-size: 13px;
 }
-.vp-doc div[class*='language-'] > span.lang {
-  top: 6px;
-  right: 10px;
-  font-size: 11px;
+.vp-doc div[class*='language-'] pre {
+  padding: 16px 0;
 }
+.vp-doc div[class*='language-'] > button.copy {
+  top: 4px;
+  right: 8px;
+  opacity: 1;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  border-color: transparent;
+  background-color: transparent;
+  background-size: 16px;
+}
+.vp-doc div[class*='language-'] > button.copy.copied::before {
+  height: 32px;
+}
+.vp-doc div[class*='language-'] > span.lang {
+  position: static;
+  display: block;
+  padding: 0 20px;
+  height: 40px;
+  background: #19191b;
+  border-bottom: 1px solid var(--vp-c-divider);
+  font: 500 11px/40px var(--vp-font-family-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  opacity: 1 !important;
+}
+.vp-doc div.language-sh > button.copy {
+  top: 50%;
+  transform: translateY(-50%);
+  border-color: var(--line);
+  background-color: var(--panel);
+}
+.vp-doc div.language-sh > span.lang {
+  display: none;
+}
+.vp-doc div.language-sh code {
+  padding-right: 54px;
+}
+
 @media (max-width: 639px) {
   .vp-doc div[class*='language-'] {
-    margin: 18px -24px;
-    border-width: 1px 0;
-    border-radius: 0 !important;
+    margin: 14px -8px;
+  }
+  .vp-doc div[class*='language-'] code {
+    padding-left: 12px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .vp-doc div[class*='language-'] > span.lang {
+    padding-inline: 12px;
+  }
+  .vp-doc div.language-sh code {
+    font-size: clamp(10.5px, 3.2vw, 13px);
   }
 }
 
-/* Tables: hairlines only. */
+/* Keep reference tables easy to scan across long rows. */
 .vp-doc table {
   margin: 20px 0;
   font-size: 13.5px;
@@ -324,15 +385,18 @@
 .vp-doc td {
   border: 0;
   border-bottom: 1px solid var(--vp-c-divider);
-  padding: 9px 14px 9px 0;
+  padding: 10px 12px;
 }
 .vp-doc th {
-  background: transparent;
-  color: var(--vp-c-text-3);
+  background: var(--panel);
+  color: var(--vp-c-text-2);
   font-size: 12.5px;
   font-weight: 500;
 }
 
+.vp-doc tbody tr:hover {
+  background: #ffffff04 !important;
+}
 .vp-doc hr {
   border-top: 1px solid var(--vp-c-divider);
 }
@@ -341,37 +405,76 @@
   color: var(--vp-c-text-2);
 }
 
-.vp-doc > div > p > img {
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 10px;
-  max-height: 340px;
-  object-fit: contain;
+/* Keep the first command near the introduction, even on a phone. */
+.guide-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34%;
+  align-items: center;
+  column-gap: 12px;
+}
+.guide-intro h1 {
+  align-self: end;
+}
+.guide-intro h1 + p {
+  align-self: start;
+  margin-bottom: 0;
+}
+.guide-intro p:has(img) {
+  grid-area: 1/2/3/3;
+  margin: -20px 0;
+}
+.guide-intro img {
   width: 100%;
-  background: #000;
+  aspect-ratio: 1;
+  mask-image: radial-gradient(circle closest-side, #000 81%, transparent);
+  object-fit: cover;
+  mix-blend-mode: screen;
+}
+.guide-intro + h2 {
+  margin-top: 24px;
+}
+@media (max-width: 600px) {
+  .guide-intro {
+    grid-template-columns: minmax(0, 1fr) 28%;
+    column-gap: 4px;
+  }
+  .guide-intro h1 {
+    align-self: center;
+  }
+  .guide-intro h1 + p {
+    grid-column: 1/-1;
+    margin-top: 8px;
+  }
+  .guide-intro p:has(img) {
+    grid-row: 1;
+    margin: 0;
+  }
+  .guide-intro + h2 {
+    margin-top: 28px;
+  }
 }
 
 /* --------------------------------------------------------------- outline --- */
 
 .VPDocAsideOutline .outline-title {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--vp-c-text-3);
+  margin-bottom: 8px;
+  color: var(--vp-c-text-2);
 }
 .VPDocAsideOutline .content {
   border-left-color: var(--vp-c-divider);
 }
 .VPDocAsideOutline .outline-link {
   font-size: 13px;
-  line-height: 26px;
-  color: var(--vp-c-text-3);
+  line-height: 28px;
+  color: var(--vp-c-text-2);
 }
 .VPDocAsideOutline .outline-link:hover,
 .VPDocAsideOutline .outline-link.active {
-  color: var(--vp-c-text-1);
+  color: var(--accent);
 }
 .VPDocAsideOutline .outline-marker {
-  width: 1px;
-  background: var(--vp-c-text-1);
+  width: 2px;
+  background: var(--accent);
 }
 
 /* ---------------------------------------------------------------- footer --- */
@@ -388,7 +491,7 @@
     background 0.15s;
 }
 .VPDocFooter .pager-link:hover {
-  border-color: var(--line);
+  border-color: var(--accent);
   background: var(--panel);
 }
 .VPDocFooter .pager-link .desc {

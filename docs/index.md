@@ -1,8 +1,12 @@
+<div class="guide-intro">
+
 # Put a planet in your project
 
 Planetory draws a procedural planet with air, weather, moons and rings on your three.js renderer.
 
 ![A generated Planetory world](images/planet.webp)
+
+</div>
 
 ## Install
 
