@@ -7,12 +7,30 @@ const MONO = (size = 11) => `500 ${size}px ui-monospace, "SF Mono", Menlo, monos
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
 const rgba = (c: string, a: number) => `rgba(${c},${Math.max(0, Math.min(1, a)).toFixed(3)})`
+
+// Use the pointer as a light on the ink, leaving the space between lines untouched.
+type Ink = string | { x: number; y: number; strength: number }
+function paint(ctx: CanvasRenderingContext2D, ink: Ink, opacity: number) {
+  if (typeof ink === 'string') return rgba(ink, opacity)
+  // Some paths (e.g. the giant's bands) are drawn in a rotated coordinate system.
+  const transform = ctx.getTransform()
+  const scale = Math.hypot(transform.a, transform.b)
+  const { x, y } = transform.inverse().transformPoint({ x: ink.x * scale, y: ink.y * scale })
+  const gradient = ctx.createRadialGradient(x, y, 0, x, y, 126)
+  const light = ink.strength
+  // Fade both colour and brightness back to the original ink on exit.
+  const tint = `${232 + 18 * light},${228 - 47 * light},${220 - 122 * light}`
+  gradient.addColorStop(0, rgba(tint, opacity + (1 - opacity) * 0.84 * light))
+  gradient.addColorStop(0.38, rgba(tint, opacity + (1 - opacity) * 0.48 * light))
+  gradient.addColorStop(1, rgba(INK, opacity))
+  return gradient
+}
 function text(
   ctx: CanvasRenderingContext2D,
   s: string,
   x: number,
   y: number,
-  c: string,
+  c: Ink,
   a: number,
   align: CanvasTextAlign = 'left',
   size = 11,
@@ -20,23 +38,23 @@ function text(
   ctx.font = MONO(size)
   ctx.textAlign = align
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = rgba(c, a)
+  ctx.fillStyle = paint(ctx, c, a)
   ctx.fillText(s, x, y)
 }
-function stroke(ctx: CanvasRenderingContext2D, c: string, a: number, w: number, dash: number[] = []) {
-  ctx.strokeStyle = rgba(c, a)
+function stroke(ctx: CanvasRenderingContext2D, c: Ink, a: number, w: number, dash: number[] = []) {
+  ctx.strokeStyle = paint(ctx, c, a)
   ctx.lineWidth = w
   ctx.setLineDash(dash)
   ctx.stroke()
   ctx.setLineDash([])
 }
 
-function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+function pill(ctx: CanvasRenderingContext2D, ink: Ink, x: number, y: number, w: number, h: number) {
   ctx.beginPath()
   ctx.roundRect(x, y, w, h, h / 2)
   ctx.fillStyle = rgba(BG, 1)
   ctx.fill()
-  stroke(ctx, INK, 0.22, 1)
+  stroke(ctx, ink, 0.22, 1)
 }
 type V3 = [number, number, number]
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -51,7 +69,7 @@ function stream(seed: number) {
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296
 }
 
-type Card = (ctx: CanvasRenderingContext2D, w: number, h: number, hover: number) => void
+type Card = (ctx: CanvasRenderingContext2D, w: number, h: number, hover: number, ink: Ink) => void
 
 // Trace plate boundaries in world space once. Hovering only turns the view.
 function plates(seed: number) {
@@ -84,7 +102,7 @@ function plates(seed: number) {
 }
 const seed = 1883
 const boundaries = plates(seed)
-const seedCard: Card = (ctx, w, h, hover) => {
+const seedCard: Card = (ctx, w, h, hover, ink) => {
   const wide = w > 440 && h > 250
   const r = wide ? w * 0.315 : Math.min(w * 0.4, 130)
   const cx = wide ? w * 0.8 : w * 0.56
@@ -117,7 +135,7 @@ const seedCard: Card = (ctx, w, h, hover) => {
 
   ctx.beginPath()
   ctx.arc(cx, cy, r + 14, 0, TAU)
-  stroke(ctx, INK, 0.14, 1, [2, 5])
+  stroke(ctx, ink, 0.14, 1, [2, 5])
   ctx.beginPath()
   for (let n = 0; n < 8; n++) {
     const angle = (Math.PI * n) / 8
@@ -133,10 +151,10 @@ const seedCard: Card = (ctx, w, h, hover) => {
       return [Math.cos(a) * Math.cos(lat), Math.sin(lat), Math.sin(a) * Math.cos(lat)]
     }, 121)
   }
-  stroke(ctx, INK, 0.17, 0.8)
+  stroke(ctx, ink, 0.17, 0.8)
   ctx.beginPath()
   trace(i => edges[i], edges.length)
-  stroke(ctx, INK, 0.55 + hover * 0.25, 1)
+  stroke(ctx, ink, 0.55 + hover * 0.25, 1)
   for (const site of sites) {
     const [x, y, z] = view(site)
     if (z <= 0) continue
@@ -147,15 +165,15 @@ const seedCard: Card = (ctx, w, h, hover) => {
   }
   ctx.beginPath()
   ctx.arc(cx, cy, r, 0, TAU)
-  stroke(ctx, INK, 0.32, 1)
+  stroke(ctx, ink, 0.32, 1)
   const x = wide ? w * 0.56 : w * 0.24,
     y = wide ? h * 0.32 : 44
-  pill(ctx, x, y - 15, 124, 30)
+  pill(ctx, ink, x, y - 15, 124, 30)
   text(ctx, 'seed', x + 16, y, INK, 0.65)
   text(ctx, String(seed), x + 107, y, ACC, 1, 'right')
 }
 
-const weatherCard: Card = (ctx, w, h, hover) => {
+const weatherCard: Card = (ctx, w, h, hover, ink) => {
   // A horizon: the top of a very large planet, its centre far below the card.
   const R = w * 0.92
   const cx = w / 2,
@@ -164,7 +182,7 @@ const weatherCard: Card = (ctx, w, h, hover) => {
   ctx.arc(cx, cy, R, 0, TAU)
   ctx.fillStyle = rgba('24,24,25', 1)
   ctx.fill()
-  stroke(ctx, INK, 0.75, 1.2)
+  stroke(ctx, ink, 0.75, 1.2)
   // The air: an even glow, brightest where the sunlight comes through.
   const glow = ctx.createRadialGradient(cx, cy, R, cx, cy, R + 70)
   glow.addColorStop(0, rgba(ACC, 0.07))
@@ -190,7 +208,7 @@ const weatherCard: Card = (ctx, w, h, hover) => {
   for (let s = 1; s <= 3; s++) {
     ctx.beginPath()
     ctx.arc(cx, cy, R + s * 18, Math.PI * 1.2, Math.PI * 1.8)
-    stroke(ctx, INK, 0.45 - s * 0.1 + 0.08 * hover, 0.8, s === 1 ? [] : [2, 3 + s * 2])
+    stroke(ctx, ink, 0.45 - s * 0.1 + 0.08 * hover, 0.8, s === 1 ? [] : [2, 3 + s * 2])
   }
   ctx.beginPath()
   ctx.arc(sunX, sunY - 22, 10, 0, TAU)
@@ -207,16 +225,16 @@ const weatherCard: Card = (ctx, w, h, hover) => {
     const a0 = Math.PI * 1.5 - 0.42 + ((next() * 0.84 + hover * speed * 2) % 0.84)
     ctx.beginPath()
     ctx.arc(cx, cy, R + height, a0, a0 + len)
-    stroke(ctx, INK, 0.55, 1.4)
+    stroke(ctx, ink, 0.55, 1.4)
   }
   for (let n = 1; n < 9 && n * 12 < R; n++) {
     ctx.beginPath()
     ctx.arc(cx, cy, R - 12 * n, Math.PI, TAU)
-    stroke(ctx, INK, 0.13, 1)
+    stroke(ctx, ink, 0.13, 1)
   }
 }
 
-const giantCard: Card = (ctx, w, h, hover) => {
+const giantCard: Card = (ctx, w, h, hover, ink) => {
   const cx = w / 2,
     cy = h * 0.49
   const r = Math.min(w * 0.21, 63)
@@ -234,7 +252,7 @@ const giantCard: Card = (ctx, w, h, hover) => {
     ]) {
       ctx.beginPath()
       ctx.ellipse(cx, cy, r * f, r * f * 0.28, tilt, part === 'back' ? Math.PI : 0, part === 'back' ? TAU : Math.PI)
-      stroke(ctx, f === 1.75 ? ACC : INK, a * 0.72, 1)
+      stroke(ctx, f === 1.75 ? ACC : ink, a * 0.72, 1)
     }
   }
   ring('back')
@@ -255,12 +273,12 @@ const giantCard: Card = (ctx, w, h, hover) => {
       if (px === -r) ctx.moveTo(px, py)
       else ctx.lineTo(px, py)
     }
-    stroke(ctx, INK, 0.26, 1)
+    stroke(ctx, ink, 0.26, 1)
   })
   const storm = (((play * 10 + r) % (2.4 * r)) - 1.2 * r) * 0.95
   ctx.beginPath()
   ctx.ellipse(storm, 0.4 * r, r * 0.16, r * 0.08, 0, 0, TAU)
-  stroke(ctx, INK, 0.7, 1)
+  stroke(ctx, ink, 0.7, 1)
   ctx.restore()
   ctx.beginPath()
   ctx.arc(cx - sx * r * 0.75, cy - sy * r * 0.75, r * 1.2, 0, TAU)
@@ -276,29 +294,29 @@ const giantCard: Card = (ctx, w, h, hover) => {
     my = cy + ox * Math.sin(tilt) + oy * Math.cos(tilt)
   ctx.beginPath()
   ctx.ellipse(cx, cy, orbit, orbit * 0.28, tilt, 0, TAU)
-  stroke(ctx, INK, 0.2, 0.8, [2, 5])
+  stroke(ctx, ink, 0.2, 0.8, [2, 5])
   ctx.beginPath()
   ctx.arc(cx, cy, r, 0, TAU)
-  stroke(ctx, INK, 0.35, 1)
+  stroke(ctx, ink, 0.35, 1)
   ctx.beginPath()
   ctx.arc(cx, cy, r, sunAngle - 1.5, sunAngle + 1.5)
-  stroke(ctx, INK, 0.7, 1)
+  stroke(ctx, ink, 0.7, 1)
   ring('front')
   // The moon stays on the near side of its orbit during the short hover transition.
   ctx.beginPath()
   ctx.arc(mx, my, 5, 0, TAU)
   ctx.fillStyle = rgba(BG, 1)
   ctx.fill()
-  stroke(ctx, INK, 0.5, 1)
+  stroke(ctx, ink, 0.5, 1)
   ctx.beginPath()
   ctx.arc(mx, my, 5, sunAngle - 1.4, sunAngle + 1.4)
-  stroke(ctx, INK, 1, 1.6)
+  stroke(ctx, ink, 1, 1.6)
 }
 
-const sceneCard: Card = (ctx, w, h, hover) => {
+const sceneCard: Card = (ctx, w, h, hover, ink) => {
   const x = w / 2 - 94,
     y = 34
-  pill(ctx, x - 12, y - 15, 212, 30)
+  pill(ctx, ink, x - 12, y - 15, 212, 30)
   text(ctx, '›', x, y, ACC, 0.9, 'left', 15)
   text(ctx, 'scene.add(system.scene)', x + 16, y, INK, 0.76 + hover * 0.2)
   const rows: [string, string][] = [
@@ -320,15 +338,15 @@ const sceneCard: Card = (ctx, w, h, hover) => {
       ctx.moveTo(x + 4, ry - 24 + (n === 1 ? 8 : 0))
       ctx.lineTo(x + 4, ry)
       ctx.lineTo(x + indent - 2, ry)
-      stroke(ctx, INK, 0.25 * a, 1)
+      stroke(ctx, ink, 0.25 * a, 1)
     }
     const shift = last ? (1 - added) * 10 : 0
-    text(ctx, name, x + indent + 4 + shift, ry, last ? ACC : INK, (last ? 1 : 0.8) * a)
-    text(ctx, kind, x + 182 + shift, ry, last ? ACC : INK, (last ? 0.9 : 0.5) * a, 'right', 10)
+    text(ctx, name, x + indent + 4 + shift, ry, last ? ACC : ink, (last ? 1 : 0.8) * a)
+    text(ctx, kind, x + 182 + shift, ry, last ? ACC : ink, (last ? 0.9 : 0.5) * a, 'right', 10)
   })
 }
 
-const changeCard: Card = (ctx, w, h, hover) => {
+const changeCard: Card = (ctx, w, h, hover, ink) => {
   const cover = 0.4 + 0.2 * hover
   const x0 = w / 2 - 90
   const y = 48
@@ -347,7 +365,7 @@ const changeCard: Card = (ctx, w, h, hover) => {
     ctx.roundRect(x0 - 12 + n * 8, y - 10 - n * 7, 204 - n * 16, lines.length * 20 + 12, 8)
     ctx.fillStyle = rgba(BG, 1)
     ctx.fill()
-    stroke(ctx, INK, 0.19 - n * 0.05, 1)
+    stroke(ctx, ink, 0.19 - n * 0.05, 1)
   }
   lines.forEach(([key, value, lit], n) => {
     const ly = y + 6 + n * 20
@@ -355,20 +373,20 @@ const changeCard: Card = (ctx, w, h, hover) => {
       ctx.fillStyle = rgba(ACC, 0.06 + 0.08 * hover)
       ctx.fillRect(x0 - 11, ly - 9, 202, 18)
     }
-    text(ctx, key, x0, ly, INK, 0.65)
+    text(ctx, key, x0, ly, ink, 0.65)
     ctx.font = MONO()
-    text(ctx, value, x0 + ctx.measureText(key).width, ly, lit ? ACC : INK, lit ? 1 : 0.8)
+    text(ctx, value, x0 + ctx.measureText(key).width, ly, lit ? ACC : ink, lit ? 1 : 0.8)
   })
 }
 
-const dataCard: Card = (ctx, w, h, hover) => {
+const dataCard: Card = (ctx, w, h, hover, ink) => {
   // Heights on the left fade into the cross sections on the right.
   const wide = w > 440
   if (wide) {
     for (let i = 0; i < 8; i++) {
       for (let j = 0; j < 5; j++) {
         const v = 0.42 * Math.sin(i * 0.9 + 0.4) * Math.cos(j * 0.7 - 0.3)
-        text(ctx, v.toFixed(3), 24 + j * 52, 37 + i * 23, INK, (0.45 - 0.08 * j) * (v > 0 ? 1 : 0.6), 'left', 11)
+        text(ctx, v.toFixed(3), 24 + j * 52, 37 + i * 23, ink, (0.45 - 0.08 * j) * (v > 0 ? 1 : 0.6), 'left', 11)
       }
     }
   }
@@ -393,7 +411,7 @@ const dataCard: Card = (ctx, w, h, hover) => {
     ctx.closePath()
     ctx.fillStyle = z === 14 ? '#362d21' : rgba(BG, 1)
     ctx.fill()
-    stroke(ctx, z === 14 ? ACC : INK, z === 14 ? 0.85 : 0.22 + hover * 0.12, 1)
+    stroke(ctx, z === 14 ? ACC : ink, z === 14 ? 0.85 : 0.22 + hover * 0.12, 1)
   }
 }
 
@@ -413,6 +431,7 @@ export function startFeatures() {
     const ctx = canvas.getContext('2d')
     if (!draw || !ctx) continue
     const box = canvas.parentElement!
+    let pointer: PointerEvent | undefined
     let hover = 0,
       target = 0,
       frame = 0,
@@ -431,7 +450,13 @@ export function startFeatures() {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
-      draw(ctx, w, h, hover * hover * (3 - 2 * hover))
+      const amount = hover * hover * (3 - 2 * hover)
+      let ink: Ink = INK
+      if (pointer && amount > 0) {
+        const rect = canvas.getBoundingClientRect()
+        ink = { x: pointer.clientX - rect.left, y: pointer.clientY - rect.top, strength: amount }
+      }
+      draw(ctx, w, h, amount, ink)
       last = 0
       if (!still.matches && hover !== target) {
         last = now
@@ -441,11 +466,14 @@ export function startFeatures() {
     const wake = () => {
       if (!frame) frame = requestAnimationFrame(render)
     }
-    box.addEventListener('pointerenter', event => {
-      if (event.pointerType === 'touch') return
+    const follow = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' || still.matches) return
+      pointer = event
       target = 1
       wake()
-    })
+    }
+    box.addEventListener('pointerenter', follow)
+    box.addEventListener('pointermove', follow)
     box.addEventListener('pointerleave', () => {
       target = 0
       wake()
