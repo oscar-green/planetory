@@ -31,6 +31,7 @@ const liveNumbers = new Set([
   'glow',
   'intensity',
   'corona',
+  'rays',
   'axisTilt',
   'spin',
   'sunAzimuth',

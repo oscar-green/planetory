@@ -169,7 +169,7 @@ export type GasBlueprint = Common & {
   wind: BlueprintWind
 }
 /** The resolved emission of a star, with its placement and spin. */
-export type StarBlueprint = Common & { body: 'star' } & Pick<StarBody, 'color' | 'intensity' | 'corona'>
+export type StarBlueprint = Common & { body: 'star' } & Pick<StarBody, 'color' | 'intensity' | 'corona' | 'rays'>
 /** A solid, gas or star blueprint. Check `body` before accessing body-specific layers. */
 export type Blueprint = SolidBlueprint | GasBlueprint | StarBlueprint
 /** A solid world's first look (`createBlueprintPreview`): elevation on the 256 x 128 grid, plates and climate exactly as in the blueprint. */
@@ -888,7 +888,7 @@ function commonOf(resolved: ReturnType<typeof resolveWorld>): Common {
 
 function starBlueprint(common: Common, body: StarBody, started: number): StarBlueprint {
   common.timings.total = Math.round(performance.now() - started)
-  return { ...common, body: 'star', color: body.color, intensity: body.intensity, corona: body.corona }
+  return { ...common, body: 'star', color: body.color, intensity: body.intensity, corona: body.corona, rays: body.rays }
 }
 
 /** True when two resolved solid worlds share everything but their weather: cloud cover, storminess and changing weather. */

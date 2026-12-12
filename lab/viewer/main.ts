@@ -334,7 +334,7 @@ const GAS_SUBJECTS: readonly Subject[] = [
 ]
 const STAR_SUBJECTS: readonly Subject[] = [
   SOLID_SUBJECTS[0],
-  { id: 'star', title: 'Star', icon: 'star', numbers: ['intensity', 'corona'], colours: ['star'], features: [] },
+  { id: 'star', title: 'Star', icon: 'star', numbers: ['intensity', 'corona', 'rays'], colours: ['star'], features: [] },
 ]
 const subjects = () => ({ solid: SOLID_SUBJECTS, gas: GAS_SUBJECTS, star: STAR_SUBJECTS })[worldKind(state.world.kind)!.body]
 const subjectParameters = (s: Subject) =>

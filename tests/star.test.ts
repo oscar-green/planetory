@@ -21,7 +21,7 @@ import { createPlanetBody } from '../src/generator/body.js'
 import { testRenderer } from './renderer.js'
 
 const star = newWorld('star', 7, 'blue')
-const custom = parseWorld({ ...star, colors: { star: '#ff33AA' }, intensity: 1.8, corona: 0.4 })
+const custom = parseWorld({ ...star, colors: { star: '#ff33AA' }, intensity: 1.8, corona: 0.4, rays: 0.65 })
 
 test('star colours and emission survive saving, previews and kind changes', () => {
   expect(worldFromJson(worldToJson(custom))).toEqual(custom)
@@ -29,7 +29,7 @@ test('star colours and emission survive saving, previews and kind changes', () =
   const { body, defaults } = resolveWorld(custom)
   expect(isStarBody(body)).toBe(true)
   expect(defaults.colors.star).toBe('#66afff')
-  const emission = { color: '#ff33aa', intensity: 1.8, corona: 0.4 }
+  const emission = { color: '#ff33aa', intensity: 1.8, corona: 0.4, rays: 0.65 }
   expect(body).toMatchObject({ kind: 'star', ...emission })
   for (const blueprint of [createBlueprintPreview(custom), createBlueprint(custom, { reuse: createBlueprint(star) })]) {
     expect(blueprint).toMatchObject({ body: 'star', ...emission, moons: [], rings: [] })
@@ -52,6 +52,7 @@ test('star colours and emission survive saving, previews and kind changes', () =
     { colors: { sun: '#000000' } },
     { intensity: -1 },
     { corona: 4 },
+    { rays: 1.01 },
   ]) {
     expect(() => parseWorld({ ...star, ...bad })).toThrow(WorldError)
   }
@@ -80,6 +81,14 @@ test('a star prepares without workers and updates its disc and corona together',
       expect(u.uCorona.value).toBe(0.4)
       expect(u.uSun).toBeUndefined()
     }
+    const u = shell.material.uniforms
+    expect(u.uRays.value).toBe(0.65)
+    system.apply({ ...custom, rays: 0 })
+    expect(u.uRays.value).toBe(0)
+    expect(u.uCorona.value).toBe(0.4)
+    system.apply({ ...custom, corona: 0 })
+    expect(u.uRays.value).toBe(0.65)
+    expect(u.uCorona.value).toBe(0)
     const camera = new THREE.PerspectiveCamera()
     system.update(camera, 10)
     const drift = mesh.material.uniforms.uDrift.value.clone()
@@ -90,6 +99,7 @@ test('a star prepares without workers and updates its disc and corona together',
     const red = newWorld('star', 7, 'red')
     expect(system.canApply(red)).toBe(true)
     system.apply(red)
+    expect(u.uRays.value).toBe(0.2)
     expect(shell.material.uniforms.uStarColor.value.getHexString()).toBe('ff4726')
     expect(system.canApply({ ...star, seed: 8 })).toBe(false)
     const dispose = vi.spyOn(shell.material, 'dispose')

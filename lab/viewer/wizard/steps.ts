@@ -202,7 +202,7 @@ export function stepsFor(world: WorldDescription): Step[] {
         text: 'The star emits light across its whole surface. Adjust the brightness, the glow around its edge and the tilt of its axis.',
         choices: [
           { id: 'intensity', label: 'Brightness', options: relative('Dim', 'Bright') },
-          { id: 'corona', label: 'Corona', options: relative('None', 'Strong') },
+          { id: 'corona', label: 'Glow', options: relative('None', 'Strong') },
           TILT,
         ],
       },

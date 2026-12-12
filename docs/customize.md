@@ -60,10 +60,10 @@ Start with `solar`, `red`, `white` or `blue`. The seed sets the surface pattern.
 const star = { kind: 'star', seed: 7, style: 'blue' }
 const system = createPlanetSystem(renderer, star)
 await system.ready
-system.apply({ ...star, colors: { star: '#ff7099' }, intensity: 1.2, corona: 0.8 })
+system.apply({ ...star, colors: { star: '#ff7099' }, intensity: 1.2, corona: 0.8, rays: 0.15 })
 ```
 
-The colour tints both the surface and its surrounding plasma. Set `corona` to zero for a bare disc. Set `intensity` to zero to turn off all emission.
+The colour tints the surface and its surrounding plasma. In the Star panel, **Glow** (`corona`) controls the smooth halo and rim. **Rays** (`rays`) controls the strength and reach of individual plumes. It defaults to 0.2. Set `rays` to zero for a smooth glow or set both controls to zero for a bare disc. `intensity` scales all three together.
 
 Stars have no day or night side, moons or rings. Their shader runs without terrain or weather workers. Save the world description to recreate a star. The `options.body` argument is for saved planets.
 
@@ -103,7 +103,8 @@ In these tables, `planet` covers both solid and gas planets. `any` includes star
 | `haze` | gas | 0 to 1 | yes | Ice-giant haze that softens the bands. |
 | `glow` | gas | 0 to 1 | yes | Heat glow on the night side. |
 | `intensity` | star | 0 to 4 | yes | Light emitted by the surface and its corona. |
-| `corona` | star | 0 to 3 | yes | Strength of the glowing plasma around the star. |
+| `corona` | star | 0 to 3 | yes | Strength of the smooth halo and bright rim around the star. |
+| `rays` | star | 0 to 1 | yes | Strength and reach of the rays above the surface. Set to 0 for a smooth glow. |
 | `axisTilt` | any | 0 to 90° | yes | Tilt of the spin axis; rings and moons follow it. |
 | `spin` | any | 0 to 20 | yes | Turns per day; 1 is one turn every 40 minutes of clock time. |
 | `sunAzimuth` | planet | -180 to 180° | yes | Where the sun stands around the planet, in world space: 0° is +z, 90° is +x. |

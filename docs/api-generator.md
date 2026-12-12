@@ -283,6 +283,7 @@ type StarBody = Readonly<{
     color: string;
     intensity: number;
     corona: number;
+    rays: number;
 }>;
 ```
 

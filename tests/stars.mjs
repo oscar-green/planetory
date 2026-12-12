@@ -38,6 +38,16 @@ export async function checkStars({ browser, origin, artifacts }) {
     }
     await page.locator('#tab-star').click()
     const build = await page.locator('body').getAttribute('data-build')
+    const glow = page.locator('#field-corona')
+    const rays = page.locator('#field-rays')
+    await expect(rays).toHaveValue('0.2')
+    await rays.press('Home')
+    await expect.poll(() => new URL(page.url()).searchParams.get('rays')).toBe('0')
+    await expect(glow).toHaveValue('1.25')
+    await glow.press('Home')
+    await rays.press('End')
+    await expect.poll(() => new URL(page.url()).searchParams.get('rays')).toBe('1')
+    await expect(glow).toHaveValue('0')
     await page.locator('#colour-star').evaluate(input => {
       input.value = '#ff3300'
       input.dispatchEvent(new Event('input', { bubbles: true }))

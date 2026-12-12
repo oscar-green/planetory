@@ -342,8 +342,8 @@ export const NUMBER_FIELDS = [
   },
   {
     key: 'corona',
-    label: 'Corona',
-    help: 'Strength of the glowing plasma around the star.',
+    label: 'Glow',
+    help: 'Strength of the smooth halo and bright rim around the star.',
     group: 'body',
     applies: 'star',
     min: 0,
@@ -351,6 +351,17 @@ export const NUMBER_FIELDS = [
     step: 0.05,
     live: true,
     unit: '×',
+  },
+  {
+    key: 'rays',
+    label: 'Rays',
+    help: 'Strength and reach of the rays above the surface. Set to 0 for a smooth glow.',
+    group: 'body',
+    applies: 'star',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    live: true,
   },
   {
     key: 'axisTilt',

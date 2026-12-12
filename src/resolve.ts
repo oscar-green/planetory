@@ -97,6 +97,7 @@ function applyBody(base: PlanetBody | StarBody, world: WorldDescription): Planet
       color: colors.star ?? base.color,
       intensity: world.intensity ?? base.intensity,
       corona: world.corona ?? base.corona,
+      rays: world.rays ?? base.rays,
     }
   if (isGasBody(base)) {
     const palette = BAND_COLORS.map((key, index) => colors[key] ?? base.palette[index]) as unknown as GasGiantDefinition['palette']
@@ -230,6 +231,7 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     glow: plain.gas.thermal,
     intensity: isStarBody(base) ? base.intensity : 1,
     corona: isStarBody(base) ? base.corona : 1,
+    rays: isStarBody(base) ? base.rays : 0,
     axisTilt: defaultTilt,
     spin: 1,
     sunAzimuth: 70,

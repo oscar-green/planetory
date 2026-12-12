@@ -562,7 +562,7 @@ The resolved emission of a star, with its placement and spin.
 ```ts
 type StarBlueprint = Common & {
     body: 'star';
-} & Pick<StarBody, 'color' | 'intensity' | 'corona'>;
+} & Pick<StarBody, 'color' | 'intensity' | 'corona' | 'rays'>;
 ```
 
 ## StarBody
@@ -577,6 +577,7 @@ type StarBody = Readonly<{
     color: string;
     intensity: number;
     corona: number;
+    rays: number;
 }>;
 ```
 

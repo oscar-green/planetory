@@ -26,7 +26,7 @@ const fragmentShader = /* glsl */ `
 ${planetOutput}
 uniform highp sampler3D uNoise;
 uniform vec3 uSeed, uStarColor, uDrift;
-uniform float uIntensity, uCorona;
+uniform float uIntensity, uCorona, uRays;
 varying vec3 vSphere, vRay;
 
 float grain(vec3 p) {
@@ -51,10 +51,11 @@ void main() {
   vec3 q = p + wind*(0.03 + h*0.23) + 0.012*curl(p*21. + h*5. - uDrift);
   float plumes = grain(q*18. - uDrift) + 0.6*grain(q*44. + h*4.);
   float rays = 0.6 + grain(q*126. + h*8. + uDrift);
-  float height = 0.018 + 0.052*smoothstep(-0.2,0.5,plumes);
+  // Shorter rays at low strength keep the glow smooth beyond the rim.
+  float height = mix(0.45,1.,uRays) * (0.018 + 0.052*smoothstep(-0.2,0.5,plumes));
   float flame = exp(-h/height)*(0.35 + rays*rays*1.6);
   float halo = 0.21*exp(-h*6.) + 0.75*exp(-h*85.);
-  vec3 light = uStarColor * uCorona * (halo + flame) * (1.-smoothstep(0.42,0.63,h));
+  vec3 light = uStarColor * (uCorona*halo + uRays*flame) * (1.-smoothstep(0.42,0.63,h));
 #else
   // Convective cells at several scales, carried by a slower turbulent flow.
   vec3 flow = curl(n*5. + uDrift*0.3);
@@ -89,6 +90,7 @@ export function createStarView(radius: number, body: StarBody) {
     uStarColor: { value: new THREE.Color(body.color) },
     uIntensity: { value: body.intensity },
     uCorona: { value: body.corona },
+    uRays: { value: body.rays },
   }
   const shader = { uniforms, vertexShader, fragmentShader }
   const mesh = new THREE.Mesh(shape.geometry, new THREE.ShaderMaterial(shader))
@@ -119,6 +121,7 @@ export function createStarView(radius: number, body: StarBody) {
       uniforms.uStarColor.value.set(next.color)
       uniforms.uIntensity.value = next.intensity
       uniforms.uCorona.value = next.corona
+      uniforms.uRays.value = next.rays
     },
     update(time: number) {
       const t = time * 0.025

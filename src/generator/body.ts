@@ -13,6 +13,7 @@ export type StarBody = Readonly<{
   color: string
   intensity: number
   corona: number
+  rays: number
 }>
 
 /** Narrow a resolved world body to a self-luminous star. */

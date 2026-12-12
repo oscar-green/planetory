@@ -16,7 +16,7 @@ Procedural planets and stars for three.js. Customize terrain, oceans, air, weath
 - **A whole world from a seed.** Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers.
 - **Air and weather.** Atmospheric scattering, clouds that drift and change, storms, lightning and city lights at night.
 - **Giants, moons and rings.** Gas giants with folded bands and storms. Moons and rings cast shadows.
-- **Stars.** Pick a solar, red, white or blue star, then adjust its colour, brightness and corona.
+- **Stars.** Pick a solar, red, white or blue star, then adjust its colour, brightness, glow and rays.
 - **Lives in your scene.** Your renderer, camera, depth buffer and post-processing keep working.
 - **Change it while it runs.** Colours, light, air, clouds, moons and rings change in place.
 - **The planet as data.** Read height, plates and climate, or generate terrain in Node without drawing.

@@ -20,7 +20,7 @@ export type KindStyle = Readonly<{
   grade: PlanetGrade
   air: PlanetAir
   gas?: GasLook
-  star?: Pick<StarBody, 'color' | 'intensity' | 'corona'>
+  star?: Pick<StarBody, 'color' | 'intensity' | 'corona' | 'rays'>
   /** Gas palette the giant starts from. */
   palette?: GasPalette
   /** Index into the family's land palettes; otherwise the seed chooses. */
@@ -98,7 +98,7 @@ const gasStyle = (id: string, label: string, palette: GasPalette, gas: GasLook):
 const starStyle = (id: string, label: string, color: string, intensity: number, corona: number): KindStyle => ({
   id,
   label,
-  star: { color, intensity, corona },
+  star: { color, intensity, corona, rays: 0.2 },
   night: NO_NIGHT,
   grade: EARTHLIKE,
   air: air([1, 1, 1], [1, 1, 1], 0),
