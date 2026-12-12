@@ -11,6 +11,7 @@ const scene = new THREE.Scene()
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 300)
 camera.position.set(0, 68, 74)
 const controls = new MapControls(camera, canvas)
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }
 controls.screenSpacePanning = true
 controls.zoomToCursor = true
 controls.minZoom = 0.5
@@ -80,7 +81,10 @@ const planets = [
 const systems = [star, ...planets.map(body => body.system)]
 
 const title = document.querySelector('h1')
-const hint = document.querySelector('footer span')
+const hint = document.querySelector('#follow')
+if (matchMedia('(pointer: coarse)').matches) {
+  document.querySelector('#gestures').textContent = 'One finger to rotate · Two to pan · Pinch to zoom'
+}
 let following
 function zoom(value) {
   camera.zoom = THREE.MathUtils.clamp(value, controls.minZoom, controls.maxZoom)

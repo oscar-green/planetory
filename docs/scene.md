@@ -57,11 +57,14 @@ sun.subVectors(star.position, system.scene.position)
 
 ## Planetary system
 
-[Explore four orbiting planets](../examples/system/index.html) or [read the source](../examples/system/main.js). Drag to pan, scroll or pinch to zoom, and select a planet to follow it. Drag with the right mouse button to tilt the view. **Reset view** brings the whole system back into frame.
+[Explore four orbiting planets](../examples/system/index.html) or [read the source](../examples/system/main.js). Select a planet to follow it. **Reset view** brings the whole system back into frame.
+
+- On a touchscreen, drag with one finger to rotate, drag with two to pan, and pinch to zoom.
+- With a mouse, drag to pan, right-drag to rotate, and scroll to zoom.
 
 The [solar star](customize.md#stars) sits at the origin. Each planet keeps its own vector pointing toward the star. The orbits are circular, with sizes and periods chosen to keep the planets easy to see.
 
-<!-- example: examples/system/main.js#L57-L72 -->
+<!-- example: examples/system/main.js#L58-L73 -->
 ```js
 const star = createPlanetSystem(renderer, { kind: 'star', style: 'solar', seed: 7 }, { sky: false })
 star.scene.scale.setScalar(3.25 / star.radius)

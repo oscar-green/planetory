@@ -32,7 +32,12 @@ async function ready(page) {
 async function runExamples(browser, origin, suffix, interactions = true) {
   const results = []
   for (const name of ['smallest', 'scene', 'system', 'customize', 'editing', 'quality', 'saving', 'blueprint', 'workers']) {
-    const context = await browser.newContext({ viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1, isMobile: name === 'system' })
+    const context = await browser.newContext({
+      viewport: { width: 1000, height: 760 },
+      deviceScaleFactor: 1,
+      isMobile: name === 'system',
+      hasTouch: name === 'system',
+    })
     const page = await context.newPage(),
       errors = [],
       workers = []
@@ -72,6 +77,36 @@ async function runExamples(browser, origin, suffix, interactions = true) {
       await page.setViewportSize({ width: 390, height: 844 })
       await expect(page.locator('body > canvas')).toHaveCSS('width', '390px')
       await expect(maris).toBeInViewport()
+      const mobileStart = await left()
+      const cdp = await context.newCDPSession(page)
+      const touch = (type, points) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+      // The same swipe rotates Maris to the left with one finger and pans right with two.
+      for (const fingers of [1, 2]) {
+        const points = x =>
+          [
+            [x, 520],
+            [x, 620],
+          ].slice(0, fingers)
+        await touch('touchStart', points(160))
+        for (let x = 170; x <= 220; x += 10) await touch('touchMove', points(x))
+        await touch('touchEnd', [])
+        if (fingers === 1) await expect.poll(left).toBeLessThan(mobileStart - 5)
+        else await expect.poll(left).toBeCloseTo(mobileStart + 60, 0)
+        await page.click('#reset')
+        await expect.poll(left).toBeCloseTo(mobileStart, 0)
+      }
+      await touch('touchStart', [
+        [170, 422],
+        [220, 422],
+      ])
+      await touch('touchMove', [
+        [145, 422],
+        [245, 422],
+      ])
+      await touch('touchEnd', [])
+      await expect.poll(left).toBeLessThan(mobileStart - 30)
+      await cdp.detach()
     }
     if (interactions && name === 'customize') {
       await page.click('#giant')
