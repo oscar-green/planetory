@@ -31,7 +31,7 @@ export function createPlanet(): { live: Promise<void>; remove(): void } {
   // Orthographic, so the planet is the same picture wherever the layout puts it: the still matches at any window size.
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000)
   // `sky=0` leaves out the stars, for the still (scripts/landingShots.mjs).
-  const system = createPlanetSystem(renderer, WORLD, { sky: new URLSearchParams(location.search).get('sky') !== '0' })
+  const system = createPlanetSystem(renderer, WORLD, { quality: 'high', sky: new URLSearchParams(location.search).get('sky') !== '0' })
 
   // The camera circles the planet, which stays put under its sun: turning it shows the night side.
   let azimuth = -0.5,

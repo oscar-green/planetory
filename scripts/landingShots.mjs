@@ -49,6 +49,10 @@ try {
     const still = page.locator('.hero-planet img')
     const image = new URL(await still.evaluate(image => image.src)).pathname
     await page.locator('.hero.live').waitFor({ timeout: 180000 })
+    // Let high quality sample a full 16-frame jitter cycle before capturing the still.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 16; i++) await new Promise(requestAnimationFrame)
+    })
     // Only the planet: no old still, no fade into the page below.
     await page.addStyleTag({ content: '.hero-planet img, .hero::after { display: none }' })
     const box = await page.locator('.hero-planet').boundingBox()
