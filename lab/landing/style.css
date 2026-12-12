@@ -377,114 +377,114 @@ h2 {
   color: var(--muted);
 }
 
-/* Each illustration has a native control so it can also be explored by touch or keyboard. */
+/* Text and line drawings share a single surface. */
 .can {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   margin: 20px 0 0;
   padding: 0;
   list-style: none;
 }
-.can li {
+.can > li {
+  position: relative;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
+  min-height: 340px;
+  padding: 24px;
   overflow: hidden;
-  transition: border-color 0.2s;
-}
-.can li:is(:hover, :focus-within) {
-  border-color: #796044;
-}
-.can canvas {
-  order: -1;
-  display: block;
-  width: 100%;
-  height: 190px;
-  background: radial-gradient(ellipse at 50% 70%, #1c2531, #0b0e14 80%);
-  border-bottom: 1px solid #ffffff0f;
-}
-.can canvas[data-feature='giant'] {
-  background: radial-gradient(ellipse at center, #2c211c, #100e11 75%);
-}
-.can canvas:not(.ready),
-.demo[hidden] {
-  display: none;
+  border: 1px solid #ffffff12;
+  border-radius: 15px;
+  background: #19191a;
+  transition: border-color 0.25s;
 }
 .can h3 {
-  font-size: 18px;
-  letter-spacing: -0.015em;
-  font-weight: 600;
-  margin: 17px 20px 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 550;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.can svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
 }
 .can p {
-  margin: 5px 20px 12px;
+  margin-top: 14px;
   font-size: 14px;
+  line-height: 1.5;
   color: var(--muted);
   text-wrap: pretty;
 }
-.demo {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 36px;
-  margin: auto 20px 16px;
-  font-size: 13px;
-  font-weight: 500;
-}
-.demo output,
-.demo span {
-  margin-left: auto;
-  font:
-    12px ui-monospace,
-    Menlo,
-    monospace;
-  color: var(--accent);
-  min-width: 4ch;
-  text-align: right;
-}
-.demo button {
-  background: var(--raised);
-  padding: 8px 14px;
-  border: 1px solid #424245;
-  border-radius: 7px;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-.demo button:hover {
-  background: var(--hover);
-  border-color: var(--faint);
-}
-.demo input {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  margin: 0;
-  appearance: none;
-  background: linear-gradient(to right, var(--accent) var(--fill), #48484c var(--fill)) center / 100% 3px no-repeat;
-  cursor: ew-resize;
-}
-
-.demo input::-webkit-slider-thumb {
-  appearance: none;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.demo input::-moz-range-thumb {
-  background: var(--accent);
-  border: 0;
+.can strong {
+  color: var(--text);
+  font-weight: 400;
 }
 .can canvas {
-  cursor: pointer;
+  display: block;
+  width: calc(100% + 48px);
+  height: 204px;
+  margin: auto -24px -24px;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent, black 12%, black 78%, #0004);
 }
-.can li:has(input) canvas {
-  cursor: ew-resize;
-  touch-action: pan-y pinch-zoom;
+.can .layers {
+  display: none;
+}
+.can .seed canvas {
+  mask-image: linear-gradient(transparent, black 12%, black 80%, #0006);
+}
+@media (hover: hover) {
+  .can > li:hover {
+    border-color: #ffffff29;
+  }
+}
+@media (min-width: 1000px) {
+  .can {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .can .seed,
+  .can .data {
+    grid-column: span 2;
+  }
+  .can .seed p {
+    max-width: 48%;
+  }
+  .can .data p {
+    max-width: 75%;
+  }
+  .can .seed canvas {
+    position: absolute;
+    inset: auto 0 0 auto;
+    margin: 0;
+    height: 100%;
+    width: 100%;
+    mask-image: linear-gradient(105deg, transparent 39%, black 68%);
+  }
+  .can .layers {
+    display: grid;
+    gap: 5px;
+    list-style: none;
+    padding: 0;
+    margin-top: auto;
+    font-size: 14px;
+  }
+  .layers li::before {
+    content: '';
+    display: inline-block;
+    width: 10px;
+    height: 5px;
+    border: solid currentColor;
+    border-width: 0 0 1.5px 1.5px;
+    transform: translateY(-4px) rotate(-45deg);
+    margin-right: 9px;
+  }
 }
 .start {
   display: grid;
@@ -577,9 +577,6 @@ footer .maker {
 }
 @media (max-width: 900px) {
   .worlds {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .can {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .start {

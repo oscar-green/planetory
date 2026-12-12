@@ -93,21 +93,15 @@ async function checkLanding(browser, page, origin, suffix) {
     await picture.scrollIntoViewIfNeeded()
     await expect.poll(() => picture.evaluate(image => image.complete && image.naturalWidth)).toBe(560)
   }
-  // Every demo responds to the keyboard even when hover animations are disabled.
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  const demos = page.locator('.can li')
-  await expect(demos).toHaveCount(6)
-  for (const demo of await demos.all()) {
-    await demo.scrollIntoViewIfNeeded()
-    const canvas = demo.locator('canvas')
+  // The feature illustrations are decorative and need no user input.
+  const cards = page.locator('.can > li')
+  await expect(cards).toHaveCount(6)
+  await expect(cards.locator('button, input')).toHaveCount(0)
+  for (const card of await cards.all()) {
+    const canvas = card.locator('canvas')
+    await canvas.scrollIntoViewIfNeeded()
     await expect.poll(() => canvas.evaluate(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean))).toBe(true)
-    const snapshot = () => canvas.evaluate(c => c.toDataURL())
-    const before = await snapshot()
-    const control = demo.locator('button,input')
-    await control.press((await control.getAttribute('type')) === 'range' ? 'End' : 'Enter')
-    await expect.poll(async () => (await snapshot()) !== before).toBe(true)
   }
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.screenshot({ path: resolve(directory, `landing-page-${suffix}.png`), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The landing page is wider than a phone')

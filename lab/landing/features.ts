@@ -2,10 +2,9 @@
 const TAU = Math.PI * 2
 const INK = '232,228,220'
 const ACC = '227,168,87'
-const BG = '18,18,19'
+const BG = '25,25,26'
 const MONO = (size = 11) => `500 ${size}px ui-monospace, "SF Mono", Menlo, monospace`
 const still = matchMedia('(prefers-reduced-motion: reduce)')
-const SEA = '114,206,218'
 
 const rgba = (c: string, a: number) => `rgba(${c},${Math.max(0, Math.min(1, a)).toFixed(3)})`
 function text(
@@ -32,15 +31,12 @@ function stroke(ctx: CanvasRenderingContext2D, c: string, a: number, w: number, 
   ctx.setLineDash([])
 }
 
-function sphere(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, light: string, shade: string) {
-  const gradient = ctx.createRadialGradient(x - r * 0.5, y - r * 0.55, 0, x, y, r)
-  gradient.addColorStop(0, light)
-  gradient.addColorStop(0.85, shade)
-  gradient.addColorStop(1, '#0b111c')
+function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   ctx.beginPath()
-  ctx.arc(x, y, r, 0, TAU)
-  ctx.fillStyle = gradient
+  ctx.roundRect(x, y, w, h, h / 2)
+  ctx.fillStyle = rgba(BG, 1)
   ctx.fill()
+  stroke(ctx, INK, 0.22, 1)
 }
 type V3 = [number, number, number]
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -55,9 +51,9 @@ function stream(seed: number) {
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296
 }
 
-type Card = (ctx: CanvasRenderingContext2D, w: number, h: number, value: number, play: number) => void
+type Card = (ctx: CanvasRenderingContext2D, w: number, h: number, hover: number) => void
 
-// Trace plate boundaries in world space only when the seed changes.
+// Trace plate boundaries in world space once. Hovering only turns the view.
 function plates(seed: number) {
   const next = stream(seed)
   const sites: V3[] = []
@@ -86,15 +82,16 @@ function plates(seed: number) {
     }
   return { seed, sites, edges }
 }
-let boundaries: ReturnType<typeof plates> | undefined
-const seedCard: Card = (ctx, w, h, seed, play) => {
-  const cx = w / 2,
-    cy = h / 2
-  const r = Math.min(w * 0.28, h * 0.39)
-  if (boundaries?.seed !== seed) boundaries = plates(seed)
+const seed = 1883
+const boundaries = plates(seed)
+const seedCard: Card = (ctx, w, h, hover) => {
+  const wide = w > 440 && h > 250
+  const r = wide ? w * 0.315 : Math.min(w * 0.4, 130)
+  const cx = wide ? w * 0.8 : w * 0.56
+  const cy = wide ? h * 0.64 : h * 0.93
   const { sites, edges } = boundaries
-  const spin = 0.6 + play * 0.4,
-    lean = 0.35
+  const spin = 0.5 + hover * 0.18,
+    lean = 0.63
   const cs = Math.cos(spin),
     sn = Math.sin(spin),
     tc = Math.cos(lean),
@@ -118,7 +115,9 @@ const seedCard: Card = (ctx, w, h, seed, play) => {
     }
   }
 
-  sphere(ctx, cx, cy, r, '#397987', '#122939')
+  ctx.beginPath()
+  ctx.arc(cx, cy, r + 14, 0, TAU)
+  stroke(ctx, INK, 0.14, 1, [2, 5])
   ctx.beginPath()
   for (let n = 0; n < 8; n++) {
     const angle = (Math.PI * n) / 8
@@ -134,83 +133,97 @@ const seedCard: Card = (ctx, w, h, seed, play) => {
       return [Math.cos(a) * Math.cos(lat), Math.sin(lat), Math.sin(a) * Math.cos(lat)]
     }, 121)
   }
-  stroke(ctx, SEA, 0.27, 0.8)
+  stroke(ctx, INK, 0.17, 0.8)
   ctx.beginPath()
   trace(i => edges[i], edges.length)
-  stroke(ctx, ACC, 1, 1.5)
+  stroke(ctx, INK, 0.55 + hover * 0.25, 1)
   for (const site of sites) {
     const [x, y, z] = view(site)
     if (z <= 0) continue
     ctx.beginPath()
     ctx.arc(x, y, 1 + z * 1.6, 0, TAU)
-    ctx.fillStyle = '#ffde9c'
+    ctx.fillStyle = rgba(ACC, 0.96)
     ctx.fill()
   }
   ctx.beginPath()
   ctx.arc(cx, cy, r, 0, TAU)
-  stroke(ctx, INK, 0.6, 1)
+  stroke(ctx, INK, 0.32, 1)
+  const x = wide ? w * 0.56 : w * 0.24,
+    y = wide ? h * 0.32 : 44
+  pill(ctx, x, y - 15, 124, 30)
+  text(ctx, 'seed', x + 16, y, INK, 0.65)
+  text(ctx, String(seed), x + 107, y, ACC, 1, 'right')
 }
 
-/** A rising sun and the layers of air along a curved horizon. */
-const weatherCard: Card = (ctx, w, h, degrees, play) => {
+const weatherCard: Card = (ctx, w, h, hover) => {
+  // A horizon: the top of a very large planet, its centre far below the card.
+  const R = w * 0.92
   const cx = w / 2,
-    R = w * 1.05,
-    cy = h * 0.62 + R
-  const sunX = w * 0.62,
-    sunY = h * 0.64 - degrees * 2.7
-  const day = Math.max(0, Math.min(1, (degrees + 6) / 28))
-  const sky = ctx.createRadialGradient(cx, cy, R, cx, cy, R + h * 0.62)
-  sky.addColorStop(0, rgba(ACC, 0.7 - day * 0.45))
-  sky.addColorStop(0.15, rgba('98,172,226', 0.24 + day * 0.55))
-  sky.addColorStop(1, rgba('30,72,148', day * 0.32))
-  ctx.fillStyle = sky
-  ctx.fillRect(0, 0, w, h)
-  const glow = ctx.createRadialGradient(sunX, sunY, 5, sunX, sunY, 118)
-  glow.addColorStop(0, '#fff2bf')
-  glow.addColorStop(0.18, rgba('255,183,99', 0.65))
-  glow.addColorStop(1, rgba(ACC, 0))
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, w, h)
-  ctx.beginPath()
-  ctx.arc(sunX, sunY, 11, 0, TAU)
-  ctx.fillStyle = '#fff9de'
-  ctx.fill()
-  for (let i = 1; i <= 4; i++) {
-    ctx.beginPath()
-    ctx.arc(cx, cy, R + i * 14, Math.PI, TAU)
-    stroke(ctx, INK, 0.48 - i * 0.07, 1, [3, 5])
-  }
-  const next = stream(5)
-  for (let i = 0; i < 55; i++) {
-    const a = 1.5 * Math.PI - 0.65 + ((next() * 1.3 + play * (0.01 + next() * 0.025)) % 1.3)
-    ctx.beginPath()
-    ctx.arc(cx, cy, R + 3 + next() ** 2 * 24, a, a + 0.018 + next() * 0.11)
-    stroke(ctx, INK, 0.22 + next() * 0.52, 1 + next() * 2)
-  }
-  const sea = ctx.createLinearGradient(0, cy - R, 0, h)
-  sea.addColorStop(0, '#254358')
-  sea.addColorStop(0.4, '#102133')
-  sea.addColorStop(1, '#080e16')
+    cy = h * 0.56 + R
   ctx.beginPath()
   ctx.arc(cx, cy, R, 0, TAU)
-  ctx.fillStyle = sea
+  ctx.fillStyle = rgba('24,24,25', 1)
   ctx.fill()
-  stroke(ctx, INK, 0.9, 1.4)
-  for (let i = 0; i < 85; i++) {
-    const y = next() * 56
-    const x = sunX + (next() + next() - 1) * (16 + y * 1.4)
-    ctx.fillStyle = rgba(ACC, (1 - y / 60) * 0.55)
-    ctx.fillRect(x, cy - R + 4 + y, next() * 11, 1)
+  stroke(ctx, INK, 0.75, 1.2)
+  // The air: an even glow, brightest where the sunlight comes through.
+  const glow = ctx.createRadialGradient(cx, cy, R, cx, cy, R + 70)
+  glow.addColorStop(0, rgba(ACC, 0.07))
+  glow.addColorStop(1, rgba(ACC, 0))
+  ctx.beginPath()
+  ctx.arc(cx, cy, R + 70, 0, TAU)
+  ctx.arc(cx, cy, R, 0, TAU, true)
+  ctx.fillStyle = glow
+  ctx.fill()
+  const sunX = w * (0.65 - 0.08 * hover)
+  const sunY = cy - Math.sqrt(R * R - (sunX - cx) ** 2)
+  const spot = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 130)
+  spot.addColorStop(0, rgba(ACC, 0.11 + 0.12 * hover))
+  spot.addColorStop(1, rgba(ACC, 0))
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(cx, cy, R + 130, 0, TAU)
+  ctx.arc(cx, cy, R, 0, TAU, true)
+  ctx.clip()
+  ctx.fillStyle = spot
+  ctx.fillRect(0, 0, w, h)
+  ctx.restore()
+  for (let s = 1; s <= 3; s++) {
+    ctx.beginPath()
+    ctx.arc(cx, cy, R + s * 18, Math.PI * 1.2, Math.PI * 1.8)
+    stroke(ctx, INK, 0.45 - s * 0.1 + 0.08 * hover, 0.8, s === 1 ? [] : [2, 3 + s * 2])
+  }
+  ctx.beginPath()
+  ctx.arc(sunX, sunY - 22, 10, 0, TAU)
+  stroke(ctx, ACC, 0.9, 1)
+  ctx.beginPath()
+  ctx.arc(sunX, sunY - 22, 15, 0, TAU)
+  stroke(ctx, ACC, 0.56, 1, [1, 4])
+  // Clouds: short arcs low in the air, drifting at their own speeds while the card plays.
+  const next = stream(5)
+  for (let s = 0; s < 14; s++) {
+    const height = 4 + next() * 12,
+      len = 0.02 + next() * 0.04,
+      speed = 0.012 + next() * 0.02
+    const a0 = Math.PI * 1.5 - 0.42 + ((next() * 0.84 + hover * speed * 2) % 0.84)
+    ctx.beginPath()
+    ctx.arc(cx, cy, R + height, a0, a0 + len)
+    stroke(ctx, INK, 0.55, 1.4)
+  }
+  for (let n = 1; n < 9 && n * 12 < R; n++) {
+    ctx.beginPath()
+    ctx.arc(cx, cy, R - 12 * n, Math.PI, TAU)
+    stroke(ctx, INK, 0.13, 1)
   }
 }
 
-const giantCard: Card = (ctx, w, h, degrees, play) => {
+const giantCard: Card = (ctx, w, h, hover) => {
   const cx = w / 2,
-    cy = h / 2
-  const tilt = (-degrees * Math.PI) / 180
-  const r = Math.min(h * 0.29, w * 0.18)
+    cy = h * 0.49
+  const r = Math.min(w * 0.21, 63)
+  const tilt = -0.42
   const sx = -0.75,
     sy = -0.66
+  const play = hover * 0.45
   const sunAngle = Math.atan2(sy, sx)
   const ring = (part: 'back' | 'front') => {
     for (const [f, a] of [
@@ -221,13 +234,16 @@ const giantCard: Card = (ctx, w, h, degrees, play) => {
     ]) {
       ctx.beginPath()
       ctx.ellipse(cx, cy, r * f, r * f * 0.28, tilt, part === 'back' ? Math.PI : 0, part === 'back' ? TAU : Math.PI)
-      stroke(ctx, ACC, a, f === 1.75 ? 4 : 1.3)
+      stroke(ctx, f === 1.75 ? ACC : INK, a * 0.72, 1)
     }
   }
   ring('back')
   // The planet: a dark disc, its bands as wavy lines, the night side shaded away from the sun.
   ctx.save()
-  sphere(ctx, cx, cy, r, '#f5cb91', '#704137')
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, 0, TAU)
+  ctx.fillStyle = rgba(BG, 1)
+  ctx.fill()
   ctx.clip()
   ctx.save()
   ctx.translate(cx, cy)
@@ -239,7 +255,7 @@ const giantCard: Card = (ctx, w, h, degrees, play) => {
       if (px === -r) ctx.moveTo(px, py)
       else ctx.lineTo(px, py)
     }
-    stroke(ctx, n % 2 ? INK : '96,43,32', 0.45, n % 2 ? 3 : 6)
+    stroke(ctx, INK, 0.26, 1)
   })
   const storm = (((play * 10 + r) % (2.4 * r)) - 1.2 * r) * 0.95
   ctx.beginPath()
@@ -258,114 +274,109 @@ const giantCard: Card = (ctx, w, h, degrees, play) => {
     oy = Math.sin(a) * orbit * 0.28
   const mx = cx + ox * Math.cos(tilt) - oy * Math.sin(tilt),
     my = cy + ox * Math.sin(tilt) + oy * Math.cos(tilt)
-  const front = Math.sin(a) > 0
   ctx.beginPath()
   ctx.ellipse(cx, cy, orbit, orbit * 0.28, tilt, 0, TAU)
-  stroke(ctx, INK, 0.45, 0.8, [2, 5])
-  const moon = () => {
-    ctx.beginPath()
-    ctx.arc(mx, my, 5, 0, TAU)
-    ctx.fillStyle = rgba(BG, 1)
-    ctx.fill()
-    stroke(ctx, INK, 0.5, 1)
-    ctx.beginPath()
-    ctx.arc(mx, my, 5, sunAngle - 1.4, sunAngle + 1.4)
-    stroke(ctx, INK, 1, 1.6)
-  }
-  if (!front) moon()
+  stroke(ctx, INK, 0.2, 0.8, [2, 5])
   ctx.beginPath()
   ctx.arc(cx, cy, r, 0, TAU)
   stroke(ctx, INK, 0.35, 1)
   ctx.beginPath()
   ctx.arc(cx, cy, r, sunAngle - 1.5, sunAngle + 1.5)
-  stroke(ctx, INK, 0.9, 1.6)
+  stroke(ctx, INK, 0.7, 1)
   ring('front')
-  if (front) {
-    // The moon's shadow, cast away from the sun onto the planet when it falls there.
-    for (let s = 0; s < 4 * r; s += 2) {
-      const px = mx - sx * s,
-        py = my - sy * s
-      if (Math.hypot(px - cx, py - cy) > r - 4) continue
-      ctx.beginPath()
-      ctx.arc(px, py, 4, 0, TAU)
-      ctx.fillStyle = rgba(ACC, 0.95)
-      ctx.fill()
-      break
-    }
-    moon()
-  }
+  // The moon stays on the near side of its orbit during the short hover transition.
+  ctx.beginPath()
+  ctx.arc(mx, my, 5, 0, TAU)
+  ctx.fillStyle = rgba(BG, 1)
+  ctx.fill()
+  stroke(ctx, INK, 0.5, 1)
+  ctx.beginPath()
+  ctx.arc(mx, my, 5, sunAngle - 1.4, sunAngle + 1.4)
+  stroke(ctx, INK, 1, 1.6)
 }
 
-/** One shared scene graph, with the line of code that changes it. */
-const sceneCard: Card = (ctx, w, h, added) => {
-  const left = w / 2 - Math.min(118, w / 2 - 20)
-  const right = w - left
-  ctx.beginPath()
-  ctx.roundRect(left, 20, right - left, 32, 7)
-  ctx.fillStyle = '#0a0e14'
-  ctx.fill()
-  stroke(ctx, INK, 0.2, 1)
-  text(ctx, '›', left + 12, 36, ACC, 1, 'left', 16)
-  text(ctx, `scene.${added ? 'add' : 'remove'}(system.scene)`, left + 30, 36, INK, 1, 'left', 12)
-  const names = ['scene', 'camera', 'sun', 'system.scene']
-  const types = ['Scene', 'PerspectiveCamera', 'DirectionalLight', 'Scene']
-  names.forEach((name, i) => {
-    const y = 74 + 28 * i
-    if (i) {
+const sceneCard: Card = (ctx, w, h, hover) => {
+  const x = w / 2 - 94,
+    y = 34
+  pill(ctx, x - 12, y - 15, 212, 30)
+  text(ctx, '›', x, y, ACC, 0.9, 'left', 15)
+  text(ctx, 'scene.add(system.scene)', x + 16, y, INK, 0.76 + hover * 0.2)
+  const rows: [string, string][] = [
+    ['scene', ''],
+    ['camera', 'PerspectiveCamera'],
+    ['ship', 'Mesh'],
+    ['sun', 'DirectionalLight'],
+    ['system.scene', 'Scene'],
+  ]
+  const added = 0.8 + 0.2 * hover
+  rows.forEach(([name, kind], n) => {
+    const ry = y + 44 + n * 24
+    const last = n === rows.length - 1
+    const a = last ? added : 1
+
+    const indent = n === 0 ? 0 : 18
+    if (n > 0) {
       ctx.beginPath()
-      ctx.moveTo(left + 10, y - 19)
-      ctx.lineTo(left + 10, y)
-      ctx.lineTo(left + 26, y)
-      stroke(ctx, INK, 0.45, 1)
+      ctx.moveTo(x + 4, ry - 24 + (n === 1 ? 8 : 0))
+      ctx.lineTo(x + 4, ry)
+      ctx.lineTo(x + indent - 2, ry)
+      stroke(ctx, INK, 0.25 * a, 1)
     }
-    const last = i === 3
-    if (last && !added) {
-      text(ctx, '—', left + 34, y, ACC, 0.9, 'left', 12)
-      return
-    }
-    const color = last ? ACC : INK
-    text(ctx, name, left + (i ? 34 : 4), y, color, 1, 'left', 12)
-    text(ctx, types[i], right - 4, y, last ? ACC : SEA, 0.85, 'right', 11)
+    const shift = last ? (1 - added) * 10 : 0
+    text(ctx, name, x + indent + 4 + shift, ry, last ? ACC : INK, (last ? 1 : 0.8) * a)
+    text(ctx, kind, x + 182 + shift, ry, last ? ACC : INK, (last ? 0.9 : 0.5) * a, 'right', 10)
   })
 }
 
-/** Each wisp has a fixed threshold so the cover control reveals the same cloud field in both directions. */
-const changeCard: Card = (ctx, w, h, cover, play) => {
-  const cx = w / 2,
-    cy = h / 2 - 10,
-    r = h * 0.36
-  sphere(ctx, cx, cy, r, '#388cb7', '#102446')
-  ctx.save()
-  ctx.clip()
-  ctx.translate(cx, cy)
-  ctx.rotate(-0.25)
-  ctx.lineCap = 'round'
-  const next = stream(42)
-  for (let i = 0; i < 1400; i++) {
-    const x = ((next() * 3 + play * 0.12) % 3) - 1.5,
-      y = next() * 2 - 1
-    const size = next(),
-      threshold = next()
-    if (threshold >= cover / 100) continue
-    const latitude = y + 0.09 * Math.sin(8 * x + 8 * y) + 0.075 * Math.sin(15 * y - x)
+const changeCard: Card = (ctx, w, h, hover) => {
+  const cover = 0.4 + 0.2 * hover
+  const x0 = w / 2 - 90
+  const y = 48
+  // The world as JSON, the changed line lit.
+  const lines: [string, string, boolean][] = [
+    ['{', '', false],
+    ['  "kind": ', '"islands",', false],
+    ['  "seed": ', '42,', false],
+    ['  "cloudCover": ', `${cover.toFixed(2)},`, true],
+    ['  "moons": ', '1', false],
+    ['}', '', false],
+  ]
+
+  for (let n = 2; n >= 0; n--) {
     ctx.beginPath()
-    ctx.ellipse(x * r, latitude * r, 2 + size * 10, 0.8 + size * 2.7, 0.3 * Math.sin(8 * x + 8 * y), 0, TAU)
-    ctx.fillStyle = rgba(INK, (0.35 + 0.35 * size) * Math.max(0.15, 0.7 - 0.4 * (x + latitude)))
+    ctx.roundRect(x0 - 12 + n * 8, y - 10 - n * 7, 204 - n * 16, lines.length * 20 + 12, 8)
+    ctx.fillStyle = rgba(BG, 1)
     ctx.fill()
+    stroke(ctx, INK, 0.19 - n * 0.05, 1)
   }
-  ctx.restore()
-  ctx.beginPath()
-  ctx.arc(cx, cy, r, 0, TAU)
-  stroke(ctx, SEA, 0.8, 1.4)
-  text(ctx, `"cloudCover": ${(cover / 100).toFixed(2)}`, cx, h - 15, INK, 0.9, 'center', 12)
+  lines.forEach(([key, value, lit], n) => {
+    const ly = y + 6 + n * 20
+    if (lit) {
+      ctx.fillStyle = rgba(ACC, 0.06 + 0.08 * hover)
+      ctx.fillRect(x0 - 11, ly - 9, 202, 18)
+    }
+    text(ctx, key, x0, ly, INK, 0.65)
+    ctx.font = MONO()
+    text(ctx, value, x0 + ctx.measureText(key).width, ly, lit ? ACC : INK, lit ? 1 : 0.8)
+  })
 }
 
-/** A height field seen in profile, with one cross section picked out. */
-const dataCard: Card = (ctx, w, h, row) => {
-  const width = Math.min(w - 40, 300)
+const dataCard: Card = (ctx, w, h, hover) => {
+  // Heights on the left fade into the cross sections on the right.
+  const wide = w > 440
+  if (wide) {
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < 5; j++) {
+        const v = 0.42 * Math.sin(i * 0.9 + 0.4) * Math.cos(j * 0.7 - 0.3)
+        text(ctx, v.toFixed(3), 24 + j * 52, 37 + i * 23, INK, (0.45 - 0.08 * j) * (v > 0 ? 1 : 0.6), 'left', 11)
+      }
+    }
+  }
+  const width = wide ? w * 0.66 : w * 0.95
+  const cx = wide ? w * 0.7 : w / 2
   for (let z = 0; z <= 24; z++) {
-    const x0 = w / 2 - width * (0.18 + z / 75)
-    const y0 = h * 0.53 + z * 2.8
+    const x0 = cx - width * (0.18 + z / 75)
+    const y0 = h * 0.64 + z * 2.8
     ctx.beginPath()
     ctx.moveTo(x0, y0)
     for (let n = 0; n <= 100; n++) {
@@ -374,15 +385,15 @@ const dataCard: Card = (ctx, w, h, row) => {
       const peak = (x: number, y: number) => Math.exp(-((u - x) ** 2 + (v - y) ** 2) * 28)
       const height = peak(0.29, 0.38) * 59 + peak(0.55, 0.53) * 95 + peak(0.78, 0.28) * 44
       const ridge = 1 + 0.09 * Math.sin(55 * u + 10 * v) + 0.05 * Math.cos(103 * u - 20 * v)
-      ctx.lineTo(x0 + u * width * 0.68, y0 - height * ridge)
+      ctx.lineTo(x0 + u * width * 0.68, y0 - height * ridge * (1 + hover * 0.085))
     }
     ctx.lineTo(x0 + width * 0.68, y0)
     ctx.lineTo(x0 + width * 0.68, y0 + 12)
     ctx.lineTo(x0, y0 + 12)
     ctx.closePath()
-    ctx.fillStyle = z === row ? '#754d28' : '#102432'
+    ctx.fillStyle = z === 14 ? '#362d21' : rgba(BG, 1)
     ctx.fill()
-    stroke(ctx, z === row ? ACC : SEA, z === row ? 1 : 0.6, z === row ? 2 : 1)
+    stroke(ctx, z === 14 ? ACC : INK, z === 14 ? 0.85 : 0.22 + hover * 0.12, 1)
   }
 }
 
@@ -395,108 +406,51 @@ const cards: Record<string, Card> = {
   data: dataCard,
 }
 
+// A short transition on hover. The drawings rest on touch screens and with reduced motion.
 export function startFeatures() {
   for (const canvas of document.querySelectorAll<HTMLCanvasElement>('canvas[data-feature]')) {
-    const name = canvas.dataset.feature!
-    const draw = cards[name]
+    const draw = cards[canvas.dataset.feature!]
     const ctx = canvas.getContext('2d')
-    if (!ctx || !draw) continue
+    if (!draw || !ctx) continue
     const box = canvas.parentElement!
-    const controls = box.querySelector<HTMLElement>('.demo')!
-    const input = controls.querySelector('input')
-    const button = controls.querySelector('button')
-    const output = controls.querySelector('output, span')!
-    let value = input?.valueAsNumber ?? (name === 'seed' ? 1883 : 1)
-    let visible = false,
+    let hover = 0,
+      target = 0,
       frame = 0,
-      last = 0,
-      play = 0,
-      hover = false
-    const animate = () => hover && !still.matches && ['seed', 'weather', 'giant', 'change'].includes(name)
-    const wake = () => {
-      if (visible && !frame) frame = requestAnimationFrame(render)
-    }
+      last = 0
     const render = (now: number) => {
       frame = 0
-      if (!visible) return
-      if (last && animate()) play += Math.min(0.05, (now - last) / 1000)
-      last = animate() ? now : 0
+      const step = last ? Math.min(1, (now - last) / 450) : 0
+      hover = still.matches ? 0 : hover + Math.max(-step, Math.min(step, target - hover))
       const dpr = Math.min(2, devicePixelRatio)
       const w = canvas.clientWidth,
         h = canvas.clientHeight
+      if (!w || !h) return
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr)
         canvas.height = Math.round(h * dpr)
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
-      const stars = stream(72)
-      for (let i = 0; i < 95; i++) {
-        ctx.fillStyle = rgba(INK, stars() * 0.6)
-        const size = 0.6 + stars()
-        ctx.fillRect(stars() * w, stars() * h, size, size)
+      draw(ctx, w, h, hover * hover * (3 - 2 * hover))
+      last = 0
+      if (!still.matches && hover !== target) {
+        last = now
+        frame = requestAnimationFrame(render)
       }
-      draw(ctx, w, h, value, play)
-      if (animate()) wake()
     }
-    function update() {
-      if (input) {
-        value = input.valueAsNumber
-        const unit = name === 'change' ? '%' : name === 'data' ? '' : '°'
-        output.textContent = value + unit
-        input.setAttribute('aria-valuetext', output.textContent)
-        const min = Number(input.min)
-        input.style.setProperty('--fill', ((value - min) / (Number(input.max || 100) - min)) * 100 + '%')
-      } else if (name === 'seed') output.textContent = 'seed ' + value
-      else if (button) {
-        button.textContent = value ? 'Remove planet' : 'Add planet'
-        output.textContent = value ? '3 objects' : '2 objects'
-      }
-      wake()
+    const wake = () => {
+      if (!frame) frame = requestAnimationFrame(render)
     }
-    if (input) {
-      input.addEventListener('input', update)
-      // The drawing doubles as a wider track. Leave vertical gestures to page scrolling.
-      const scrub = (event: PointerEvent) => {
-        const rect = canvas.getBoundingClientRect()
-        const t = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-        const min = Number(input.min)
-        input.valueAsNumber = min + t * (Number(input.max || 100) - min)
-        update()
-      }
-      canvas.addEventListener('pointerdown', event => {
-        if (event.button !== 0) return
-        canvas.setPointerCapture(event.pointerId)
-        if (event.pointerType !== 'touch') scrub(event)
-      })
-      canvas.addEventListener('pointermove', event => {
-        if (canvas.hasPointerCapture(event.pointerId)) scrub(event)
-      })
-      canvas.addEventListener('pointerup', event => {
-        if (canvas.hasPointerCapture(event.pointerId)) scrub(event)
-      })
-    } else if (button) canvas.addEventListener('click', () => button.click())
-    button?.addEventListener('click', () => {
-      value = name === 'seed' ? (value * 73 + 17) % 10000 : 1 - value
-      update()
-    })
     box.addEventListener('pointerenter', event => {
-      hover = event.pointerType !== 'touch'
+      if (event.pointerType === 'touch') return
+      target = 1
       wake()
     })
     box.addEventListener('pointerleave', () => {
-      hover = false
-      last = 0
+      target = 0
+      wake()
     })
     still.addEventListener('change', wake)
-    canvas.classList.add('ready')
-    controls.hidden = false
-    update()
-    new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting
-      last = 0
-      wake()
-    }).observe(canvas)
     new ResizeObserver(wake).observe(canvas)
   }
 }

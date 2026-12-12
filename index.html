@@ -102,41 +102,58 @@
       <section aria-labelledby="can-title">
         <h2 id="can-title">What it does</h2>
         <ul class="can">
-          <li>
-            <h3>A world from a seed</h3>
-            <p>Generate plates, rivers and biomes in a worker. The same seed gives you the same world.</p>
+          <li class="seed">
+            <h3>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M3 10h14M10 3c-4 4-4 10 0 14 4-4 4-10 0-14" /></svg>
+              A world from a seed
+            </h3>
+            <p>Generate a <strong>complete planet</strong> in a worker. The same seed gives you the same world.</p>
+            <ul class="layers">
+              <li>Tectonic plates</li>
+              <li>Climate and biomes</li>
+              <li>Rivers and oceans</li>
+            </ul>
             <canvas data-feature="seed" aria-hidden="true"></canvas>
-            <div class="demo" hidden><button type="button">New seed</button><output></output></div>
           </li>
-          <li>
-            <h3>Air and weather</h3>
-            <p>Watch sunlight scatter through the air as clouds drift over the horizon.</p>
+          <li class="weather">
+            <h3>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 13a3 3 0 0 1-.2-6 4.7 4.7 0 0 1 9.1.1A3 3 0 0 1 14 13ZM8 15l-1 2m5-2-1 2" /></svg>
+              Air and weather
+            </h3>
+            <p>Sunlight scatters through the air. <strong>Clouds drift</strong> and storms light up the night.</p>
             <canvas data-feature="weather" aria-hidden="true"></canvas>
-            <label class="demo" hidden>Sun height <input type="range" min="-10" max="35" value="6" /><span aria-hidden="true"></span></label>
           </li>
-          <li>
-            <h3>Giants, moons and rings</h3>
-            <p>Tilt a gas giant on its axis. Its rings and moons follow the plane of the equator.</p>
+          <li class="giant">
+            <h3>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0M4 10c-6 5-2 6 6 2s12-8 5-6" /></svg>
+              Moons and rings
+            </h3>
+            <p>Bands swirl around gas giants. <strong>Moons and rings</strong> cast shadows on each other.</p>
             <canvas data-feature="giant" aria-hidden="true"></canvas>
-            <label class="demo" hidden>Axis tilt <input type="range" min="-35" max="35" value="18" /><span aria-hidden="true"></span></label>
           </li>
-          <li>
-            <h3>Part of your scene</h3>
-            <p>Add a planet to your three.js scene. Keep your camera, depth buffer and post-processing.</p>
+          <li class="scene">
+            <h3>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8" /></svg>
+              Your three.js scene
+            </h3>
+            <p>Use <strong>your own renderer</strong>, camera and post-processing.</p>
             <canvas data-feature="scene" aria-hidden="true"></canvas>
-            <div class="demo" hidden><button type="button">Add planet</button><output></output></div>
           </li>
-          <li>
-            <h3>Live edits</h3>
-            <p>Change clouds, light and colours as you render. Save your settings as JSON or a link.</p>
+          <li class="change">
+            <h3>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h4m4 0h6M3 14h7m4 0h3M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m3 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0" /></svg>
+              Live edits
+            </h3>
+            <p>Adjust light, colour and clouds <strong>as you render</strong>. Save the world as JSON or a link.</p>
             <canvas data-feature="change" aria-hidden="true"></canvas>
-            <label class="demo" hidden>Cloud cover <input type="range" value="40" /><span aria-hidden="true"></span></label>
           </li>
-          <li>
-            <h3>Terrain as data</h3>
-            <p>Read height and climate from a blueprint, even in Node without a renderer.</p>
+          <li class="data">
+            <h3>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6l8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4" /></svg>
+              Terrain as data
+            </h3>
+            <p>Read <strong>height, plates and climate</strong> from a blueprint. Generate terrain in Node without a renderer.</p>
             <canvas data-feature="data" aria-hidden="true"></canvas>
-            <label class="demo" hidden>Sample row <input type="range" min="0" max="24" value="14" /><span aria-hidden="true"></span></label>
           </li>
         </ul>
       </section>
