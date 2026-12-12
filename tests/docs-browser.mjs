@@ -56,7 +56,7 @@ async function runExamples(browser, origin, suffix, interactions = true) {
       const heading = page.getByRole('heading')
       const reset = page.getByRole('button', { name: 'Reset view' })
       const quality = page.locator('#quality')
-      await expect(quality).toContainText('medium')
+      await expect(quality).toContainText('high')
       // With reduced motion, Maris starts at (376, 295). Pan, zoom in and out, then pick it.
       await page.mouse.move(500, 380)
       await page.mouse.down()
@@ -72,9 +72,9 @@ async function runExamples(browser, origin, suffix, interactions = true) {
       const canvas = page.locator('body > canvas')
       await expect(canvas).toHaveCSS('width', '390px')
       for (const [level, width] of [
-        ['high', 780],
         ['low', 390],
         ['medium', 585],
+        ['high', 780],
       ]) {
         await quality.click()
         await ready(page)

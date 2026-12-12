@@ -54,12 +54,41 @@ scene.background = backdrop()
 resize()
 addEventListener('resize', resize)
 
-// Keep each orbit on a group so the sphere and the finished world share a position.
-const sphere = new THREE.SphereGeometry(1, 32, 16)
-scene.add(new THREE.HemisphereLight('#ffffff', '#252535', 2))
+// A translucent shell with a moving highlight around the rim while the world loads.
+const sphere = new THREE.SphereGeometry(1, 48, 32)
+const loadingTime = { value: 0 }
+function ghostMaterial(color) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { tint: { value: new THREE.Color(color) }, time: loadingTime },
+    vertexShader: `
+      varying vec3 viewNormal;
+      void main() {
+        viewNormal = normalMatrix * normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 viewNormal;
+      uniform vec3 tint;
+      uniform float time;
+      void main() {
+        vec3 n = normalize(viewNormal);
+        float rim = pow(1.0 - abs(n.z), 1.6);
+        float sweep = smoothstep(0.5, 1.0, dot(n.xy, vec2(cos(time), -sin(time))));
+        vec3 ice = vec3(0.65, 0.83, 1.0);
+        vec3 color = mix(tint, ice, 0.45 + 0.55 * sweep);
+        gl_FragColor = vec4(color, min(1.0, 0.09 + rim * (0.65 + 1.5 * sweep)));
+        #include <colorspace_fragment>
+      }
+    `,
+  })
+}
+
 function body(name, world, radius, color) {
   const group = new THREE.Group()
-  const ghost = new THREE.Mesh(sphere, new THREE.MeshLambertMaterial({ color }))
+  const ghost = new THREE.Mesh(sphere, ghostMaterial(color))
   ghost.scale.setScalar(radius)
   group.add(ghost)
   scene.add(group)
@@ -68,22 +97,33 @@ function body(name, world, radius, color) {
 
 const star = body('Sun', { kind: 'star', style: 'solar', seed: 7 }, 3.25, '#ffd28a')
 
-function planet(name, world, radius, color, orbit, phase, period) {
+const up = new THREE.Vector3(0, 1, 0)
+function planet(name, world, radius, color, { orbit, phase, year, day, tilt }) {
   const planetBody = body(name, world, radius, color)
+  // Tilt the whole group once. Spin the surface around its local vertical.
+  planetBody.group.rotation.z = THREE.MathUtils.degToRad(tilt)
+  const orientation = new THREE.Quaternion()
   const sun = new THREE.Vector3()
   function move(seconds) {
-    const angle = phase + (seconds * 2 * Math.PI) / period
+    const angle = phase + (seconds * 2 * Math.PI) / year
     planetBody.position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
+    orientation.setFromAxisAngle(up, (seconds * 2 * Math.PI) / day)
     sun.subVectors(star.position, planetBody.position)
   }
-  return { ...planetBody, orbit, sun, move }
+  return { ...planetBody, orbit, sun, orientation, move }
 }
 
 const planets = [
-  planet('Ember', { kind: 'desert', seed: 12, moons: 0 }, 1.35, '#cf8658', 7.5, 0.35, 80),
-  planet('Maris', { kind: 'continents', seed: 7, moons: 0, cloudCover: 0.3 }, 1.95, '#6d99ae', 13, -2.35, 155),
-  planet('Aurelia', { ...giant, moons: 0 }, 2.9, '#dbb68c', 21, -0.32, 260),
-  planet('Boreas', { kind: 'ice-giant', seed: 21, moons: 0 }, 2.35, '#6398ce', 29, 2.82, 410),
+  planet('Ember', { kind: 'desert', seed: 12, moons: 0 }, 1.35, '#cf8658', { orbit: 7.5, phase: 0.35, year: 80, day: 36, tilt: -3 }),
+  planet('Maris', { kind: 'continents', seed: 7, moons: 0, cloudCover: 0.3 }, 1.95, '#6d99ae', {
+    orbit: 13,
+    phase: -2.35,
+    year: 155,
+    day: 30,
+    tilt: 7,
+  }),
+  planet('Aurelia', { ...giant, moons: 0 }, 2.9, '#dbb68c', { orbit: 21, phase: -0.32, year: 260, day: 20, tilt: 9 }),
+  planet('Boreas', { kind: 'ice-giant', seed: 21, moons: 0 }, 2.35, '#6398ce', { orbit: 29, phase: 2.82, year: 410, day: 24, tilt: -5 }),
 ]
 const bodies = [star, ...planets]
 
@@ -157,6 +197,7 @@ const delta = new THREE.Vector3()
 renderer.setAnimationLoop(time => {
   if (previous && !paused) seconds += Math.min(0.1, (time - previous) / 1000)
   previous = time
+  loadingTime.value = seconds * 3
   // Move both ends of the view with the planet, preserving the user's pan and tilt.
   if (following) delta.copy(following.position)
   for (const body of planets) body.move(seconds)
@@ -174,7 +215,14 @@ renderer.setAnimationLoop(time => {
 })
 
 async function loadBody(body, quality) {
-  const system = createPlanetSystem(renderer, body.world, { quality, sky: false, sun: body.sun, initialTime: seconds })
+  const system = createPlanetSystem(renderer, body.world, {
+    quality,
+    sky: false,
+    sun: body.sun,
+    orientation: body.orientation,
+    companionPlane: up,
+    initialTime: seconds,
+  })
   body.pending = system
   try {
     await system.ready
@@ -194,7 +242,7 @@ async function loadBody(body, quality) {
 
 const qualityButton = document.querySelector('#quality')
 const levels = ['low', 'medium', 'high']
-let quality = 'medium'
+let quality = 'high'
 async function load(quality) {
   qualityButton.disabled = true
   qualityButton.querySelector('strong').textContent = quality

@@ -62,17 +62,17 @@ sun.subVectors(star.position, system.scene.position)
 - On a touchscreen, drag with one finger to rotate, drag with two to pan, and pinch to zoom.
 - With a mouse, drag to pan, right-drag to rotate, and scroll to zoom.
 
-**Quality** cycles through [Low, Medium and High](quality.md). The example starts at Medium. It also caps the renderer's pixel ratio at 1, 1.5 and 2 respectively to limit the cost on high-density screens.
+**Quality** cycles through [Low, Medium and High](quality.md). The example starts at High. It also caps the renderer's pixel ratio at 1, 1.5 and 2 respectively to limit the cost on high-density screens.
 
-Each body starts as a simple sphere. Its group carries the orbit, so replacing the sphere keeps the finished planet in exactly the same place. Each planet tracks its own direction to the [solar star](customize.md#stars).
+Each body starts as a translucent sphere with a moving highlight around its rim. The [example source](../examples/system/main.js) defines the shared sphere geometry and `ghostMaterial`. The group carries the orbit, so the finished planet replaces its sphere in place.
 
-<!-- example: examples/system/main.js#L58-L80 -->
+Each planet spins around its own axis while it orbits the [solar star](customize.md#stars). The group sets the tilt in degrees. The `orientation` quaternion spins the surface, and `companionPlane` keeps the rings on the equator. Both `day` and `year` are in seconds. A full turn takes 20 to 36 seconds in this example.
+
+<!-- example: examples/system/main.js#L89-L114 -->
 ```js
-const sphere = new THREE.SphereGeometry(1, 32, 16)
-scene.add(new THREE.HemisphereLight('#ffffff', '#252535', 2))
 function body(name, world, radius, color) {
   const group = new THREE.Group()
-  const ghost = new THREE.Mesh(sphere, new THREE.MeshLambertMaterial({ color }))
+  const ghost = new THREE.Mesh(sphere, ghostMaterial(color))
   ghost.scale.setScalar(radius)
   group.add(ghost)
   scene.add(group)
@@ -81,24 +81,36 @@ function body(name, world, radius, color) {
 
 const star = body('Sun', { kind: 'star', style: 'solar', seed: 7 }, 3.25, '#ffd28a')
 
-function planet(name, world, radius, color, orbit, phase, period) {
+const up = new THREE.Vector3(0, 1, 0)
+function planet(name, world, radius, color, { orbit, phase, year, day, tilt }) {
   const planetBody = body(name, world, radius, color)
+  // Tilt the whole group once. Spin the surface around its local vertical.
+  planetBody.group.rotation.z = THREE.MathUtils.degToRad(tilt)
+  const orientation = new THREE.Quaternion()
   const sun = new THREE.Vector3()
   function move(seconds) {
-    const angle = phase + (seconds * 2 * Math.PI) / period
+    const angle = phase + (seconds * 2 * Math.PI) / year
     planetBody.position.set(orbit * Math.cos(angle), 0, orbit * Math.sin(angle))
+    orientation.setFromAxisAngle(up, (seconds * 2 * Math.PI) / day)
     sun.subVectors(star.position, planetBody.position)
   }
-  return { ...planetBody, orbit, sun, move }
+  return { ...planetBody, orbit, sun, orientation, move }
 }
 ```
 
 The first load prepares all five bodies in parallel. Each one replaces its sphere as soon as it is ready. Changing quality rebuilds one body at a time, keeping the previous version visible until its replacement is ready.
 
-<!-- example: examples/system/main.js#L176-L193 -->
+<!-- example: examples/system/main.js#L217-L241 -->
 ```js
 async function loadBody(body, quality) {
-  const system = createPlanetSystem(renderer, body.world, { quality, sky: false, sun: body.sun, initialTime: seconds })
+  const system = createPlanetSystem(renderer, body.world, {
+    quality,
+    sky: false,
+    sun: body.sun,
+    orientation: body.orientation,
+    companionPlane: up,
+    initialTime: seconds,
+  })
   body.pending = system
   try {
     await system.ready
