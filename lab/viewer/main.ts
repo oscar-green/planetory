@@ -1302,8 +1302,9 @@ window.addEventListener('message', event => {
   }
   if (event.data.metrics && preview === visible) {
     const m = event.data.metrics
+    const pacing = m.p95 === undefined ? '' : ` · frame p95 ${m.p95.toFixed(1)} ms`
     element('metrics').textContent =
-      `GPU ${m.gpu === null ? 'n/a' : `${m.gpu.toFixed(2)} ms`} · ${m.fps.toFixed(0)} FPS · prepared in ${(m.prepMs / 1000).toFixed(2)} s · textures ≈ ${(m.memory / 1048576).toFixed(1)} MiB`
+      `GPU ${m.gpu === null ? 'n/a' : `${m.gpu.toFixed(2)} ms`} · ${m.fps.toFixed(0)} FPS${pacing} · ${m.draws} draws · prepared in ${(m.prepMs / 1000).toFixed(2)} s · textures ≈ ${(m.memory / 1048576).toFixed(1)} MiB`
   }
 })
 

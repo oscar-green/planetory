@@ -31,6 +31,8 @@ const quality = (['low', 'medium', 'high'].find(q => q === address.get('quality'
 // the stars. Keep it on low-DPI screens and for direct-to-canvas experiments.
 const antialias = devicePixelRatio < 1.5 || Number(address.get('p.skyDensity')) > 1
 const renderer = new THREE.WebGLRenderer({ antialias, preserveDrawingBuffer: true })
+// Count all passes in a displayed frame, including nested weather draws.
+renderer.info.autoReset = false
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 renderer.outputColorSpace = THREE.SRGBColorSpace
 renderer.toneMappingExposure = 1.05
@@ -214,7 +216,8 @@ async function prepare(world: WorldDescription, build = 0) {
     ready = true
     showCompanions()
     reportAt = performance.now()
-    frameCount = samples.length = 0
+    previousFrame = 0
+    frameCount = samples.length = intervals.length = 0
     document.body.dataset.ready = 'true'
     post({ ready: true, build, prepMs, grade: next.resolved.style.grade })
   } catch (error) {
@@ -236,13 +239,18 @@ async function prepare(world: WorldDescription, build = 0) {
 const gl = renderer.getContext() as WebGL2RenderingContext,
   timer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
 const pending: WebGLQuery[] = [],
-  samples: number[] = []
+  samples: number[] = [],
+  intervals: number[] = []
 let frameCount = 0,
+  previousFrame = 0,
   reportAt = performance.now(),
   raf = 0
 function animate(now: number) {
   if (disposed) return
   if (ready) {
+    if (previousFrame) intervals.push(now - previousFrame)
+    previousFrame = now
+    renderer.info.reset()
     const query = timer && pending.length < 6 ? gl.createQuery() : null
     if (query && timer) gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
     draw()
@@ -258,10 +266,18 @@ function animate(now: number) {
     frameCount++
     if (now - reportAt > 1000) {
       samples.sort((a, b) => a - b)
+      intervals.sort((a, b) => a - b)
       post({
-        metrics: { fps: (frameCount * 1000) / (now - reportAt), gpu: samples.length ? samples[samples.length >> 1] : null, prepMs, memory },
+        metrics: {
+          fps: (frameCount * 1000) / (now - reportAt),
+          gpu: samples.length ? samples[samples.length >> 1] : null,
+          p95: intervals[Math.ceil(intervals.length * 0.95) - 1],
+          draws: renderer.info.render.calls,
+          prepMs,
+          memory,
+        },
       })
-      samples.length = 0
+      samples.length = intervals.length = 0
       frameCount = 0
       reportAt = now
     }

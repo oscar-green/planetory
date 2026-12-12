@@ -249,3 +249,40 @@ December 12 follow-up against `f209d7c`. Compare seed 7 on high. Turn clouds off
 Chromium on ANGLE Metal, Apple M5 Max, 1920×1280 sRGB target, orthographic camera, seed 7, no sky, moons, solid cloud layer or compositor. Swapped fragment shaders on the same prepared scene to isolate drawing cost from map generation. Each shader ran six batches of 40 draws after eight warm-ups, alternating order.
 
 Median high-quality GPU time per draw rose from 1.08 to 1.16 ms over the eye (1,450 pixel radius) and from 3.03 to 3.18 ms over the river (4,000 pixel radius). At a 600 pixel radius the giant cost about 0.34 ms either way. These timings cover one desktop GPU. Mobile and Windows still need measurements.
+
+## 120 Hz Lab investigation
+
+December 12 follow-up against `c55d255`. At 120 Hz the frame budget is 8.33 ms. The reported 80 fps on M1 corresponds to 12.5 ms, so the complete frame would have to get about a third shorter.
+
+### Where a frame goes
+
+The Lab posts the world, camera and clock to the render frame. A clock tick used to validate and resolve the world, restyle surfaces, compare companions, invalidate any edited land palette and discard temporal history. The frame now compares the cloned world with the last one applied. It still poses the scene, advances weather and updates lighting on every draw. Only the moon camera needs an extra update to locate its target. The text clock changes when the displayed second changes.
+
+With continents seed 7, high, 1200×800 CSS pixels at pixel ratio 2, the steady 4× view used 19 GPU draws. The globe used 22 because a moon also drew in three passes. At 4× the original work was split as follows.
+
+- Two draws at 1080×720 shade the ground and the atmosphere shell. The ground shader combines the field, biome, land or sea, relief, shadows, clouds, night light and air. Depth hides the far shell in this view.
+- One 2400×1600 temporal resolve reprojects the previous frame, gathers a 3×3 neighbourhood, sharpens the current image and clamps the history. This part scales with the physical display size.
+- Two 540×360 draws mask the planet and extract the limb. Six downsampling draws and five upsampling draws spread that light.
+- One native canvas draw combines the result with glow. A full-size planet depth draw then hides stars behind the planet in the last draw.
+
+The ordinary close-up keeps the first three draws and the canvas copy. [The coverage test](../src/sky.ts) checks all four corners in planet space, with a margin for the mesh. It keeps the original path for a visible limb, clip planes intersecting the planet, perspective views and extra bloom emitters. Custom render targets and direct scene rendering keep their original behaviour. Additional draws can still occur for visible companions, weather snapshot faces, gas simulation steps and palette changes.
+
+High-DPI Lab canvases skip final multisampling. Planet detail already comes from an offscreen buffer. With the same valid history, the culling change matched every pixel at 1×, 4× and 8×. Disabling canvas MSAA matched both close-ups too. At 1× it changed star edges outside the disc. Low-DPI screens and raised density experiments keep MSAA.
+
+### Shading experiments
+
+At 1920×1280 with a 4000 pixel radius, disabling gully carving saved about 24% of a high terrain draw. Omitting river lines saved about 13% in another run. Removing close-up rocks and cloud lighting together saved about 8%. These experiments overlap. Combining the cubic height and gradient gathers gave no reliable win.
+
+The [retained shader](../src/surface/landDetail.ts) computes the same eight waves per octave in two groups of four, projects the combined gradient once and replaces double integer modulo with a single longitude wrap on local river reads. It keeps all six high-quality gully octaves. On two paired runs without clouds, the river and upland draws fell by 9–11%. Orbit results varied in both directions. Across six 1200×800 high images at radii from 360 to 8000, including a longitude seam, seven pixels changed by one level out of 255.
+
+### Combined cost and how to repeat
+
+Two runs in Chromium through ANGLE Metal on an Apple M5 Max. Same scene as above, default clouds and stars, simulated 3× clock advancing 0.025 seconds per draw. Each option had seven batches of 30 frames after ten warm-ups with rotating order. Medians of WebGL GPU timer queries for the complete canvas draw, excluding browser presentation and display scheduling, were as follows.
+
+- Globe fell from 2.87–2.93 to 2.48–2.61 ms.
+- 4× fell from 4.12–4.16 to 3.10–3.11 ms. The optional 0.8 density multiplier measured 2.31–2.44 ms.
+- 8× fell from 3.98–4.04 to 3.01–3.02 ms. The optional multiplier measured 2.22–2.25 ms.
+
+GPU queries in this browser overlapped and could exceed wall time. Use them for relative comparisons only. In the 4× batches the elapsed time per frame including the GPU fence went from 1.65–1.67 to 1.38–1.40 ms. Neither number predicts M1 refresh rate.
+
+Open `/lab/planet-viewer.html?kind=continents&seed=7&quality=high&zoom=4` at a fixed window size. Compare playback and dragging with and without `&p.skyDensity=0.8`. The latter shades 36% fewer source pixels with the same native history, which can soften fast motion. The footer shows median GPU time when available, average FPS, the 95th percentile of animation frame intervals over the last reporting window and draw calls for the last frame. Check for spikes even when the average looks good.

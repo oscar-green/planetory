@@ -210,18 +210,15 @@ vec4 gullyOctave(vec3 q, vec3 across) {
   // The lattice packs each cell's x/y neighbours, so two fetches give all eight corner phases.
   ivec3 c=ivec3(i)&63;
   vec4 q0=texelFetch(uSurfaceNoiseCorners,c,0),q1=texelFetch(uSurfaceNoiseCorners,ivec3(c.xy,(c.z+1)&63),0);
-  float corners[8]=float[8](q0.r,q0.g,q0.b,q0.a,q1.r,q1.g,q1.b,q1.a);
-  vec4 sum=vec4(0.0);
-  float weights=0.0;
-  for(int k=0;k<8;k++) {
-    ivec3 o=ivec3(k&1,(k>>1)&1,(k>>2)&1);
-    vec3 axis=mix(1.0-u,u,vec3(o));
-    float w=axis.x*axis.y*axis.z;
-    float phase=(dot(f-vec3(o),across)+corners[k])*6.28318530718;
-    sum+=w*vec4(cos(phase),-sin(phase)*6.28318530718*across);
-    weights+=w*w;
-  }
-  return sum*inversesqrt(weights);
+  // Work in the texture's corner order (00, 10, 01, 11) on each z slice.
+  // All eight waves have the same direction, so project the slope just once.
+  vec4 xy=vec4(1.0-u.x,u.x,1.0-u.x,u.x)*vec4(1.0-u.y,1.0-u.y,u.y,u.y);
+  vec4 w0=xy*(1.0-u.z),w1=xy*u.z;
+  vec4 phase=vec4(dot(f,across))-vec4(0.0,across.x,across.y,across.x+across.y);
+  vec4 a0=(phase+q0)*6.28318530718,a1=(phase-across.z+q1)*6.28318530718;
+  float height=dot(w0,cos(a0))+dot(w1,cos(a1));
+  float slope=dot(w0,sin(a0))+dot(w1,sin(a1));
+  return vec4(height,-slope*6.28318530718*across)*inversesqrt(dot(w0,w0)+dot(w1,w1));
 }
 /** Broad slope of the carved shading height (height per radian) and ruggedness, from the relief tile. */
 vec3 landSlope(vec3 n, vec2 uv, out float rugged) {
@@ -324,7 +321,10 @@ vec4 landRockSnow(float altitude, float detail, float mountains, float creases, 
 #ifdef PLANET_RIVERS
 float riverHalfWidth(float s) { return ${f(riverHalfWidth(0))}+${f(0.09)}*s+${f(0.16)}*s*s; }
 vec4 riverTexel(ivec2 p, ivec2 size) {
-  p.x=((p.x%size.x)+size.x)%size.x;p.y=clamp(p.y,0,size.y-1);
+  // The warped 3x3 neighbourhood plus one downstream step can cross the
+  // longitude seam only once. Avoid two integer divisions on every tap.
+  p.x=p.x<0?p.x+size.x:(p.x>=size.x?p.x-size.x:p.x);
+  p.y=clamp(p.y,0,size.y-1);
   return texelFetch(uRivers,p,0);
 }
 ivec2 riverStep(int code) {
