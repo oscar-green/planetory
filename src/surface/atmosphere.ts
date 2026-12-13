@@ -3,6 +3,7 @@ import { footprint, FOOTPRINT_GLSL } from './footprint.js'
 import { CELESTIAL_EMITTER_LAYER } from '../layers.js'
 import { acquireLimbShellGeometry } from './geometry.js'
 import type { PlanetAir } from './airTables.js'
+import { limbAurora, limbAuroraComposite } from './aurora.js'
 import { planetAirOutput, planetOutput } from './output.js'
 
 export type { PlanetAir }
@@ -131,6 +132,7 @@ export const atmosphereFragment = /* glsl */ `
 ${limbRay}
 uniform float uShellScale;
 ${airDepth}
+${limbAurora}
 void main() {
   #include <logdepthbuf_fragment>
   // Rays that pass just inside radius 1 fill the gap at the planet's polygon silhouette.
@@ -145,6 +147,7 @@ void main() {
   // Display-space light, not tone mapped: a bright backlit limb exceeds 1.0
   // and joins the celestial glow. Premultiplied, it also dims what lies behind.
   gl_FragColor=air;
+  ${limbAuroraComposite}
   ${planetAirOutput}
 }`
 
@@ -160,6 +163,7 @@ export function createAtmosphere(
 ) {
   const material = new THREE.ShaderMaterial({
     uniforms: Object.assign(uniforms, { uFootprint: footprint }),
+    defines: uniforms.uMagneticPole ? { PLANET_AURORA: 1 } : {},
     vertexShader: atmosphereVertex,
     fragmentShader: FOOTPRINT_GLSL + fragmentShader,
     side: THREE.BackSide,

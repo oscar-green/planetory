@@ -31,6 +31,7 @@ test('development switches tune shaders after import and defaults remain unchang
 })
 
 test.each([
+  ['kind=continents&seed=8&aurora=1', 'auroraLight(n,true)'],
   ['kind=continents&seed=8&cityLights=1', 'gl_FragColor.rgb+=glow*night'],
   ['kind=continents&seed=8&style=lit', 'gl_FragColor.rgb+=glow*night'],
   ['kind=hot-giant&seed=8', 'uGasLook.z*'],

@@ -296,7 +296,7 @@ const SOLID_SUBJECTS: readonly Subject[] = [
     id: 'night',
     title: 'Night',
     icon: 'night',
-    numbers: ['cityLights', 'cityClustering', 'lava', 'lightning', 'shallowGlow'],
+    numbers: ['aurora', 'cityLights', 'cityClustering', 'lava', 'lightning', 'shallowGlow'],
     colours: ['cities', 'lava'],
     features: ['night'],
   },

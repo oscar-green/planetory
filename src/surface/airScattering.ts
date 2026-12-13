@@ -2,6 +2,7 @@ import { lookMultiplier } from './lookTuning.js'
 import * as THREE from 'three'
 import { isGasBody, type PlanetBody } from '../generator/body.js'
 import { AIR_LUT, AIR_TOP_HEIGHTS, airOptics, airOpticsKey, solidAirTables, type PlanetAir } from './airTables.js'
+import { limbAurora, limbAuroraComposite } from './aurora.js'
 import { limbRay, planetAirOutput, surfaceAirComposite } from './atmosphere.js'
 import type { PlanetPixels } from './data.js'
 import { planetFeature } from './features.js'
@@ -229,7 +230,8 @@ ${surfaceAirComposite}
 /** The limb of a world with scattering tables. */
 export const atmosphereTableFragment = /* glsl */ `
 ${limbRay}
-uniform float uShellScale;
+uniform float uShellScale, uAirHeight, uAirDensity;
+${limbAurora}
 ${lutSampling}
 void main() {
   #include <logdepthbuf_fragment>
@@ -238,5 +240,6 @@ void main() {
   vec4 air=airRing(rc,airCosPhi(plane,uSun-toViewer*cosSunView),cosSunView);
   float fade=1.0-smoothstep(uShellScale-uAirTop*0.3,uShellScale,rc);
   gl_FragColor=vec4(airDisplay(air.rgb)*fade,(1.0-air.a)*fade);
+  ${limbAuroraComposite}
   ${planetAirOutput}
 }`

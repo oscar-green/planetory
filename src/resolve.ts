@@ -162,6 +162,7 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     },
     night: {
       ...dressed.night,
+      aurora: world.aurora ?? dressed.night.aurora,
       cities: world.cityLights ?? dressed.night.cities,
       clustering: world.cityClustering ?? dressed.night.clustering,
       lava: world.lava ?? dressed.night.lava,
@@ -216,6 +217,7 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     vegetation: dressed.look.vegetation,
     dust: dressed.look.dust,
     airDensity: plain.air.density,
+    aurora: plain.night.aurora,
     cityLights: plain.night.cities,
     cityClustering: plain.night.clustering,
     lava: plain.night.lava,

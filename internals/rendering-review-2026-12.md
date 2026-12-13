@@ -15,9 +15,11 @@ Compared with `2358c35` on macOS arm64, Node 24.22.2. These are medians of 13 wa
 
 The raw floating-point atmosphere tables and three byte maps matched across two seeds for each of eight solid kinds. Full blueprints and drainage, which skip these stages, changed by less than 4% in either direction.
 
-### Experiment to try next
+### Polar aurora experiment
 
-For polar auroras, [Lawlor and Genetti](https://www.cs.uaf.edu/~olawlor/papers/2010/aurora/lawlor_aurora_2010.pdf) combine a 2D curtain footprint with a height profile and use a distance field to skip empty space. Try a seeded oval around a tilted magnetic axis, animate folds with the planet clock and fade them in sunlight. Keep this optional and separate from the static atmosphere tables. Check the view across the limb for missing thin folds and compare GPU time against fixed steps before adopting the distance field.
+The [aurora shader](../src/surface/aurora.ts) uses the moving footprint and vertical emission profile from [Lawlor and Genetti](https://www.cs.uaf.edu/~olawlor/papers/2010/aurora/lawlor_aurora_2010.pdf). It evaluates the footprint procedurally from the existing noise texture. The first implementation clips rays against a thin shell and rejects daylight and nonpolar segments. Try a distance field only if profiling shows a gain after accounting for the cost of updating it as the curtains fold.
+
+Compare [seed 12 with the curtains on](../lab/planet-viewer.html?kind=continents&style=lit&seed=12&aurora=1&sunAzimuth=116&sunElevation=18&moons=0&spin=0) against the same view at zero strength. Seed 7 looks down on the oval and seed 2 shows the limb. Inspect both at the same clock time. GPU frame cost in the Lab remains unmeasured.
 
 ## December 12 results
 

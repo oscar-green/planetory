@@ -17,6 +17,7 @@ const liveNumbers = new Set([
   'desert',
   'vegetation',
   'dust',
+  'aurora',
   'cityLights',
   'cityClustering',
   'lava',
@@ -258,5 +259,35 @@ test('live land colours set what a rebuild sets, and return to the built palette
   } finally {
     await system.dispose()
     await fresh.dispose()
+  }
+})
+
+test('auroras follow one seeded axis and clock across the disc and limb, including live edits', async () => {
+  const world = newWorld('continents', 7)
+  const system = build(world)
+  const u = system.planet.material.uniforms
+  const limb = system.planet.getObjectByName('planet-atmosphere') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  const camera = new THREE.OrthographicCamera()
+  const fresh = build({ ...world, aurora: 0.8 })
+  const other = build({ ...world, seed: 8 })
+  try {
+    expect(u.uAurora.value).toBe(0)
+    expect(limb.material.defines.PLANET_AURORA).toBe(1)
+    for (const key of ['uMagneticPole', 'uNightTime', 'uSurfaceNoise', 'uAurora', 'uAirDensity', 'uAirHeight']) {
+      expect(limb.material.uniforms[key]).toBe(u[key])
+    }
+    const pole = u.uMagneticPole.value as THREE.Vector3
+    expect(pole.length()).toBeCloseTo(1)
+    expect(pole).toEqual(fresh.planet.material.uniforms.uMagneticPole.value)
+    expect(pole).not.toEqual(other.planet.material.uniforms.uMagneticPole.value)
+    system.apply({ ...world, aurora: 0.8 })
+    expect(limb.material.uniforms.uAurora.value).toBe(0.8)
+    expect(system.resolved.body).toEqual(fresh.resolved.body)
+    system.update(camera, 7212)
+    expect(limb.material.uniforms.uNightTime.value).toBe(12)
+    system.apply(world)
+    expect(u.uAurora.value).toBe(0)
+  } finally {
+    await Promise.all([system.dispose(), fresh.dispose(), other.dispose()])
   }
 })

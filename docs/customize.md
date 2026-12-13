@@ -90,6 +90,7 @@ In these tables, `planet` covers both solid and gas planets. `any` includes star
 | `vegetation` | solid | 0 to 1 | yes | How much of the biome map shows plant cover. |
 | `dust` | solid | 0 to 1 | yes | Drifting dust over dry land. |
 | `airDensity` | planet | 0 to 2.5 | yes | Thickness of the atmosphere and strength of its glow. Set to 0 for no atmospheric glow. |
+| `aurora` | solid | 0 to 1 | yes | Moving curtains of light around the magnetic poles. Look on the night side with air density above zero. |
 | `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
 | `cityClustering` | solid | 0 to 1 | yes | Low spreads city light across towns and countryside; high packs it into dense cities. |
 | `lava` | solid | 0 to 1 | yes | Volcanoes feeding lava rivers and crusted molten seas; black basalt by day. |

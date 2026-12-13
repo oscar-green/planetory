@@ -195,6 +195,17 @@ export const NUMBER_FIELDS = [
     live: true,
   },
   {
+    key: 'aurora',
+    label: 'Auroras',
+    help: 'Moving curtains of light around the magnetic poles. Look on the night side with air density above zero.',
+    group: 'night',
+    applies: 'solid',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    live: true,
+  },
+  {
     key: 'cityLights',
     label: 'City lights',
     help: 'Lit cities along temperate coasts and lowlands.',

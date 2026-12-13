@@ -11,6 +11,7 @@ import { acquireSurfaceNoise } from './detailNoise.js'
 import { acquireSurfaceGeometry } from './geometry.js'
 import { CELESTIAL_OCCLUDER_LAYER } from '../layers.js'
 import { atmosphereUniforms, createAtmosphere, updateAtmosphere } from './atmosphere.js'
+import { magneticPole } from './aurora.js'
 import { nightTime, nightUniforms } from './nightSide.js'
 import { gasLookUniforms, lookUniforms } from './worldLooks.js'
 import { biomeDetailUniforms, createBiomeRecolour, landPaletteChanged, setBiomePalette } from './biomeDetail.js'
@@ -95,6 +96,7 @@ export function createSurfaceView(
   const uniforms = {
     ...shadows.uniforms,
     ...airUniforms,
+    ...(!gas && planetFeature('night') ? { uMagneticPole: { value: magneticPole(body.seed) } } : {}),
     ...lookUniforms(look),
     ...(gas ? gasLookUniforms(style.gas) : {}),
     ...(gas ? gasAppearanceUniforms(body) : {}),
@@ -193,7 +195,12 @@ export function createSurfaceView(
   mesh.layers.enable(CELESTIAL_OCCLUDER_LAYER)
   const atmosphere = createAtmosphere(
     radius,
-    { ...airUniforms, uSun: uniforms.uSun, uViewer: uniforms.uViewer },
+    {
+      ...airUniforms,
+      uSun: uniforms.uSun,
+      uViewer: uniforms.uViewer,
+      ...(uniforms.uMagneticPole ? { uMagneticPole: uniforms.uMagneticPole, uSurfaceNoise: uniforms.uSurfaceNoise } : {}),
+    },
     airTables && atmosphereTableFragment,
   )
   mesh.add(atmosphere.mesh)
