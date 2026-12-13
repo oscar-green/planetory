@@ -481,6 +481,27 @@ type RingBand = {
 };
 ```
 
+## riverNetwork
+
+Trace a solid blueprint's drainage.rivers without changing the blueprint. Joins use exact coordinate pairs. Indices point to the first occurrence of a shared vertex. Cycles and channels that split downstream are unsupported.
+
+```ts
+function riverNetwork({ points, starts }: Polylines): RiverNetwork;
+```
+
+## RiverNetwork
+
+One entry per vertex in a solid blueprint's river polylines, including repeated junctions.
+
+```ts
+type RiverNetwork = {
+    downstream: Int32Array;
+    outlet: Uint32Array;
+    order: Uint8Array;
+    magnitude: Uint32Array;
+};
+```
+
 ## sampleClimate
 
 Temperature, moisture and biome weights at a direction, from a solid blueprint's climate grids.

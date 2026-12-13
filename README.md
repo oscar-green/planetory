@@ -159,6 +159,7 @@ The [scene guide](https://planetory.ogre.se/docs/scene) covers each option, and 
 
 - `createBlueprint(world)`, `createBlueprintPreview(world)`: height, plates, climate and rivers as typed arrays, for maps and gameplay.
 - `sampleGrid`, `sampleClimate`, `traceContours`: read a blueprint.
+- `riverNetwork(blueprint.drainage.rivers)` traces downstream paths, groups rivers by outlet and counts headwaters on solid worlds.
 
 ### Loading and setup
 
