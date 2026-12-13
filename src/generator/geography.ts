@@ -70,29 +70,34 @@ export type SurfaceSample = {
   weights: BiomeWeights
 }
 /**
- * The canonical surface at any directions, from the same plan and code as the
- * field rows. Point queries (survey summaries, previews) agree with the field
- * except for its byte rounding and reconstruction.
+ * Sample the unrounded surface at many unit directions in input order.
+ * Shares one terrain plan and bounds temporary storage even for large surveys.
  */
 export function samplePlanetPoints(def: PlanetDefinition, points: readonly Direction[]): SurfaceSample[] {
+  if (!points.length) return []
   const plan = cachedTerrainPlan(def),
     sea = def.terrain.sea
-  const batch = new Batch(Math.max(1, points.length))
-  placePoints(plan, batch, points)
-  surface(plan, batch, points.length)
-  return points.map((_, i) => {
-    const elevation = batch.elevation[i],
-      temperature = batch.temperature[i]
-    return {
-      elevation,
-      temperature,
-      moisture: batch.moisture[i],
-      ridge: batch.ridge[i],
-      cloud: batch.cloud[i],
-      ice: iceCover(temperature),
-      weights: biomeWeights(temperature, batch.moisture[i], Math.max(0, (elevation - sea) / (1 - sea)), batch.ridge[i]),
+  const batch = new Batch(Math.min(1024, points.length))
+  const samples: SurfaceSample[] = []
+  for (let first = 0; first < points.length; first += batch.capacity) {
+    const chunk = points.length <= batch.capacity ? points : points.slice(first, first + batch.capacity)
+    placePoints(plan, batch, chunk)
+    surface(plan, batch, chunk.length)
+    for (let i = 0; i < chunk.length; i++) {
+      const elevation = batch.elevation[i],
+        temperature = batch.temperature[i]
+      samples.push({
+        elevation,
+        temperature,
+        moisture: batch.moisture[i],
+        ridge: batch.ridge[i],
+        cloud: batch.cloud[i],
+        ice: iceCover(temperature),
+        weights: biomeWeights(temperature, batch.moisture[i], Math.max(0, (elevation - sea) / (1 - sea)), batch.ridge[i]),
+      })
     }
-  })
+  }
+  return samples
 }
 /**
  * Sample the generator's unrounded surface at one direction; packed-field reconstruction can

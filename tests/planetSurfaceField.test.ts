@@ -2,15 +2,16 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { createPlanetBody } from '../src/generator/body.js'
 import { createPlanetDefinition } from '../src/generator/definition.js'
-import { samplePlanetPoints } from '../src/generator/geography.js'
-import { assembleBands, generateBand, generatePlanetPixels, generateSurfaceField } from '../src/generator/surfaceField.js'
+import { samplePlanet, samplePlanetPoints } from '../src/generator/index.js'
+import { assembleBands, drainageField, generateBand, generatePlanetPixels, generateSurfaceField } from '../src/generator/surfaceField.js'
 import { targetLandShare, terrainPlan } from '../src/generator/tectonic.js'
 import { createGasWeatherBuilder } from '../src/generator/gasWeather.js'
 import type { Direction } from '../src/generator/topology.js'
 
-const bytes = (data: { field: ArrayBufferView; biomes?: ArrayBufferView }) => [
+const bytes = (data: { field: ArrayBufferView; biomes?: ArrayBufferView; biomeWeights?: ArrayBufferView }) => [
   Buffer.from(data.field.buffer, data.field.byteOffset, data.field.byteLength),
   ...(data.biomes ? [Buffer.from(data.biomes.buffer, data.biomes.byteOffset, data.biomes.byteLength)] : []),
+  ...(data.biomeWeights ? [Buffer.from(data.biomeWeights.buffer, data.biomeWeights.byteOffset, data.biomeWeights.byteLength)] : []),
 ]
 // Uneven bands, including single-row bands at both poles.
 const cuts = [0, 1, 37, 256, 511, 512]
@@ -43,6 +44,38 @@ const texel = (x: number, y: number): Direction => {
     longitude = ((x + 0.5) / field.width - 0.5) * Math.PI * 2
   return [Math.cos(latitude) * Math.cos(longitude), Math.sin(latitude), Math.cos(latitude) * Math.sin(longitude)]
 }
+
+test('a survey preserves scalar samples across batches, poles and the longitude seam', () => {
+  const points = Array.from({ length: 2051 }, (_, i) => texel((i * 389) % field.width, (i * 131) % field.height))
+  points[1023] = [-1, 0, 0]
+  points[1024] = [-1, 0, -0]
+  points[1025] = [0, 1, 0]
+  points[2048] = [0, -1, 0]
+  assert.deepEqual(samplePlanetPoints(definition, []), [])
+  assert.deepEqual(
+    samplePlanetPoints(definition, points),
+    points.map(n => samplePlanet(definition, n)),
+  )
+})
+
+test('editing a sampled draft leaves the original world’s cached climate intact', () => {
+  const world = createPlanetDefinition({ id: 'draft', seed: 4242, family: 'continental' })
+  const draft = structuredClone(world)
+  const n: Direction = [1, 0, 0]
+  const before = samplePlanet(draft, n)
+  Object.assign(draft.climate, { warmth: 0.4 })
+  assert.notEqual(samplePlanet(draft, n).temperature, before.temperature)
+  assert.deepEqual(samplePlanet(world, n), before)
+})
+
+test('blueprint drainage uses the same height, moisture and ice bytes as the complete field', () => {
+  const reduced = drainageField(terrainPlan(definition))
+  for (let i = 0; i < field.pixels.length; i += 4) {
+    assert.equal(reduced.pixels[i], field.pixels[i])
+    assert.equal(reduced.pixels[i + 1], field.pixels[i + 1])
+    assert.equal(reduced.biomes[i + 3], field.biomes![i + 3])
+  }
+})
 
 test('point queries (surveys, previews) agree with the canonical field at its texels', () => {
   const positions: [number, number][] = []

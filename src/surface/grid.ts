@@ -47,19 +47,28 @@ export class MinHeap {
  * order; each column's sums are taken in the same order as a column-by-column pass.
  */
 export function blur(source: Float32Array, width: number, height: number, radius: number) {
-  const a = source.slice(),
+  const a = new Float32Array(source.length),
     b = new Float32Array(source.length),
     sums = new Float64Array(width),
     span = radius * 2 + 1
   const row = (y: number) => Math.max(0, Math.min(height - 1, y)) * width
+  // Both passes use the same wrapping window. Read the source directly
+  // on the first pass, before the vertical pass fills the result.
+  const addColumn = new Int32Array(width),
+    removeColumn = new Int32Array(width)
+  for (let x = 0; x < width; x++) {
+    addColumn[x] = (x + radius + 1) % width
+    removeColumn[x] = (x - (radius % width) + width) % width
+  }
   for (let pass = 0; pass < 2; pass++) {
+    const input = pass === 0 ? source : a
     for (let y = 0; y < height; y++) {
       const r = y * width
       let sum = 0
-      for (let k = -radius; k <= radius; k++) sum += a[r + ((k + width) % width)]
+      for (let k = -radius; k <= radius; k++) sum += input[r + (((k % width) + width) % width)]
       for (let x = 0; x < width; x++) {
         b[r + x] = sum / span
-        sum += a[r + ((x + radius + 1) % width)] - a[r + ((x - radius + width) % width)]
+        sum += input[r + addColumn[x]] - input[r + removeColumn[x]]
       }
     }
     sums.fill(0)

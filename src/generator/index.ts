@@ -12,7 +12,7 @@ export { GAS_PALETTES, type GasPalette } from '../config/gasGiants.js'
 
 // Solid worlds.
 export { buildSurfaceField, generateSurfaceField } from './surfaceField.js'
-export { sampleField, samplePlanet, type Field, type SurfaceSample } from './geography.js'
+export { sampleField, samplePlanet, samplePlanetPoints, type Field, type SurfaceSample } from './geography.js'
 export type { Direction } from './topology.js'
 
 // Gas worlds.

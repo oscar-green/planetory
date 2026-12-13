@@ -21,6 +21,7 @@ Run it in this repository with `node examples/node/run.mjs`.
 - `generateSurfaceField(body)` returns the packed field: RGBA bytes for height, moisture, ridge and cloud, plus biome data. It blocks until done. `buildSurfaceField` yields between batches.
 - `sampleField(field, direction)` returns height at a unit vector. North is +y.
 - `samplePlanet` samples before byte rounding, so it can differ slightly from `sampleField`.
+- `samplePlanetPoints(body, directions)` returns the same unrounded samples as `samplePlanet`, in input order. Use it for surveys, routes or preview grids. Pass unit vectors such as `[[1, 0, 0], [0, 1, 0]]`.
 - Gas bodies use `createGasSampler` and `createGasWeatherBuilder`. Check with `isGasBody`.
 
 ## Saving

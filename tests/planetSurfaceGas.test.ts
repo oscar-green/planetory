@@ -5,7 +5,14 @@ import { DataUtils } from 'three'
 import { gasFlowClock, gasFlowUniforms } from '../src/surface/gasFlow.js'
 import { GAS_PALETTES, type GasPalette } from '../src/config/gasGiants.js'
 import { createGasGiant, decodeGasGiant, parseGasGiant, serializeGasGiant } from '../src/generator/gasDefinition.js'
-import { createGasMapBuilder, createGasSampler, gasAppearanceKey, gasWeatherAt, generateGasMap } from '../src/generator/gasAppearance.js'
+import {
+  createGasMapBuilder,
+  createGasSampler,
+  gasColourRow,
+  gasAppearanceKey,
+  gasWeatherAt,
+  generateGasMap,
+} from '../src/generator/gasAppearance.js'
 import { createGasWeatherBuilder, gasWeatherKey } from '../src/generator/gasWeather.js'
 
 const make = () => createGasGiant({ id: 'gas-fixture', seed: 17819, palette: 'lagoon' })
@@ -100,6 +107,21 @@ test('gas sampling is bounded and seamless at both poles and the longitude wrap'
   }
   assert.throws(() => sample([0, 0, 0]))
 })
+test('row colour matches individual gas samples, including the storm latitudes', () => {
+  const d = make(),
+    sample = createGasSampler(d),
+    width = 257
+  const row = gasColourRow(d, width)
+  for (const lat of [-Math.PI / 2, 0, Math.PI / 2, ...d.storms.map(s => s.latitude)]) {
+    const rgb = row(lat)
+    for (let x = 0; x < width; x++) {
+      const lon = ((x + 0.5) / width - 0.5) * Math.PI * 2
+      const colour = sample([Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)])
+      for (let k = 0; k < 3; k++) assert.equal(rgb[x * 3 + k], colour[k])
+    }
+  }
+})
+
 test('cooperative generation is byte-identical to synchronous generation', () => {
   const d = make(),
     direct = generateGasMap(d),

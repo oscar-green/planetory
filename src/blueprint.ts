@@ -1,9 +1,9 @@
 import { isStarBody, type StarBody, isGasBody } from './generator/body.js'
 import type { PlanetDefinition } from './generator/definition.js'
 import type { GasGiantDefinition } from './generator/gasDefinition.js'
-import { createGasSampler } from './generator/gasAppearance.js'
-import { generateSurfaceField } from './generator/surfaceField.js'
-import { Batch, biomeWeights, iceCover, placePoints, plateOwner, surface, terrainPlan, type TerrainPlan } from './generator/tectonic.js'
+import { gasColourRow } from './generator/gasAppearance.js'
+import { drainageField } from './generator/surfaceField.js'
+import { Batch, biomeWeights, ground, iceCover, placePoints, plateOwner, terrainPlan, type TerrainPlan } from './generator/tectonic.js'
 import type { Direction } from './generator/topology.js'
 import { airOptics } from './surface/airTables.js'
 import { CYCLONE_SLOTS, cloudSeedOffset } from './surface/clouds.js'
@@ -405,19 +405,6 @@ function shrink(source: Float32Array, width: number, height: number, factor: num
   return out
 }
 
-/** The same 1-4-1 smoothing, both ways, the drainage applies before it decides land: coastlines match its land/water. */
-function shoreSmooth(field: Uint8Array, width: number, height: number) {
-  const at = (x: number, y: number) => Math.max(0, Math.min(height - 1, y)) * width + (((x % width) + width) % width)
-  const tmp = new Float32Array(width * height),
-    out = new Float32Array(width * height)
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++)
-      tmp[y * width + x] = (field[at(x - 1, y) * 4] + 4 * field[(y * width + x) * 4] + field[at(x + 1, y) * 4]) / (6 * 255)
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) out[y * width + x] = (tmp[at(x, y - 1)] + 4 * tmp[y * width + x] + tmp[at(x, y + 1)]) / 6
-  return out
-}
-
 /** Area share of texels above `level`. */
 function shareAbove(values: Float32Array, width: number, height: number, level: number) {
   let above = 0,
@@ -574,7 +561,7 @@ function platesAndClimate(plan: TerrainPlan, sea: number, lap: (name: string) =>
       const tl = 1 / Math.max(1e-9, Math.hypot(tx, ty, tz))
       convergence[i] = Math.max(-1, Math.min(1, ((vx * tx + vy * ty + vz * tz) * tl) / 0.9))
     }
-    surface(plan, batch, CW)
+    ground(plan, batch, CW)
     for (let x = 0; x < CW; x++) {
       const i = y * CW + x,
         e = batch.elevation[x],
@@ -647,11 +634,11 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   }
   const sea = body.terrain.sea
   const plan = terrainPlan(body)
-  const field = generateSurfaceField(body)
+  const field = drainageField(plan)
   const FW = field.width,
     FH = field.height
   lap('field')
-  const drainage = buildDrainage(field.pixels as Uint8Array, field.biomes!, FW, FH, sea, body.terrain.seed)
+  const drainage = buildDrainage(field.pixels, field.biomes, FW, FH, sea, body.terrain.seed)
   lap('drainage')
 
   // Elevation at half resolution; the coastline at full resolution, smoothed as the drainage decides land.
@@ -660,7 +647,7 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   const W = FW / 2,
     H = FH / 2
   const height: BlueprintGrid = { width: W, height: H, channels: 1, data: shrink(raw, FW, FH, 2) }
-  const shore = shoreSmooth(field.pixels as Uint8Array, FW, FH)
+  const shore = drainage.smooth
   const coastline = traceContours({ width: FW, height: FH, channels: 1, data: shore }, sea, { minPoints: 6 })
   const landShare = shareAbove(shore, FW, FH, sea)
   lap('terrain')
@@ -781,13 +768,15 @@ const jetSpeed = (y: number, bands: number) => {
 
 function gasBlueprint(common: Common, body: GasGiantDefinition): GasBlueprint {
   const started = performance.now()
-  const sample = createGasSampler(body)
   const brightness = grid(512, 256)
-  for (let y = 0; y < 256; y++)
-    for (let x = 0; x < 512; x++) {
-      const c = sample(direction(lonOf(x, 512), latOf(y, 256)))
-      brightness.data[y * 512 + x] = Math.sqrt(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])
+  const sample = gasColourRow(body, brightness.width)
+  for (let y = 0; y < brightness.height; y++) {
+    const rgb = sample(latOf(y, brightness.height))
+    for (let x = 0; x < brightness.width; x++) {
+      const i = x * 3
+      brightness.data[y * brightness.width + x] = Math.sqrt(0.2126 * rgb[i] + 0.7152 * rgb[i + 1] + 0.0722 * rgb[i + 2])
     }
+  }
   common.timings.bands = Math.round(performance.now() - started)
   // Jets: runs of one sign of the zonal speed, from pole to pole.
   const jets: GasBlueprint['jets'] = []
@@ -945,8 +934,7 @@ export function createBlueprint(input: WorldDescription, options: { reuse?: Blue
 }
 
 /**
- * A first look at a solid world in about a third of the time of
- * `createBlueprint`: plates and climate exactly as the blueprint has them,
+ * A quick first look at a solid world. Plates and climate match the full blueprint, with
  * the elevation only on their 256 x 128 grid (`height`), and no coastline,
  * drainage or weather. Gas worlds and stars are quick to build whole, so their preview
  * is the full blueprint.
