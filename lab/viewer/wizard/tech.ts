@@ -131,7 +131,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
   },
   water: {
     intro:
-      'Rivers are derived from the finished height map with standard grid hydrology, in a worker. Lava and glowing seas reuse the same routing.',
+      'The terrain decides where rivers run. Rainfall decides how wide they grow. A river can cross a desert if it gathers enough water in wetter hills upstream.',
     techniques: [
       [
         'Priority-flood (Barnes et al., 2014)',
@@ -139,7 +139,11 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'D8 flow routing',
-        `Each cell drains to the steepest of its eight neighbours. Rain is passed downstream and summed (flow accumulation). Cells that carry enough become rivers, which is why they join into trees, one per [drainage basin](${W('Drainage_basin')}).`,
+        `Each cell drains into one of its eight neighbours, favouring steeper drops and softer ground. A stream joins an existing channel instead of crossing it. Runoff adds up downstream, and once enough water gathers, a visible river begins.`,
+      ],
+      [
+        'River networks',
+        `Follow any mapped stream past its junctions and you reach an outlet. The blueprint’s optional riverNetwork helper groups streams by outlet and measures [stream order](https://doc.esri.com/en/arcgis-pro/latest/tool-reference/spatial-analyst/stream-order.html). Two first-order streams make a second-order river. Another small stream leaves that Strahler order at two but raises the Shreve count of headwaters to three.`,
       ],
       [
         'Stream power erosion (Braun and Willett, 2013)',
