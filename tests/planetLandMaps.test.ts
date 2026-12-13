@@ -15,6 +15,9 @@ import {
   shadingRelief,
   validLandMaps,
 } from '../src/surface/landMaps.js'
+import { resolveWorld } from '../src/resolve.js'
+import { generateSurfaceField } from '../src/generator/surfaceField.js'
+import { buildLava } from '../src/surface/lava.js'
 import { buildSeaGlow } from '../src/surface/seaGlow.js'
 
 const WIDTH = 1024,
@@ -165,6 +168,22 @@ test('horizons are level on flat ground and rise toward a wall', () => {
     west = walls[LIGHT_WIDTH * 4 + column * 4]
   assert.ok(east > level + 20, 'The wall raises the eastern horizon')
   assert.ok(west <= level, 'The western horizon stays open')
+})
+
+test('relief, lava and sea glow match the original full scans and stable sorts', () => {
+  const { body } = resolveWorld({ kind: 'continents', seed: 7 })
+  assert.ok('terrain' in body)
+  const { pixels: field, biomes, width, height } = generateSurfaceField(body)
+  assert.ok(biomes)
+  const { sea, seed } = body.terrain
+  const { smooth, shading, filled, outflow } = buildDrainage(field, biomes, width, height, sea, seed)
+  const digest = (data: Uint8Array) => createHash('sha256').update(data).digest('hex').slice(0, 16)
+  assert.equal(digest(reliefTile(shading, width, height, sea)), 'a28ccb9aed8a88bd')
+  assert.equal(digest(buildLava({ field, biomes, smooth, filled, width, height, sea, seed }).map), 'd3d7550990c8caea')
+  assert.equal(
+    digest(buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWidth: LIGHT_WIDTH, tileHeight: LIGHT_TILE_HEIGHT })),
+    '067f813b10226a9e',
+  )
 })
 
 test('horizon bands join into the same light map as one bake', () => {

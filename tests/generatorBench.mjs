@@ -4,7 +4,11 @@ import { createHash } from 'node:crypto'
 import { createBlueprint, createBlueprintPreview } from '../dist/blueprint.js'
 import { createGasWeatherBuilder, createPlanetBody, generateGasMap, generateSurfaceField } from '../dist/generator/index.js'
 import { samplePlanetPoints } from '../dist/generator/geography.js'
-import { bakeHorizonRows, buildDrainage, LIGHT_TILE_HEIGHT, shadingRelief } from '../dist/surface/landMaps.js'
+import { resolveWorld } from '../dist/resolve.js'
+import { solidAirTables } from '../dist/surface/airTables.js'
+import { buildLava } from '../dist/surface/lava.js'
+import { buildSeaGlow } from '../dist/surface/seaGlow.js'
+import { bakeHorizonRows, buildDrainage, LIGHT_TILE_HEIGHT, LIGHT_WIDTH, reliefTile, shadingRelief } from '../dist/surface/landMaps.js'
 
 const world = { kind: 'continents', seed: 7 }
 const body = createPlanetBody({ id: 'solid', seed: 4242, family: 'continental', radius: 1 })
@@ -40,9 +44,19 @@ function measure(name, build) {
 console.log(process.version, process.platform, process.arch)
 const field = measure('Surface field', () => generateSurfaceField(body))
 const { pixels, biomes, width, height } = field
-const { shading } = measure('Drainage', () => buildDrainage(pixels, biomes, width, height, body.terrain.sea, body.terrain.seed))
+const { shading, smooth, filled, outflow } = measure('Drainage', () =>
+  buildDrainage(pixels, biomes, width, height, body.terrain.sea, body.terrain.seed),
+)
 const relief = shadingRelief(shading, body.terrain.sea)
 measure('Terrain horizons', () => bakeHorizonRows(relief, width, height, 0, LIGHT_TILE_HEIGHT))
+const { sea, seed } = body.terrain
+const { air } = resolveWorld(world).style
+measure('Atmosphere', () => solidAirTables(air))
+measure('Relief tile', () => reliefTile(shading, width, height, sea))
+measure('Lava', () => buildLava({ field: pixels, biomes, smooth, filled, width, height, sea, seed }).map)
+measure('Sea glow', () =>
+  buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWidth: LIGHT_WIDTH, tileHeight: LIGHT_TILE_HEIGHT }),
+)
 measure('Blueprint preview', () => createBlueprintPreview(world))
 measure('Full blueprint', () => createBlueprint(world))
 measure('8,192 survey points', () => samplePlanetPoints(body, points))

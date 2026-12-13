@@ -501,34 +501,52 @@ export function reliefTile(shading: Float32Array, fieldWidth: number, fieldHeigh
   const ground = new Float32Array(shading.length)
   for (let i = 0; i < shading.length; i++) ground[i] = Math.max(shading[i], sea)
   const soft = blur(ground, fieldWidth, fieldHeight, 2)
-  // Ruggedness: the local height range over about a degree, smoothed.
-  const range = new Float32Array(shading.length),
-    reach = 4
-  const rowMax = new Float32Array(shading.length),
+  // The 9x9 neighbourhood is separable. On each axis combine triples
+  // at offsets -1,0,1, then combine those at -3,0,3. Their union covers
+  // -4 through 4 exactly, including where longitude wraps or rows clamp.
+  const verticalMin = new Float32Array(shading.length),
+    rowMax = new Float32Array(shading.length),
     rowMin = new Float32Array(shading.length)
-  for (let y = 0; y < fieldHeight; y++)
+  const hi = new Float32Array(fieldWidth),
+    lo = new Float32Array(fieldWidth)
+  for (let y = 0; y < fieldHeight; y++) {
+    const row = y * fieldWidth
     for (let x = 0; x < fieldWidth; x++) {
-      let hi = -Infinity,
-        lo = Infinity
-      for (let k = -reach; k <= reach; k++) {
-        const value = ground[y * fieldWidth + ((x + k + fieldWidth) % fieldWidth)]
-        if (value > hi) hi = value
-        if (value < lo) lo = value
-      }
-      rowMax[y * fieldWidth + x] = hi
-      rowMin[y * fieldWidth + x] = lo
+      const l = ground[row + (x ? x - 1 : fieldWidth - 1)],
+        c = ground[row + x],
+        r = ground[row + (x + 1 === fieldWidth ? 0 : x + 1)]
+      hi[x] = Math.max(l, c, r)
+      lo[x] = Math.min(l, c, r)
     }
-  for (let y = 0; y < fieldHeight; y++)
     for (let x = 0; x < fieldWidth; x++) {
-      let hi = -Infinity,
-        lo = Infinity
-      for (let k = -reach; k <= reach; k++) {
-        const row = Math.max(0, Math.min(fieldHeight - 1, y + k)) * fieldWidth + x
-        if (rowMax[row] > hi) hi = rowMax[row]
-        if (rowMin[row] < lo) lo = rowMin[row]
-      }
-      range[y * fieldWidth + x] = hi - lo
+      const l = x < 3 ? x + fieldWidth - 3 : x - 3,
+        r = x + 3 >= fieldWidth ? x + 3 - fieldWidth : x + 3
+      rowMax[row + x] = Math.max(hi[l], hi[x], hi[r])
+      rowMin[row + x] = Math.min(lo[l], lo[x], lo[r])
     }
+  }
+  // Reuse the ground and rowMax buffers after their last reads.
+  const verticalMax = ground
+  for (let y = 0; y < fieldHeight; y++) {
+    const a = Math.max(0, y - 1) * fieldWidth,
+      b = y * fieldWidth,
+      c = Math.min(fieldHeight - 1, y + 1) * fieldWidth
+    for (let x = 0; x < fieldWidth; x++) {
+      verticalMax[b + x] = Math.max(rowMax[a + x], rowMax[b + x], rowMax[c + x])
+      verticalMin[b + x] = Math.min(rowMin[a + x], rowMin[b + x], rowMin[c + x])
+    }
+  }
+  const range = rowMax
+  for (let y = 0; y < fieldHeight; y++) {
+    const a = Math.max(0, y - 3) * fieldWidth,
+      b = y * fieldWidth,
+      c = Math.min(fieldHeight - 1, y + 3) * fieldWidth
+    for (let x = 0; x < fieldWidth; x++) {
+      range[b + x] =
+        Math.max(verticalMax[a + x], verticalMax[b + x], verticalMax[c + x]) -
+        Math.min(verticalMin[a + x], verticalMin[b + x], verticalMin[c + x])
+    }
+  }
   const rugged = blur(range, fieldWidth, fieldHeight, 3)
   const out = new Uint8Array(width * height * 4)
   const encode = (g: number) => Math.round(127.5 + 127.5 * Math.sign(g) * Math.sqrt(Math.min(1, Math.abs(g) / SLOPE_RANGE)))
