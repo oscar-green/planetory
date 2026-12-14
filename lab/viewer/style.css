@@ -219,17 +219,8 @@ iframe {
   color: var(--text);
   pointer-events: none;
 }
-#preparing[hidden],
-body[data-ready='false'] #preparing,
-body[data-ready='false'] .hint,
-body:not([data-ready='false']) #frames #planet-loader {
+#preparing[hidden] {
   display: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  /* Keep the illustration behind the first frame during its fade-in. */
-  body[data-ready='true'] #frames #planet-loader {
-    transition: display 420ms allow-discrete;
-  }
 }
 .spinner {
   width: 16px;
@@ -991,12 +982,6 @@ input[type='color']::-moz-color-swatch {
     width: 140px;
   }
 }
-/* Leave room for the transport to wrap to three rows in a narrow desktop preview. */
-@container (max-width: 560px) {
-  #frames #planet-loader {
-    padding-bottom: 140px;
-  }
-}
 
 /* Dialogs */
 dialog {
@@ -1140,9 +1125,6 @@ dialog .row {
     grid-template-columns: 108px minmax(0, 1fr) 40px 18px 18px;
   }
   /* The transport becomes a strip along the stage's foot; the speed slider takes what is left. */
-  #frames #planet-loader {
-    padding-bottom: 44px;
-  }
   .transport {
     left: 0;
     right: 0;

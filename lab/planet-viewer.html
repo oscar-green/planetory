@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Planetory</title>
 <script>/* Same rule as readWizard: the wizard unless the address names a world. */document.documentElement.dataset.boot=(function(q){return q.has('wizard')||![...q.keys()].length?'wizard':'editor'})(new URLSearchParams(location.search))</script>
 <style>
-/* Paint the header and planet before the viewer bundle arrives. */
+/* The first frame, before any script or style sheet arrives: the page's own colours and its header, then an empty stage. main.ts removes it once the live page is up. */
 html{color-scheme:dark;background:var(--bg,#121213);color:var(--text,#e6e6e6);font:13px/1.4 var(--site-font,system-ui,sans-serif)}
 body{margin:0;background:inherit}
 html:not(.live) body>:not(#boot){visibility:hidden}
@@ -11,7 +11,6 @@ html:not(.live) body>:not(#boot){visibility:hidden}
 #boot .bar{display:flex;align-items:center;gap:8px;height:51.19px;padding:10px 16px;border-bottom:1px solid var(--line,#333336);background:var(--panel,#1b1b1c)}
 #boot .bar b{font-size:16px;font-weight:600;letter-spacing:.01em}
 #boot .body{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
-#boot .stage{position:relative;min-width:0}
 #boot .side,#boot .foot{display:none}
 [data-boot=editor] #boot{grid-template-rows:auto minmax(0,1fr) 28.39px}
 [data-boot=editor] #boot .body{grid-template-columns:480px minmax(0,1fr)}
@@ -33,69 +32,10 @@ html:not(.live) body>:not(#boot){visibility:hidden}
 [data-boot=editor] #boot .side{border-top:0;border-left:1px solid var(--line,#333336)}
 }
 }
-#planet-loader {
-  position:absolute; inset:0; pointer-events:none;
-  display:flex; flex-direction:column; align-items:center; justify-content:center;
-  padding-bottom:44px; color:#c8dbe5; font-weight:500; letter-spacing:.04em;
-  background:
-    radial-gradient(circle at center, #10344780, transparent 56%),
-    radial-gradient(1px 1px at 17px 26px, #badeffac, transparent) 0 0/103px 97px,
-    radial-gradient(1px 1px at 51px 12px, #d6faff80, transparent) 0 0/67px 79px,
-    radial-gradient(1.5px 1.5px at 102px 81px, #fff5d4b0, transparent) 0 0/173px 139px,
-    #050912;
-}
-#planet-loader svg { width:min(90%,400px); height:auto; max-height:72%; }
-@media (prefers-reduced-motion:no-preference) {
-  #satellite { animation:orbit 4s linear infinite; }
-  @keyframes orbit { to { stroke-dashoffset:-1000 } }
-}
 </style></head>
-<body><div id="boot" aria-hidden="true"><div class="bar"><img src="/tidal-atlas.svg" width="26" height="26" alt=""><b>Planetory</b></div><div class="body"><div class="stage">
-  <div id="planet-loader" role="status">
-    <svg viewBox="-180 -116 360 232" aria-hidden="true">
-      <defs>
-        <radialGradient id="atmosphere">
-          <stop offset=".65" stop-color="#4ee5e5" stop-opacity=".38"/>
-          <stop offset="1" stop-color="#14769d" stop-opacity="0"/>
-        </radialGradient>
-        <radialGradient id="shade" cx=".28" cy=".2" r=".82">
-          <stop stop-color="#fff5be" stop-opacity=".65"/>
-          <stop offset=".44" stop-color="#44d5cb" stop-opacity="0"/>
-          <stop offset=".87" stop-color="#081433" stop-opacity=".92"/>
-          <stop offset="1" stop-color="#205484" stop-opacity=".8"/>
-        </radialGradient>
-        <clipPath id="globe"><circle r="72"/></clipPath>
-        <clipPath id="front"><rect x="-180" width="360" height="100"/></clipPath>
-        <g id="rings" fill="none">
-          <ellipse rx="120" ry="25" stroke="#88ede2" stroke-opacity=".45" stroke-width="6"/>
-          <ellipse rx="128" ry="27" stroke="#c3fcf4"/>
-          <ellipse rx="156" ry="40" stroke="#fad194" stroke-opacity=".48"/>
-          <ellipse id="satellite" rx="156" ry="40" pathLength="1000" stroke="#ffce80" stroke-linecap="round" stroke-width="10" stroke-dasharray="0 1000"/>
-        </g>
-      </defs>
-      <circle r="108" fill="url(#atmosphere)"/>
-      <circle cx="-108" cy="-53" r="9" fill="#70cdda"/>
-      <circle cx="-108" cy="-53" r="9" fill="url(#shade)"/>
-      <path d="M92 54v14m-7-7h14M-78-84v8m-4-4h8M137 10v8m-4-4h8" stroke="#d7f4ff"/>
-      <g transform="rotate(-19)">
-        <use href="#rings"/>
-        <g clip-path="url(#globe)">
-          <circle r="72" fill="#287d99"/>
-          <path fill="#65d8c6" d="M-76-82H76V-46Q10-22-76-43ZM-76-33Q-18-15 13-27C41-37 34-21 76-37V-21C20 0-17-12-76-17Z"/>
-          <path fill="#164a72" d="M-76-13C-42-10 5 5 76-16V8Q-12 26-76 6ZM-76 33Q-28 55 76 31V76H-76Z"/>
-          <path fill="none" stroke="#abf7df" stroke-width="2" d="M-60-52Q0-31 60-52M-72-6Q-28 9 10 3T72-3M-68 25Q-24 44 68 23"/>
-          <circle r="72" fill="url(#shade)"/>
-        </g>
-        <circle r="72" stroke="#9bf2ec" stroke-opacity=".6" fill="none"/>
-        <!-- Only the near half of the rings passes in front of the planet. -->
-        <g clip-path="url(#globe)"><use href="#rings" clip-path="url(#front)"/></g>
-      </g>
-    </svg>
-    <span>Preparing planet…</span>
-  </div>
-</div><div class="side"></div></div><div class="foot"></div></div>
+<body><div id="boot" aria-hidden="true"><div class="bar"><img src="/tidal-atlas.svg" width="26" height="26" alt=""><b>Planetory</b></div><div class="body"><div class="stage"></div><div class="side"></div></div><div class="foot"></div></div>
 <header><div class="title"><h1><a href="/" title="Planetory home"><img src="/tidal-atlas.svg" width="26" height="26" alt="">Planetory</a></h1><strong id="world-name"></strong></div><label class="find"><input id="find" type="search" placeholder="Find a setting…" aria-label="Find a setting" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></label><div class="actions"><a href="/docs/" style="color:inherit;padding:6px">Docs</a><button id="new-planet" type="button" aria-label="New planet" title="Make a new planet with the builder, step by step"><span>New planet</span></button><button id="share" type="button" popovertarget="share-menu" aria-label="Share" title="Copy the settings or a link, export or import a world"><span>Share</span></button><button id="reset" type="button" aria-label="Restore defaults" title="Restore the default world and view"><span>Restore defaults</span></button></div></header>
-<main><section id="stage" aria-label="Planet preview"><div id="frames"></div><div id="gesture" aria-label="Drag to orbit, pinch or scroll to zoom, double-click to reset"></div><div id="transport" class="transport" role="toolbar" aria-label="View"></div><div class="caption"><p id="status" role="status"></p><p class="hint">Drag to orbit · scroll or pinch to zoom · double-click to reset</p></div><span id="preparing" role="status" aria-live="polite" hidden>Preparing…</span></section><aside aria-label="Planet controls"><nav id="rail" role="tablist" aria-orientation="vertical" aria-label="Subjects"></nav><div id="controls" role="tabpanel"></div></aside></main>
+<main><section id="stage" aria-label="Planet preview"><div id="frames"></div><div id="gesture" aria-label="Drag to orbit, pinch or scroll to zoom, double-click to reset"></div><div id="transport" class="transport" role="toolbar" aria-label="View"></div><div class="caption"><p id="status" role="status">Preparing planet…</p><p class="hint">Drag to orbit · scroll or pinch to zoom · double-click to reset</p></div><span id="preparing" role="status" aria-live="polite" hidden>Preparing…</span></section><aside aria-label="Planet controls"><nav id="rail" role="tablist" aria-orientation="vertical" aria-label="Subjects"></nav><div id="controls" role="tabpanel"></div></aside></main>
 <footer id="metrics">Waiting for renderer…</footer><textarea id="copy-fallback" aria-label="Text to copy" hidden></textarea>
 <dialog id="import" aria-labelledby="import-title"><form id="import-form"><h2 id="import-title">Import a world</h2><p>Paste a world file or choose one. Only the world changes; the view stays.</p><input id="import-file" type="file" accept="application/json,.json" aria-label="World file"><textarea id="import-text" rows="10" spellcheck="false" aria-label="World JSON"></textarea><p id="import-error" class="error" role="alert"></p><div class="row"><button type="button" id="import-cancel">Cancel</button><button type="submit" class="primary">Import</button></div></form></dialog>
 <div id="share-menu" class="menu" popover></div>
