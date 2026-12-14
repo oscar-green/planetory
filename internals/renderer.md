@@ -245,7 +245,10 @@ preserve aggregate brightness and fade without search-boundary cutoffs.
 On solid worlds `aurora` controls emission in a shell from 0.85 to 4 air scale heights.
 The surface integrates the near segment above the ground. The limb also sees the
 far segment where the planet does not block it. Both use the same seeded pole,
-noise texture and wrapped night clock. The moving curtains leave the static
+noise texture and wrapped night clock. Once per view update, the clock sets the
+oval’s centre and radius and the direction of a travelling bright arc. The
+shader carries folds with the expanding and contracting belt, so they move
+over the landscape even at zero spin. The moving curtains leave the static
 scattering tables untouched. Zero strength (the default) or zero air density
 skips both integrations. See [aurora.ts](../src/surface/aurora.ts).
 

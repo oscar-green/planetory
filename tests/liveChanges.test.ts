@@ -273,7 +273,16 @@ test('auroras follow one seeded axis and clock across the disc and limb, includi
   try {
     expect(u.uAurora.value).toBe(0)
     expect(limb.material.defines.PLANET_AURORA).toBe(1)
-    for (const key of ['uMagneticPole', 'uNightTime', 'uSurfaceNoise', 'uAurora', 'uAirDensity', 'uAirHeight']) {
+    for (const key of [
+      'uMagneticPole',
+      'uAuroraOval',
+      'uAuroraArc',
+      'uNightTime',
+      'uSurfaceNoise',
+      'uAurora',
+      'uAirDensity',
+      'uAirHeight',
+    ]) {
       expect(limb.material.uniforms[key]).toBe(u[key])
     }
     const pole = u.uMagneticPole.value as THREE.Vector3
@@ -283,7 +292,19 @@ test('auroras follow one seeded axis and clock across the disc and limb, includi
     system.apply({ ...world, aurora: 0.8 })
     expect(limb.material.uniforms.uAurora.value).toBe(0.8)
     expect(system.resolved.body).toEqual(fresh.resolved.body)
+    const oval = u.uAuroraOval.value as THREE.Vector4
+    const arc = u.uAuroraArc.value as THREE.Vector3
+    system.update(camera, 12)
+    const start = oval.clone(),
+      sector = arc.clone()
+    system.update(camera, 32)
+    expect(oval.w).not.toBeCloseTo(start.w, 3)
+    expect(new THREE.Vector3(oval.x, oval.y, oval.z).distanceTo(new THREE.Vector3(start.x, start.y, start.z))).toBeGreaterThan(0.01)
+    expect(arc.distanceTo(sector)).toBeGreaterThan(0.1)
+    expect(pole).toEqual(fresh.planet.material.uniforms.uMagneticPole.value)
     system.update(camera, 7212)
+    expect(oval).toEqual(start)
+    expect(arc).toEqual(sector)
     expect(limb.material.uniforms.uNightTime.value).toBe(12)
     system.apply(world)
     expect(u.uAurora.value).toBe(0)

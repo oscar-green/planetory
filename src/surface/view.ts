@@ -11,7 +11,7 @@ import { acquireSurfaceNoise } from './detailNoise.js'
 import { acquireSurfaceGeometry } from './geometry.js'
 import { CELESTIAL_OCCLUDER_LAYER } from '../layers.js'
 import { atmosphereUniforms, createAtmosphere, updateAtmosphere } from './atmosphere.js'
-import { magneticPole } from './aurora.js'
+import { createAurora } from './aurora.js'
 import { nightTime, nightUniforms } from './nightSide.js'
 import { gasLookUniforms, lookUniforms } from './worldLooks.js'
 import { biomeDetailUniforms, createBiomeRecolour, landPaletteChanged, setBiomePalette } from './biomeDetail.js'
@@ -90,13 +90,14 @@ export function createSurfaceView(
   // Solid worlds' air from scattering tables, shared by the surface and its limb ring.
   const airTables = createSurfaceAirTables(body, air, next => updateAtmosphere(airUniforms, next))
   Object.assign(airUniforms, airTables?.uniforms)
+  const aurora = !gas && planetFeature('night') ? createAurora(body.seed) : undefined
   const landDetail = gas ? undefined : createLandDetail()
   const biomeDetail = gas ? undefined : biomeDetailUniforms(body)
   const colours = colourUniforms(style)
   const uniforms = {
     ...shadows.uniforms,
     ...airUniforms,
-    ...(!gas && planetFeature('night') ? { uMagneticPole: { value: magneticPole(body.seed) } } : {}),
+    ...aurora?.uniforms,
     ...lookUniforms(look),
     ...(gas ? gasLookUniforms(style.gas) : {}),
     ...(gas ? gasAppearanceUniforms(body) : {}),
@@ -199,7 +200,7 @@ export function createSurfaceView(
       ...airUniforms,
       uSun: uniforms.uSun,
       uViewer: uniforms.uViewer,
-      ...(uniforms.uMagneticPole ? { uMagneticPole: uniforms.uMagneticPole, uSurfaceNoise: uniforms.uSurfaceNoise } : {}),
+      ...(aurora ? { ...aurora.uniforms, uSurfaceNoise: uniforms.uSurfaceNoise } : {}),
     },
     airTables && atmosphereTableFragment,
   )
@@ -313,6 +314,7 @@ export function createSurfaceView(
       uniforms.uCloudDrift.value.fromArray(weather.drift)
       uniforms.uCloudEvolution.value.fromArray(weather.evolution)
       uniforms.uNightTime.value = nightTime(time)
+      if (uniforms.uAurora.value > 0) aurora?.update(uniforms.uNightTime.value)
       weatherSim?.setTime(time)
       sim?.update(time)
       if (uniforms.uGasFlowClock) gasFlowClock(uniforms as unknown as ReturnType<typeof gasFlowUniforms>, time)
