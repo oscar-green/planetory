@@ -1506,7 +1506,8 @@ if (front) {
   changed()
   rebuild()
 }
-// The page is up: drop the inline first frame (planet-viewer.html) in the same frame the live page appears.
+// Keep the illustration behind the first renderer until it presents a frame.
+stage.prepend(element('planet-loader'))
 document.documentElement.classList.add('live')
 document.getElementById('boot')?.remove()
 requestAnimationFrame(tick)
