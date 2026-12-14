@@ -850,7 +850,8 @@ input[type='color']::-moz-color-swatch {
 .card.off .card-head label {
   color: var(--faint);
 }
-.card.off .pair {
+.card.off .pair,
+.night-lights.off {
   opacity: 0.4;
 }
 .switch {

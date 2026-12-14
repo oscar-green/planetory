@@ -610,8 +610,7 @@ function featureCard(id: PlanetFeature) {
       info(`feature-${id}-help`, feature.label, feature.description),
     ),
   )
-  // The night feature's one multiplier scales city lights, which a giant has none of.
-  const list = LOOK_PARAMETERS.filter(p => p.feature === id && (id !== 'night' || worldKind(state.world.kind)!.body === 'solid'))
+  const list = LOOK_PARAMETERS.filter(p => p.feature === id)
   if (list.length) card.append(el('div', { class: 'pair' }, ...list.map(parameterControl)))
   check.onchange = () => {
     state.off = check.checked ? state.off.filter(f => f !== id) : [...state.off, id]
@@ -863,20 +862,43 @@ function moonControls() {
   return nodes
 }
 
+/** Sliders under a heading with their colours beside them. */
+function lightGroup(title: string, numbers: readonly NumberKey[], colours: readonly ColorKey[]) {
+  const rows = numberRows(numbers)
+  const chips = colours
+    .filter(key =>
+      appliesTo(
+        COLOR_FIELDS.find(f => f.key === key)!,
+        state.world.kind,
+      ),
+    )
+    .map(key => colourControl(key))
+  if (!rows.length && !chips.length) return []
+  return [subheading(title), ...rows, ...(chips.length ? [el('div', { class: 'pair' }, ...chips)] : [])]
+}
+/** One switch for all night light, then each kind of light with its colours. */
+function nightControls() {
+  const lights = el(
+    'div',
+    { class: 'night-lights' },
+    ...lightGroup('Auroras', ['aurora', 'auroraSpread', 'auroraWidth', 'auroraMotion'], ['aurora', 'auroraTop']),
+    ...lightGroup('Cities', ['cityLights', 'cityClustering'], ['cities']),
+    ...lightGroup('Other lights', ['lava', 'lightning', 'shallowGlow'], ['lava']),
+  )
+  const card = featureCard('night')
+  const check = card.querySelector<HTMLInputElement>('input')!
+  const dim = () => lights.classList.toggle('off', !check.checked)
+  check.addEventListener('change', dim)
+  dim()
+  return [card, lights]
+}
+
 function subjectPanel(s: Subject) {
   const body = el('div', { class: 'subject-body' })
   if (s.id === 'world') body.append(...worldControls(s))
   else if (s.id === 'sea') body.append(...seaControls(s))
-  else if (s.id === 'night') {
-    body.append(
-      ...numberRows(s.numbers.filter(key => key.startsWith('aurora'))),
-      el('div', { class: 'pair' }, ...s.colours.filter(key => key.startsWith('aurora')).map(key => colourControl(key))),
-      subheading('Other lights'),
-      ...numberRows(s.numbers.filter(key => !key.startsWith('aurora'))),
-      ...colourChips(s.colours.filter(key => !key.startsWith('aurora'))),
-      ...detail(s),
-    )
-  } else if (s.id === 'moons') body.append(...moonControls())
+  else if (s.id === 'night') body.append(...nightControls())
+  else if (s.id === 'moons') body.append(...moonControls())
   else body.append(...numberRows(s.numbers), ...colourChips(s.colours), ...detail(s))
   return el(
     'section',

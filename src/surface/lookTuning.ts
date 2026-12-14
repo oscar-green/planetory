@@ -37,7 +37,6 @@ export const LOOK_PARAMETERS = [
   { id: 'oceanLightness', feature: 'lookdev', label: 'Ocean grade lightness', min: 0.2, max: 2 },
   { id: 'oceanSaturation', feature: 'lookdev', label: 'Ocean grade saturation', min: 0, max: 2 },
   { id: 'coldShadow', feature: 'lookdev', label: 'Blue snow shadows', min: 0, max: 2 },
-  { id: 'nightLights', feature: 'night', label: 'City night lights', min: 0, max: 5 },
   { id: 'gasContrast', feature: 'gassim', label: 'Gas band contrast', min: 0.5, max: 1.5 },
   { id: 'gasDetail', feature: 'gasflow', label: 'Gas fine detail', min: 0, max: 3 },
   { id: 'skyDensity', feature: 'temporal', label: 'Sky pixel density', min: 0.3, max: 2.5 },
