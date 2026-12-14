@@ -1,5 +1,5 @@
-import type { PlanetDefinition } from './definition.js'
-import { clamp, hash, noiseRow, smooth } from './noise.js'
+import { parsePlanetDefinition, type PlanetDefinition } from './definition.js'
+import { clamp, hash, longitudeTable, noiseRow, smooth } from './noise.js'
 import type { Direction } from './topology.js'
 
 /*
@@ -11,7 +11,7 @@ import type { Direction } from './topology.js'
  * Generation has two steps. `terrainPlan` measures a world once on a coarse
  * 256 x 128 grid: plates, smooth inputs, the coast height that gives the
  * world's land share, the hypsometric curve and the wind-carried moisture.
- * `evaluate` then turns any list of directions into surface samples using only
+ * `surface` then turns any list of directions into surface samples using only
  * that plan. Field rows, helper-worker bands and point queries (survey
  * summaries, previews) all run the same code, so they agree.
  *
@@ -213,8 +213,8 @@ export class Batch {
   readonly c: Float64Array
   readonly d: Float64Array
   readonly e: Float64Array
-  /** The last plate-node rows evaluated, by row. */
-  readonly plateRows = new Map<number, Float64Array>()
+  /** Compact work list shared by the separate belt, old range and shore passes. */
+  readonly subset: { index: Int32Array; X: Float64Array; Y: Float64Array; Z: Float64Array; values: Float64Array; crest: Float64Array }
   constructor(capacity: number) {
     this.capacity = capacity
     const array = () => new Float64Array(capacity)
@@ -239,19 +239,8 @@ export class Batch {
     this.c = array()
     this.d = array()
     this.e = array()
+    this.subset = { index: new Int32Array(capacity), X: array(), Y: array(), Z: array(), values: array(), crest: array() }
   }
-}
-
-/** Return cached sine and cosine tables at canonical field column centres. */
-export function longitudeTable(width = FIELD_WIDTH) {
-  const cos = new Float64Array(width),
-    sin = new Float64Array(width)
-  for (let x = 0; x < width; x++) {
-    const longitude = ((x + 0.5) / width - 0.5) * Math.PI * 2
-    cos[x] = Math.cos(longitude)
-    sin[x] = Math.sin(longitude)
-  }
-  return { cos, sin }
 }
 
 /** Bilinear lookup of a grid at fractional node coordinates, wrapping in longitude. */
@@ -264,6 +253,7 @@ function gridLookup(
   gy: number,
   out: Float64Array,
   offset: number,
+  order: 'xy' | 'yx' = 'xy',
 ) {
   const y = Math.min(height - 1, Math.max(0, gy))
   const i0 = Math.floor(gx),
@@ -276,6 +266,16 @@ function gridLookup(
     b = (j0 * width + right) * channels,
     c = ((j0 + 1) * width + left) * channels,
     d = ((j0 + 1) * width + right) * channels
+  // Plate nodes interpolate across first. Arbitrary points must match
+  // gridRow then rowLookup exactly, including floating-point rounding.
+  if (order === 'yx') {
+    for (let k = 0; k < channels; k++) {
+      const l = grid[a + k] + (grid[c + k] - grid[a + k]) * fy,
+        r = grid[b + k] + (grid[d + k] - grid[b + k]) * fy
+      out[offset + k] = l + (r - l) * fx
+    }
+    return
+  }
   for (let k = 0; k < channels; k++) {
     const top = grid[a + k] + (grid[b + k] - grid[a + k]) * fx,
       bottom = grid[c + k] + (grid[d + k] - grid[c + k]) * fx
@@ -539,26 +539,31 @@ function plateFeatures(
   }
 }
 
-/** Plate features for one row of plate nodes. */
-function plateNodeRow(plan: TerrainPlan, j: number): Float64Array {
-  const X = new Float64Array(PLATE_WIDTH),
-    Y = new Float64Array(PLATE_WIDTH),
-    Z = new Float64Array(PLATE_WIDTH),
-    coarse = new Float64Array(PLATE_WIDTH * Coarse.Count),
-    out = new Float64Array(PLATE_WIDTH * Plate.Count)
-  const latitude = ((j + 0.5) / PLATE_HEIGHT - 0.5) * Math.PI,
-    cy = Math.cos(latitude),
-    ny = Math.sin(latitude),
-    gy = node(j * 2 + 0.5, BLOCK)
-  for (let i = 0; i < PLATE_WIDTH; i++) {
-    const longitude = ((i + 0.5) / PLATE_WIDTH - 0.5) * Math.PI * 2
-    X[i] = cy * Math.cos(longitude)
-    Y[i] = ny
-    Z[i] = cy * Math.sin(longitude)
-    gridLookup(plan.coarse, GRID_WIDTH, GRID_HEIGHT, Coarse.Count, node(i * 2 + 0.5, BLOCK), gy, coarse, i * Coarse.Count)
+/** Two adjacent plate rows always occupy different slots. Compute each
+ * once per band, using the batch before placing the full texel row. */
+function plateNodeRows(plan: TerrainPlan, batch: Batch) {
+  const { cos, sin } = longitudeTable(PLATE_WIDTH)
+  const { X, Y, Z, coarse } = batch
+  const rows = [new Float64Array(PLATE_WIDTH * Plate.Count), new Float64Array(PLATE_WIDTH * Plate.Count)]
+  const cached = [-1, -1]
+  return (j: number) => {
+    const slot = j & 1,
+      out = rows[slot]
+    if (cached[slot] === j) return out
+    const latitude = ((j + 0.5) / PLATE_HEIGHT - 0.5) * Math.PI,
+      cy = Math.cos(latitude),
+      ny = Math.sin(latitude),
+      gy = node(j * 2 + 0.5, BLOCK)
+    for (let i = 0; i < PLATE_WIDTH; i++) {
+      X[i] = cy * cos[i]
+      Y[i] = ny
+      Z[i] = cy * sin[i]
+      gridLookup(plan.coarse, GRID_WIDTH, GRID_HEIGHT, Coarse.Count, node(i * 2 + 0.5, BLOCK), gy, coarse, i * Coarse.Count)
+    }
+    plateFeatures(plan.plates, X, Y, Z, coarse, PLATE_WIDTH, out)
+    cached[slot] = j
+    return out
   }
-  plateFeatures(plan.plates, X, Y, Z, coarse, PLATE_WIDTH, out)
-  return out
 }
 
 /** One grid row interpolated to fractional row `gy`, for x-only lookups along a texel row. */
@@ -585,33 +590,33 @@ function rowLookup(row: Float64Array, width: number, channels: number, gx: numbe
  * interpolated plate features. Bilinear lookups are split into a row pass and
  * an along-row pass; `placePoints` computes the same interpolation per point.
  */
-export function placeRow(plan: TerrainPlan, batch: Batch, y: number, cos: Float64Array, sin: Float64Array) {
-  const latitude = ((y + 0.5) / FIELD_HEIGHT - 0.5) * Math.PI,
-    cy = Math.cos(latitude),
-    ny = Math.sin(latitude),
-    gy = node(y, BLOCK),
-    py = Math.min(PLATE_HEIGHT - 1, Math.max(0, node(y, 2)))
-  const j0 = Math.min(PLATE_HEIGHT - 2, Math.floor(py))
-  const rows = batch.plateRows
-  for (const j of rows.keys()) if (j < j0 || j > j0 + 1) rows.delete(j)
-  const top = rows.get(j0) ?? plateNodeRow(plan, j0),
-    bottom = rows.get(j0 + 1) ?? plateNodeRow(plan, j0 + 1)
-  rows.set(j0, top)
-  rows.set(j0 + 1, bottom)
+export function createRowPlacer(plan: TerrainPlan, batch: Batch) {
+  const { cos, sin } = longitudeTable(FIELD_WIDTH)
+  const plateRow = plateNodeRows(plan, batch)
   const plates = new Float64Array(PLATE_WIDTH * Plate.Count),
-    fy = Math.min(1, py - j0)
-  for (let k = 0; k < plates.length; k++) plates[k] = top[k] + (bottom[k] - top[k]) * fy
-  const coarse = new Float64Array(GRID_WIDTH * Coarse.Count),
+    coarse = new Float64Array(GRID_WIDTH * Coarse.Count),
     wind = new Float64Array(GRID_WIDTH)
-  gridRow(plan.coarse, GRID_WIDTH, GRID_HEIGHT, Coarse.Count, gy, coarse)
-  gridRow(plan.wind, GRID_WIDTH, GRID_HEIGHT, 1, gy, wind)
-  for (let x = 0; x < FIELD_WIDTH; x++) {
-    batch.X[x] = cy * cos[x]
-    batch.Y[x] = ny
-    batch.Z[x] = cy * sin[x]
-    rowLookup(coarse, GRID_WIDTH, Coarse.Count, node(x, BLOCK), batch.coarse, x * Coarse.Count)
-    rowLookup(wind, GRID_WIDTH, 1, node(x, BLOCK), batch.windMoisture, x)
-    rowLookup(plates, PLATE_WIDTH, Plate.Count, node(x, 2), batch.plate, x * Plate.Count)
+  return (y: number) => {
+    const latitude = ((y + 0.5) / FIELD_HEIGHT - 0.5) * Math.PI,
+      cy = Math.cos(latitude),
+      ny = Math.sin(latitude),
+      gy = node(y, BLOCK),
+      py = Math.min(PLATE_HEIGHT - 1, Math.max(0, node(y, 2)))
+    const j0 = Math.min(PLATE_HEIGHT - 2, Math.floor(py))
+    const top = plateRow(j0),
+      bottom = plateRow(j0 + 1),
+      fy = Math.min(1, py - j0)
+    for (let k = 0; k < plates.length; k++) plates[k] = top[k] + (bottom[k] - top[k]) * fy
+    gridRow(plan.coarse, GRID_WIDTH, GRID_HEIGHT, Coarse.Count, gy, coarse)
+    gridRow(plan.wind, GRID_WIDTH, GRID_HEIGHT, 1, gy, wind)
+    for (let x = 0; x < FIELD_WIDTH; x++) {
+      batch.X[x] = cy * cos[x]
+      batch.Y[x] = ny
+      batch.Z[x] = cy * sin[x]
+      rowLookup(coarse, GRID_WIDTH, Coarse.Count, node(x, BLOCK), batch.coarse, x * Coarse.Count)
+      rowLookup(wind, GRID_WIDTH, 1, node(x, BLOCK), batch.windMoisture, x)
+      rowLookup(plates, PLATE_WIDTH, Plate.Count, node(x, 2), batch.plate, x * Plate.Count)
+    }
   }
 }
 
@@ -625,19 +630,16 @@ export function placePoints(plan: TerrainPlan, batch: Batch, points: readonly Di
     coarse = new Float64Array(nodes * Coarse.Count),
     features = new Float64Array(nodes * Plate.Count),
     fractions = new Float64Array(count * 2)
-  const pointLookup = (grid: Float32Array, channels: number, tx: number, ty: number, out: Float64Array, offset: number) => {
-    const row = new Float64Array(GRID_WIDTH * channels)
-    gridRow(grid, GRID_WIDTH, GRID_HEIGHT, channels, node(ty, BLOCK), row)
-    rowLookup(row, GRID_WIDTH, channels, node(tx, BLOCK), out, offset)
-  }
   points.forEach((n, i) => {
     batch.X[i] = n[0]
     batch.Y[i] = n[1]
     batch.Z[i] = n[2]
     const tx = (Math.atan2(n[2], n[0]) / (2 * Math.PI) + 0.5) * FIELD_WIDTH - 0.5,
       ty = (Math.asin(Math.max(-1, Math.min(1, n[1]))) / Math.PI + 0.5) * FIELD_HEIGHT - 0.5
-    pointLookup(plan.coarse, Coarse.Count, tx, ty, batch.coarse, i * Coarse.Count)
-    pointLookup(plan.wind, 1, tx, ty, batch.windMoisture, i)
+    const gx = node(tx, BLOCK),
+      gy = node(ty, BLOCK)
+    gridLookup(plan.coarse, GRID_WIDTH, GRID_HEIGHT, Coarse.Count, gx, gy, batch.coarse, i * Coarse.Count, 'yx')
+    gridLookup(plan.wind, GRID_WIDTH, GRID_HEIGHT, 1, gx, gy, batch.windMoisture, i, 'yx')
     const px = node(tx, 2),
       py = Math.min(PLATE_HEIGHT - 1, Math.max(0, node(ty, 2)))
     const i0 = Math.floor(px),
@@ -670,9 +672,10 @@ export function placePoints(plan: TerrainPlan, batch: Batch, points: readonly Di
     const fx = fractions[i * 2],
       fy = fractions[i * 2 + 1]
     for (let k = 0; k < Plate.Count; k++) {
-      const at = (corner: number) => features[(i * 4 + corner) * Plate.Count + k]
-      const left = at(0) + (at(2) - at(0)) * fy,
-        right = at(1) + (at(3) - at(1)) * fy
+      const a = i * 4 * Plate.Count + k,
+        b = a + Plate.Count
+      const left = features[a] + (features[a + 2 * Plate.Count] - features[a]) * fy,
+        right = features[b] + (features[b + 2 * Plate.Count] - features[b]) * fy
       batch.plate[i * Plate.Count + k] = left + (right - left) * fx
     }
   }
@@ -764,34 +767,31 @@ function relief(plan: TerrainPlan, batch: Batch, count: number, measure = false)
   const belts = gather(batch, count, i => plate[i * Plate.Count + Plate.Mountain] + plate[i * Plate.Count + Plate.Arc] > 0.02)
   if (belts.count) {
     const { X: PX, Y: PY, Z: PZ, count: n, index } = belts
-    const crest = new Float64Array(n),
-      values = new Float64Array(n)
+    const { crest, values } = batch.subset
     // Ridged crests, loosely aligned with the plate edge.
     ridged(batch, crest, PX, PY, PZ, n, 13, seed ^ 0x4f1bbcdc, 3)
-    // Transverse valleys drain the ranges: zero along a branching network of lines.
-    const CPX = new Float64Array(n),
-      CPY = new Float64Array(n),
-      CPZ = new Float64Array(n)
+    // Island arcs use the original directions. Then reuse those slots
+    // for the warped directions that cut transverse valleys.
+    noiseRow(values, PX, PY, PZ, n, 38, seed ^ 0x6a09e6)
     for (let k = 0; k < n; k++) {
-      CPX[k] = CX[index[k]]
-      CPY[k] = CY[index[k]]
-      CPZ[k] = CZ[index[k]]
+      const i = index[k]
+      detail[i] = values[k]
+      PX[k] = CX[i]
+      PY[k] = CY[i]
+      PZ[k] = CZ[i]
     }
-    noiseRow(values, CPX, CPY, CPZ, n, 21, seed ^ 0x1d2e3f4a)
+    noiseRow(values, PX, PY, PZ, n, 21, seed ^ 0x1d2e3f4a)
     for (let k = 0; k < n; k++) {
       const i = index[k]
       const phase = plate[i * Plate.Count + Plate.Edge] * 30 + (coarse[i * Coarse.Count + Coarse.CrestPhase] - 0.5) * 3.2
       const lines = 1 - Math.abs(Math.sin(Math.PI * phase))
       d[i] = crest[k] * (0.62 + 0.38 * lines) * (0.38 + 0.62 * smooth(0.02, 0.3, Math.abs(values[k] * 2 - 1)))
     }
-    // Island arcs break into islands.
-    noiseRow(values, PX, PY, PZ, n, 38, seed ^ 0x6a09e6)
-    for (let k = 0; k < n; k++) detail[index[k]] = values[k]
   }
   // Worn-down older ranges inside plates.
   const older = gather(batch, count, i => coarse[i * Coarse.Count + Coarse.OldMask] > 0.52, CX, CY, CZ)
   if (older.count) {
-    const values = new Float64Array(older.count)
+    const { values } = batch.subset
     ridged(batch, values, older.X, older.Y, older.Z, older.count, 5.5, seed ^ 0x2545f491, 2)
     for (let k = 0; k < older.count; k++) a[older.index[k]] = values[k]
   }
@@ -831,7 +831,7 @@ function relief(plan: TerrainPlan, batch: Batch, count: number, measure = false)
   // Coastal detail only where it can matter, on a compacted list of points.
   const shore = gather(batch, count, i => Math.abs(out[i] - plan.shore) < COASTAL_REACH, CX, CY, CZ)
   if (!shore.count) return
-  const values = new Float64Array(shore.count)
+  const { values } = batch.subset
   coastDetail(plan, batch, shore.X, shore.Y, shore.Z, shore.count, k => mountain(shore.index[k]), values)
   for (let k = 0; k < shore.count; k++) {
     const i = shore.index[k]
@@ -841,17 +841,15 @@ function relief(plan: TerrainPlan, batch: Batch, count: number, measure = false)
 
 /** The points of a batch that pass `keep`, with their directions (or another domain) copied in order. */
 function gather(batch: Batch, count: number, keep: (i: number) => boolean, X = batch.X, Y = batch.Y, Z = batch.Z) {
-  const index = new Int32Array(count)
+  const { index, X: PX, Y: PY, Z: PZ } = batch.subset
   let n = 0
-  for (let i = 0; i < count; i++) if (keep(i)) index[n++] = i
-  const PX = new Float64Array(n),
-    PY = new Float64Array(n),
-    PZ = new Float64Array(n)
-  for (let k = 0; k < n; k++) {
-    const i = index[k]
-    PX[k] = X[i]
-    PY[k] = Y[i]
-    PZ[k] = Z[i]
+  for (let i = 0; i < count; i++) {
+    if (!keep(i)) continue
+    index[n] = i
+    PX[n] = X[i]
+    PY[n] = Y[i]
+    PZ[n] = Z[i]
+    n++
   }
   return { count: n, index, X: PX, Y: PY, Z: PZ }
 }
@@ -870,12 +868,12 @@ function heightAt(plan: TerrainPlan, relief: number, seafloor: number): number {
   return Math.max(0.01, Math.min(sea - 0.002, sea - depth + smooth(0.12, 0.3, y) * seafloor * 0.13))
 }
 
-/** Surface samples for `count` placed directions: elevation, moisture, temperature, ridge and cloud. */
-export function surface(plan: TerrainPlan, batch: Batch, count: number) {
+/** Elevation, moisture, temperature and ridge for placed directions. */
+export function ground(plan: TerrainPlan, batch: Batch, count: number) {
   const definition = plan.definition,
     c = definition.climate,
     sea = definition.terrain.sea
-  const { X, Y, Z, coarse, plate, windMoisture, elevation, moisture, temperature, ridge, cloud, CX, CZ } = batch
+  const { Y, coarse, plate, windMoisture, elevation, moisture, temperature, ridge } = batch
   relief(plan, batch, count)
   for (let i = 0; i < count; i++) {
     const o = i * Coarse.Count
@@ -898,12 +896,21 @@ export function surface(plan: TerrainPlan, batch: Batch, count: number) {
         altitude * 0.13,
     )
     ridge[i] = clamp(0.5 + ridge[i] * 0.5)
+  }
+}
+
+/** Full surface samples, including the cloud field skipped by blueprints. */
+export function surface(plan: TerrainPlan, batch: Batch, count: number) {
+  ground(plan, batch, count)
+  const { X, Y, Z, coarse, cloud, CX, CZ } = batch
+  for (let i = 0; i < count; i++) {
+    const o = i * Coarse.Count
     const warp = coarse[o + Coarse.CloudWarp]
     CX[i] = X[i] + warp * 0.7
     CZ[i] = Z[i] - warp * 0.6
     cloud[i] = coarse[o + Coarse.CloudLow]
   }
-  octaves(batch, cloud, CX, Y, CZ, count, 5.4, definition.clouds.seed, 2, 5, 0.48, 1973)
+  octaves(batch, cloud, CX, Y, CZ, count, 5.4, plan.definition.clouds.seed, 2, 5, 0.48, 1973)
   const cloudWeight = octaveWeight(5, 0.48)
   for (let i = 0; i < count; i++) cloud[i] /= cloudWeight
 }
@@ -1095,7 +1102,9 @@ export function cachedTerrainPlan(definition: PlanetDefinition): TerrainPlan {
   const key = JSON.stringify(definition)
   const found = plans.find(entry => entry.key === key)
   if (found) return found.plan
-  const plan = terrainPlan(definition)
+  // A cloned or JSON-loaded body can still be mutable. A later edit must
+  // never alter the plan held under the previous definition's key.
+  const plan = terrainPlan(parsePlanetDefinition(definition))
   plans.unshift({ key, plan })
   plans.length = Math.min(plans.length, 4)
   return plan

@@ -27,6 +27,29 @@ const climate = sampleClimate(blueprint, [1, 0, 0])
 
 The [example source](../examples/blueprint/main.js) paints these as an image.
 
+## Trace rivers
+
+On a full solid blueprint, a tributary line ends where it meets another river. Use `riverNetwork` to follow it past the junction. For example, find the outlet fed by the most mapped headwaters.
+
+```js
+import { riverNetwork } from 'planetory'
+
+const { rivers } = blueprint.drainage
+const { outlet, magnitude } = riverNetwork(rivers)
+let mouth = -1
+for (const i of new Set(outlet)) {
+  if (mouth === -1 || magnitude[i] > magnitude[mouth]) mouth = i
+}
+if (mouth !== -1) {
+  const [lon, lat] = rivers.points.subarray(2 * mouth, 2 * mouth + 2)
+  console.log(lon, lat, magnitude[mouth])
+}
+```
+
+Each result array uses the same vertex indices as `rivers.values`. Follow `downstream[i]` until it returns `-1`. The last mapped vertex can be inland. Shared junctions have the same results on every line.
+
+Use [Strahler order and Shreve magnitude](https://doc.esri.com/en/arcgis-pro/latest/tool-reference/spatial-analyst/stream-order.html) for different map layers. Draw only segments starting at `order[i] >= 3` for a small overview. Use `magnitude[i]` for headwater counts and `rivers.values[i]` for flow strength.
+
 ## Coordinates
 
 - Directions are unit vectors in the planet's frame. North is +y.

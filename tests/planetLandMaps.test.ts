@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'vitest'
 import {
   assembleLight,
@@ -14,6 +15,9 @@ import {
   shadingRelief,
   validLandMaps,
 } from '../src/surface/landMaps.js'
+import { resolveWorld } from '../src/resolve.js'
+import { generateSurfaceField } from '../src/generator/surfaceField.js'
+import { buildLava } from '../src/surface/lava.js'
 import { buildSeaGlow } from '../src/surface/seaGlow.js'
 
 const WIDTH = 1024,
@@ -89,6 +93,18 @@ test('a flooded plain drains into branching channels without diagonal crossings'
     const x = i % width
     return d < 0 ? -1 : i - x + ((x + DX[d] + width) % width) + DY[d] * width
   }
+  // The shader can skip an entire neighbourhood only if it has no river or mouth.
+  for (let i = 0; i < width * height; i++) {
+    const x = i % width,
+      y = Math.floor(i / width)
+    let near = false
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const j = Math.max(0, Math.min(height - 1, y + dy)) * width + ((x + dx + width) % width)
+        if (rivers[j * 4] & 16) near = true
+      }
+    assert.equal(Boolean(rivers[i * 4] & 32), near)
+  }
   let steps = 0,
     turns = 0
   for (let i = 0; i < width * height; i++) {
@@ -127,6 +143,13 @@ test('a closed basin fills into a lake whose shading height is level', () => {
   assert.ok(Math.abs(shading[centre] - shading[nearby]) < 1e-5, 'The lake surface is flat')
 })
 
+test('row marches preserve the original eight horizon angles at the poles and mid-latitudes', () => {
+  const relief = Float32Array.from({ length: WIDTH * HEIGHT }, (_, i) => 0.01 + ((i * 71) % 257) / 50000)
+  const hash = createHash('sha256')
+  for (const y of [0, 63, 127, 254]) hash.update(bakeHorizonRows(relief, WIDTH, HEIGHT, y, y + 2))
+  assert.equal(hash.digest('hex'), '9a567134c3456d858d9a9711be1b558a276cbaa7b7ff6f560420b9158ad999c5')
+})
+
 test('horizons are level on flat ground and rise toward a wall', () => {
   const flat = new Float32Array(WIDTH * HEIGHT).fill(0.01)
   const level = Math.round((-HORIZON_MIN / HORIZON_RANGE) * 255)
@@ -145,6 +168,22 @@ test('horizons are level on flat ground and rise toward a wall', () => {
     west = walls[LIGHT_WIDTH * 4 + column * 4]
   assert.ok(east > level + 20, 'The wall raises the eastern horizon')
   assert.ok(west <= level, 'The western horizon stays open')
+})
+
+test('relief, lava and sea glow match the original full scans and stable sorts', () => {
+  const { body } = resolveWorld({ kind: 'continents', seed: 7 })
+  assert.ok('terrain' in body)
+  const { pixels: field, biomes, width, height } = generateSurfaceField(body)
+  assert.ok(biomes)
+  const { sea, seed } = body.terrain
+  const { smooth, shading, filled, outflow } = buildDrainage(field, biomes, width, height, sea, seed)
+  const digest = (data: Uint8Array) => createHash('sha256').update(data).digest('hex').slice(0, 16)
+  assert.equal(digest(reliefTile(shading, width, height, sea)), 'a28ccb9aed8a88bd')
+  assert.equal(digest(buildLava({ field, biomes, smooth, filled, width, height, sea, seed }).map), 'd3d7550990c8caea')
+  assert.equal(
+    digest(buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWidth: LIGHT_WIDTH, tileHeight: LIGHT_TILE_HEIGHT })),
+    '067f813b10226a9e',
+  )
 })
 
 test('horizon bands join into the same light map as one bake', () => {

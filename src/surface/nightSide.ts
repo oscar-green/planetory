@@ -7,6 +7,15 @@ type Rgb = readonly [number, number, number]
 
 /** Presentation only: night features never change geography or saved definitions. */
 export type PlanetNight = Readonly<{
+  /** Brightness of polar aurora curtains, 0..1. */
+  aurora: number
+  /** Polar reach, curtain thickness and motion amplitude relative to the original oval. */
+  auroraSpread: number
+  auroraWidth: number
+  auroraMotion: number
+  /** Lower and upper emission colours, before the height profile is applied. */
+  auroraBase: Rgb
+  auroraTop: Rgb
   /** Flash rate inside thick storm cells; 0 has none. */
   lightning: number
   /** Volcanic vents, rifts, lava rivers and molten seas from the baked lava map; 0 has none. */
@@ -21,6 +30,12 @@ export type PlanetNight = Readonly<{
 }>
 
 export const NO_NIGHT: PlanetNight = Object.freeze({
+  aurora: 0,
+  auroraSpread: 1,
+  auroraWidth: 1,
+  auroraMotion: 1,
+  auroraBase: [0.055 / 1.25, 1, 0.6 / 1.25] as const,
+  auroraTop: [0.26 / 0.38, 0.048 / 0.38, 1] as const,
   lightning: 0,
   lava: 0,
   shallows: [0.1, 0.9, 0.8] as const,
@@ -35,6 +50,7 @@ export function night(options: Partial<PlanetNight>): PlanetNight {
 
 export function nightUniforms(features: PlanetNight) {
   return {
+    uAurora: { value: features.aurora },
     uShallowGlow: { value: new THREE.Vector4(...features.shallows, features.shallowsStrength) },
     uLightning: { value: features.lightning },
     uLava: { value: features.lava },

@@ -1,4 +1,4 @@
-import { fbm, hash } from '../generator/noise.js'
+import { fbmRow, hash, longitudeTable } from '../generator/noise.js'
 import { blur, MinHeap } from './grid.js'
 import { buildSeaGlow } from './seaGlow.js'
 import { buildSettlements } from './settlements.js'
@@ -117,7 +117,8 @@ export function buildDrainage(
   valleyStrength = 1,
 ): Drainage {
   const count = width * height
-  const at = (x: number, y: number) => Math.max(0, Math.min(height - 1, y)) * width + (((x % width) + width) % width)
+  // All neighbours here are at most one cell away.
+  const at = (x: number, y: number) => Math.max(0, Math.min(height - 1, y)) * width + (x < 0 ? width - 1 : x === width ? 0 : x)
   const cosLat = new Float32Array(height)
   for (let y = 0; y < height; y++) cosLat[y] = Math.max(0.02, Math.cos(((y + 0.5) / height - 0.5) * Math.PI))
 
@@ -130,25 +131,33 @@ export function buildDrainage(
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) smooth[y * width + x] = (tmp[at(x, y - 1)] + 4 * tmp[y * width + x] + tmp[at(x, y + 1)]) / 6
   const land = new Uint8Array(count)
-  for (let i = 0; i < count; i++) land[i] = smooth[i] > sea ? 1 : 0
-  const surface = new Float32Array(count)
+  const surface = smooth.slice()
+  // Only land needs meanders. Evaluate its noise in longitude order so
+  // adjacent cells share the lattice hashes, even on broken coastlines.
+  const indices = new Int32Array(width),
+    X = new Float64Array(width),
+    Y = new Float64Array(width),
+    Z = new Float64Array(width),
+    noise = new Float64Array(width)
+  const { cos, sin } = longitudeTable(width)
   for (let y = 0; y < height; y++) {
-    const latitude = ((y + 0.5) / height - 0.5) * Math.PI
+    const latitude = ((y + 0.5) / height - 0.5) * Math.PI,
+      cy = Math.cos(latitude),
+      ny = Math.sin(latitude)
+    let n = 0
     for (let x = 0; x < width; x++) {
       const i = y * width + x
-      if (!land[i]) {
-        surface[i] = smooth[i]
-        continue
-      }
-      const longitude = ((x + 0.5) / width - 0.5) * Math.PI * 2
-      const n: [number, number, number] = [
-        Math.cos(latitude) * Math.cos(longitude),
-        Math.sin(latitude),
-        Math.cos(latitude) * Math.sin(longitude),
-      ]
-      // About two 8-bit steps: enough to meander across terraces, too little to climb a range.
-      surface[i] = smooth[i] + (fbm(n, 38, seed ^ 0x51ee7, 3) - 0.5) * 0.009
+      if (smooth[i] <= sea) continue
+      land[i] = 1
+      indices[n] = i
+      X[n] = cy * cos[x]
+      Y[n] = ny
+      Z[n++] = cy * sin[x]
     }
+    if (!n) continue
+    fbmRow(noise, X, Y, Z, n, 38, seed ^ 0x51ee7, 3)
+    // About two 8-bit steps: enough to meander across terraces, too little to climb a range.
+    for (let k = 0; k < n; k++) surface[indices[k]] += (noise[k] - 0.5) * 0.009
   }
 
   // Reuse the horizontal blur buffer for seeded local bed resistance.
@@ -279,11 +288,16 @@ export function buildDrainage(
       if (!river[j] || strength[j] < strength[i]) strength[j] = strength[i]
       river[j] = 2
     }
-  // Main upstream branch of every river cell, for centreline smoothing.
+  // The flood order is no longer needed. Reuse its buffer for the
+  // river cells that move on each smoothing pass (mouths stay fixed).
+  const channels = order
+  let channelCount = 0
   const upstream = new Int32Array(count).fill(-1)
   for (let i = 0; i < count; i++) {
+    if (river[i] !== 1) continue
+    channels[channelCount++] = i
     const j = down[i]
-    if (river[i] === 1 && j >= 0 && (upstream[j] < 0 || flow[i] > flow[upstream[j]])) upstream[j] = i
+    if (j >= 0 && (upstream[j] < 0 || flow[i] > flow[upstream[j]])) upstream[j] = i
   }
   let offsetX = new Float32Array(count),
     offsetY = new Float32Array(count)
@@ -296,11 +310,11 @@ export function buildDrainage(
     if (dx < -width / 2) dx += width
     return [dx + ox[j], (j - xj) / width - (i - xi) / width + oy[j]]
   }
+  let nx = new Float32Array(count),
+    ny = new Float32Array(count)
   for (let pass = 0; pass < 6; pass++) {
-    const nx = offsetX.slice(),
-      ny = offsetY.slice()
-    for (let i = 0; i < count; i++) {
-      if (river[i] !== 1) continue
+    for (let k = 0; k < channelCount; k++) {
+      const i = channels[k]
       const [ax, ay] = relative(i, down[i], offsetX, offsetY)
       let tx = ax * 0.35,
         ty = ay * 0.35
@@ -313,8 +327,8 @@ export function buildDrainage(
       nx[i] = Math.max(-OFFSET_LIMIT, Math.min(OFFSET_LIMIT, offsetX[i] * 0.4 + tx * 0.6))
       ny[i] = Math.max(-OFFSET_LIMIT, Math.min(OFFSET_LIMIT, offsetY[i] * 0.4 + ty * 0.6))
     }
-    offsetX = nx
-    offsetY = ny
+    ;[offsetX, nx] = [nx, offsetX]
+    ;[offsetY, ny] = [ny, offsetY]
   }
 
   // Lakes: filled depressions large and deep enough to read, never under ice.
@@ -374,21 +388,24 @@ export function buildDrainage(
 
   const rivers = new Uint8Array(count * 4),
     water = new Uint8Array(count * 4)
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x,
-        o = i * 4
-      let near = 0
-      for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1 && !near; dx++) near = river[at(x + dx, y + dy)]
-      rivers[o] = (river[i] === 1 ? code[i] : 0) | (river[i] ? 16 : 0) | (near ? 32 : 0)
-      rivers[o + 1] = river[i] ? Math.max(1, Math.round(strength[i] * 255)) : 0
-      rivers[o + 2] = Math.round((offsetX[i] / OFFSET_LIMIT) * 127.5 + 127.5)
-      rivers[o + 3] = Math.round((offsetY[i] / OFFSET_LIMIT) * 127.5 + 127.5)
-      water[o] = Math.round(Math.min(1, lake[i] / LAKE_DEPTH) * 255)
-      water[o + 1] = Math.round(Math.min(1, wet[i] * 2.2 + plume[i]) * 255)
-      water[o + 2] = Math.round(Math.min(1, softValley[i] / VALLEY_DEPTH) * 255)
-      water[o + 3] = Math.round(coverage[i] * 255)
-    }
+  // Mark the 3x3 neighbourhood from each channel and mouth once.
+  for (let i = 0; i < count; i++) {
+    if (!river[i]) continue
+    const x = i % width,
+      y = (i - x) / width
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) rivers[at(x + dx, y + dy) * 4] = 32
+  }
+  for (let i = 0; i < count; i++) {
+    const o = i * 4
+    rivers[o] |= (river[i] === 1 ? code[i] : 0) | (river[i] ? 16 : 0)
+    rivers[o + 1] = river[i] ? Math.max(1, Math.round(strength[i] * 255)) : 0
+    rivers[o + 2] = Math.round((offsetX[i] / OFFSET_LIMIT) * 127.5 + 127.5)
+    rivers[o + 3] = Math.round((offsetY[i] / OFFSET_LIMIT) * 127.5 + 127.5)
+    water[o] = Math.round(Math.min(1, lake[i] / LAKE_DEPTH) * 255)
+    water[o + 1] = Math.round(Math.min(1, wet[i] * 2.2 + plume[i]) * 255)
+    water[o + 2] = Math.round(Math.min(1, softValley[i] / VALLEY_DEPTH) * 255)
+    water[o + 3] = Math.round(coverage[i] * 255)
+  }
   return { rivers, water, shading, smooth, filled, outflow }
 }
 
@@ -423,48 +440,51 @@ export function bakeHorizonRows(relief: Float32Array, fieldWidth: number, fieldH
     toV = fh / Math.PI
   const dirCos = Array.from({ length: HORIZON_DIRECTIONS }, (_, k) => Math.cos((k * Math.PI * 2) / HORIZON_DIRECTIONS)),
     dirSin = Array.from({ length: HORIZON_DIRECTIONS }, (_, k) => Math.sin((k * Math.PI * 2) / HORIZON_DIRECTIONS))
-  /** Bilinear relief in field texel space, texel centres on integers: u wraps, v clamps. */
-  const reliefAt = (fu: number, fv: number) => {
-    if (fv < 0) fv = 0
-    else if (fv > fh - 1) fv = fh - 1
-    const x0 = Math.floor(fu),
+  // Every longitude follows the same great-circle path, shifted east.
+  // March a whole row at each distance, so all samples share two field
+  // rows and a latitude fraction. Keep the interpolation order unchanged.
+  const columns = Float64Array.from({ length: width }, (_, x) => (x + 0.5) * (fw / width) - 0.5 + fw)
+  const base = new Float64Array(width),
+    radii = new Float64Array(width),
+    best = new Float64Array(width)
+  function sampleRow(du: number, v: number, row: Float64Array) {
+    const fv = Math.max(0, Math.min(fh - 1, v)),
       y0 = Math.floor(fv),
-      tx = fu - x0,
-      ty = fv - y0
-    const xa = x0 & wrap,
-      xb = (x0 + 1) & wrap,
+      ty = fv - y0,
       ya = y0 * fw,
-      yb = (y0 + 1 < fh ? y0 + 1 : y0) * fw
-    const top = relief[ya + xa] + (relief[ya + xb] - relief[ya + xa]) * tx
-    const bottom = relief[yb + xa] + (relief[yb + xb] - relief[yb + xa]) * tx
-    return top + (bottom - top) * ty
+      yb = Math.min(fh - 1, y0 + 1) * fw
+    for (let x = 0; x < width; x++) {
+      const fu = columns[x] + du,
+        x0 = Math.floor(fu),
+        tx = fu - x0,
+        xa = x0 & wrap,
+        xb = (x0 + 1) & wrap
+      const top = relief[ya + xa] + (relief[ya + xb] - relief[ya + xa]) * tx
+      const bottom = relief[yb + xa] + (relief[yb + xb] - relief[yb + xa]) * tx
+      row[x] = 1 + (top + (bottom - top) * ty)
+    }
   }
-  const offsets = new Float64Array(HORIZON_DIRECTIONS * STEPS * 2)
   for (let y = first; y < end; y++) {
     const lat = ((y + 0.5) / LIGHT_TILE_HEIGHT - 0.5) * Math.PI
-    const v = (y + 0.5) * (fh / LIGHT_TILE_HEIGHT) - 0.5
-    // Rotation symmetry lets a row share these spherical paths; they cross the poles.
-    for (let k = 0; k < HORIZON_DIRECTIONS; k++)
+    const c = Math.cos(lat),
+      s = Math.sin(lat)
+    sampleRow(0, (y + 0.5) * (fh / LIGHT_TILE_HEIGHT) - 0.5, base)
+    for (let k = 0; k < HORIZON_DIRECTIONS; k++) {
+      best.fill(-Infinity)
       for (let j = 0; j < STEPS; j++) {
-        const index = (k * STEPS + j) * 2
-        const target = Math.asin(Math.max(-1, Math.min(1, Math.sin(lat) * cosines[j] + Math.cos(lat) * sines[j] * dirSin[k])))
-        offsets[index] = Math.atan2(sines[j] * dirCos[k], Math.cos(lat) * cosines[j] - Math.sin(lat) * sines[j] * dirSin[k]) * toU
-        offsets[index + 1] = (target + Math.PI / 2) * toV - 0.5
-      }
-    for (let x = 0; x < width; x++) {
-      // Offset by a whole turn so the wrapped texel index never goes negative.
-      const u = (x + 0.5) * (fw / width) - 0.5 + fw
-      const base = 1 + reliefAt(u, v)
-      for (let k = 0; k < HORIZON_DIRECTIONS; k++) {
-        let best = -Infinity
-        for (let j = 0; j < STEPS; j++) {
-          const index = (k * STEPS + j) * 2
-          const r = 1 + reliefAt(u + offsets[index], offsets[index + 1])
-          const rise = (r * cosines[j] - base) / (r * sines[j])
-          if (rise > best) best = rise
+        const target = Math.asin(Math.max(-1, Math.min(1, s * cosines[j] + c * sines[j] * dirSin[k])))
+        const du = Math.atan2(sines[j] * dirCos[k], c * cosines[j] - s * sines[j] * dirSin[k]) * toU
+        sampleRow(du, (target + Math.PI / 2) * toV - 0.5, radii)
+        const cosine = cosines[j],
+          sine = sines[j]
+        for (let x = 0; x < width; x++) {
+          const r = radii[x]
+          best[x] = Math.max(best[x], (r * cosine - base[x]) / (r * sine))
         }
-        const encoded = Math.round(Math.min(1, Math.max(0, (Math.atan(best) - HORIZON_MIN) / HORIZON_RANGE)) * 255)
-        const tile = k < 4 ? 0 : 1
+      }
+      const tile = k < 4 ? 0 : 1
+      for (let x = 0; x < width; x++) {
+        const encoded = Math.round(Math.min(1, Math.max(0, (Math.atan(best[x]) - HORIZON_MIN) / HORIZON_RANGE)) * 255)
         out[(tile * rows + (y - first)) * width * 4 + x * 4 + (k & 3)] = encoded
       }
     }
@@ -481,34 +501,52 @@ export function reliefTile(shading: Float32Array, fieldWidth: number, fieldHeigh
   const ground = new Float32Array(shading.length)
   for (let i = 0; i < shading.length; i++) ground[i] = Math.max(shading[i], sea)
   const soft = blur(ground, fieldWidth, fieldHeight, 2)
-  // Ruggedness: the local height range over about a degree, smoothed.
-  const range = new Float32Array(shading.length),
-    reach = 4
-  const rowMax = new Float32Array(shading.length),
+  // The 9x9 neighbourhood is separable. On each axis combine triples
+  // at offsets -1,0,1, then combine those at -3,0,3. Their union covers
+  // -4 through 4 exactly, including where longitude wraps or rows clamp.
+  const verticalMin = new Float32Array(shading.length),
+    rowMax = new Float32Array(shading.length),
     rowMin = new Float32Array(shading.length)
-  for (let y = 0; y < fieldHeight; y++)
+  const hi = new Float32Array(fieldWidth),
+    lo = new Float32Array(fieldWidth)
+  for (let y = 0; y < fieldHeight; y++) {
+    const row = y * fieldWidth
     for (let x = 0; x < fieldWidth; x++) {
-      let hi = -Infinity,
-        lo = Infinity
-      for (let k = -reach; k <= reach; k++) {
-        const value = ground[y * fieldWidth + ((x + k + fieldWidth) % fieldWidth)]
-        if (value > hi) hi = value
-        if (value < lo) lo = value
-      }
-      rowMax[y * fieldWidth + x] = hi
-      rowMin[y * fieldWidth + x] = lo
+      const l = ground[row + (x ? x - 1 : fieldWidth - 1)],
+        c = ground[row + x],
+        r = ground[row + (x + 1 === fieldWidth ? 0 : x + 1)]
+      hi[x] = Math.max(l, c, r)
+      lo[x] = Math.min(l, c, r)
     }
-  for (let y = 0; y < fieldHeight; y++)
     for (let x = 0; x < fieldWidth; x++) {
-      let hi = -Infinity,
-        lo = Infinity
-      for (let k = -reach; k <= reach; k++) {
-        const row = Math.max(0, Math.min(fieldHeight - 1, y + k)) * fieldWidth + x
-        if (rowMax[row] > hi) hi = rowMax[row]
-        if (rowMin[row] < lo) lo = rowMin[row]
-      }
-      range[y * fieldWidth + x] = hi - lo
+      const l = x < 3 ? x + fieldWidth - 3 : x - 3,
+        r = x + 3 >= fieldWidth ? x + 3 - fieldWidth : x + 3
+      rowMax[row + x] = Math.max(hi[l], hi[x], hi[r])
+      rowMin[row + x] = Math.min(lo[l], lo[x], lo[r])
     }
+  }
+  // Reuse the ground and rowMax buffers after their last reads.
+  const verticalMax = ground
+  for (let y = 0; y < fieldHeight; y++) {
+    const a = Math.max(0, y - 1) * fieldWidth,
+      b = y * fieldWidth,
+      c = Math.min(fieldHeight - 1, y + 1) * fieldWidth
+    for (let x = 0; x < fieldWidth; x++) {
+      verticalMax[b + x] = Math.max(rowMax[a + x], rowMax[b + x], rowMax[c + x])
+      verticalMin[b + x] = Math.min(rowMin[a + x], rowMin[b + x], rowMin[c + x])
+    }
+  }
+  const range = rowMax
+  for (let y = 0; y < fieldHeight; y++) {
+    const a = Math.max(0, y - 3) * fieldWidth,
+      b = y * fieldWidth,
+      c = Math.min(fieldHeight - 1, y + 3) * fieldWidth
+    for (let x = 0; x < fieldWidth; x++) {
+      range[b + x] =
+        Math.max(verticalMax[a + x], verticalMax[b + x], verticalMax[c + x]) -
+        Math.min(verticalMin[a + x], verticalMin[b + x], verticalMin[c + x])
+    }
+  }
   const rugged = blur(range, fieldWidth, fieldHeight, 3)
   const out = new Uint8Array(width * height * 4)
   const encode = (g: number) => Math.round(127.5 + 127.5 * Math.sign(g) * Math.sqrt(Math.min(1, Math.abs(g) / SLOPE_RANGE)))

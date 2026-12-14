@@ -90,6 +90,33 @@ type Source = { x: number; y: number; length: number; heat: number; vigour: numb
 /** A polyline in field texels, unwrapped in x, with heat per point. */
 type Line = { points: [number, number][]; heat: number[]; half: number[]; vigour: number }
 
+/**
+ * Vents, rifts and seas each consume only a prefix, whose length depends
+ * on spacing or area. Partition by score and sort only the buckets reached.
+ * Stable sorting within each bucket preserves cell order for ties.
+ */
+function rankedCells(cells: number[], score: Float32Array) {
+  const buckets: number[][] = []
+  let low = Infinity,
+    high = -Infinity
+  for (const i of cells) {
+    low = Math.min(low, score[i])
+    high = Math.max(high, score[i])
+  }
+  const scale = high === low ? 0 : 255 / (high - low)
+  for (const i of cells) {
+    const bin = Math.floor((high - score[i]) * scale)
+    ;(buckets[bin] ??= []).push(i)
+  }
+  return {
+    *[Symbol.iterator]() {
+      for (const bucket of buckets) {
+        if (bucket) yield* bucket.sort((a, b) => score[b] - score[a])
+      }
+    },
+  }
+}
+
 export function buildLava({ field, biomes, smooth, filled, width, height, sea, seed }: LavaInput) {
   const count = width * height
   const rand = random(seed ^ 0x1a7a)
@@ -98,6 +125,8 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
   const at = (x: number, y: number) => Math.max(0, Math.min(height - 1, y)) * width + wrapX(x)
   const cosLat = new Float32Array(height)
   for (let y = 0; y < height; y++) cosLat[y] = Math.max(0.02, Math.cos(((y + 0.5) / height - 0.5) * Math.PI))
+  const diagonal = Float64Array.from(cosLat, c => Math.hypot(c, 1))
+  const stepLength = (y: number, d: number) => (d & 1 ? diagonal[y] : DX[d] ? cosLat[y] : 1)
   const direction = (x: number, y: number): Vec => {
     const lat = ((y + 0.5) / height - 0.5) * Math.PI,
       lon = ((x + 0.5) / width - 0.5) * Math.PI * 2
@@ -112,7 +141,8 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
 
   // 1. Vents: weighted sampling on high ground and belts, in volcanic provinces, spaced apart.
   let landArea = 0
-  const key = new Float32Array(count)
+  const key = new Float32Array(count),
+    sites: number[] = []
   for (let y = 0; y < height; y++) {
     if (cosLat[y] < 0.3) continue
     for (let x = 0; x < width; x++) {
@@ -124,11 +154,10 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
       const province = fbm(direction(x, y), 2.5, seed ^ 0x7015a, 2)
       const weight = (0.05 + Math.min(1, altitude * 3) + ridge(i) * 1.5) * (0.2 + 1.6 * Math.max(0, province - 0.35))
       key[i] = Math.pow(rand(), 1 / weight)
+      if (key[i] > 0) sites.push(i)
     }
   }
-  const order = Array.from(key.keys())
-    .filter(i => key[i] > 0)
-    .sort((a, b) => key[b] - key[a])
+  const order = rankedCells(sites, key)
   const ventCount = Math.max(5, Math.min(26, Math.round(landArea / 9000 + rand() * 3)))
   const placed: Vec[] = []
   const sources: Source[] = []
@@ -323,7 +352,7 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
         if (ny < 1 || ny >= height - 1) continue
         const j = ny * width + wrapX(x + DX[d])
         if (stamp[j] === id) continue
-        const step = Math.hypot(DX[d] * cosLat[y], DY[d])
+        const step = stepLength(y, d)
         const slope = (level(j) - here) / step
         if (slope < bestSlope) {
           bestSlope = slope
@@ -343,7 +372,7 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
           if (filled[j] < filled[i] && (best < 0 || filled[j] < filled[best])) {
             best = j
             bestCode = d
-            bestRun = Math.hypot(DX[d] * cosLat[y], DY[d])
+            bestRun = stepLength(y, d)
           }
         }
         if (best < 0) break
@@ -386,14 +415,12 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
     for (let ax = 0; ax < aw; ax++) {
       const a = ay * aw + ax
       if (dry[a] && low[a] >= sea + 0.012 && areaCos[ay] >= 0.25) candidates.push(a)
-      seaness[a] = broad[a]
     }
-  candidates.sort((a, b) => seaness[b] - seaness[a])
   const seaMask = new Uint8Array(areaCount)
   let seaArea = 0
-  for (const a of candidates) {
+  for (const a of rankedCells(candidates, broad)) {
     const enough = seaArea >= LAVA_SEA_SHARE[0] * dryArea
-    if ((enough && seaness[a] <= 0) || seaArea >= LAVA_SEA_SHARE[1] * dryArea) break
+    if ((enough && broad[a] <= 0) || seaArea >= LAVA_SEA_SHARE[1] * dryArea) break
     seaMask[a] = 1
     seaArea += areaCos[Math.floor(a / aw)]
   }
@@ -672,25 +699,27 @@ export function buildLava({ field, biomes, smooth, filled, width, height, sea, s
     if (dx < -width / 2) dx += width
     return [dx + ox[j], (j - xj) / width - (i - xi) / width + oy[j]]
   }
+  const interior: number[] = []
   let offsetX = new Float32Array(count),
     offsetY = new Float32Array(count)
   for (let i = 0; i < count; i++)
     if (channel[i]) {
       offsetX[i] = (hash(i, seed ^ 0x77) - 0.5) * 0.5
       offsetY[i] = (hash(i, seed ^ 0x78) - 0.5) * 0.5
+      if (next[i] >= 0 && previous[i] >= 0) interior.push(i)
     }
+  // Both buffers retain the same seeded endpoints. Only interior points move.
+  let nx = offsetX.slice(),
+    ny = offsetY.slice()
   for (let pass = 0; pass < 5; pass++) {
-    const nx = offsetX.slice(),
-      ny = offsetY.slice()
-    for (let i = 0; i < count; i++) {
-      if (!channel[i] || next[i] < 0 || previous[i] < 0) continue
+    for (const i of interior) {
       const [ax, ay] = relative(i, next[i], offsetX, offsetY),
         [bx, by] = relative(i, previous[i], offsetX, offsetY)
       nx[i] = Math.max(-LAVA_OFFSET, Math.min(LAVA_OFFSET, offsetX[i] * 0.4 + (ax + bx) * 0.3))
       ny[i] = Math.max(-LAVA_OFFSET, Math.min(LAVA_OFFSET, offsetY[i] * 0.4 + (ay + by) * 0.3))
     }
-    offsetX = nx
-    offsetY = ny
+    ;[offsetX, nx] = [nx, offsetX]
+    ;[offsetY, ny] = [ny, offsetY]
   }
   // Width grows with the share of the flow a channel carries: trunks are wide, braids and fronts narrow.
   const halfWidth = (i: number) => 0.2 + 0.42 * Math.sqrt(Math.min(1, hits[i] * 2))

@@ -14,7 +14,7 @@ Procedural planets and stars for three.js. Customize terrain, oceans, air, weath
 </p>
 
 - **A whole world from a seed.** Tectonic plates, terrain, climate, biomes, rivers and seas, generated in workers.
-- **Air and weather.** Atmospheric scattering, clouds that drift and change, storms, lightning and city lights at night.
+- **Air and weather.** Atmospheric scattering, clouds that drift and change, storms, lightning and city lights. On solid worlds, set `aurora` from 0 to 1 for polar lights. Adjust `auroraSpread`, `auroraWidth` and `auroraMotion` or tint the curtains with `colors.aurora` and `colors.auroraTop`.
 - **Giants, moons and rings.** Gas giants with folded bands and storms. Moons and rings cast shadows.
 - **Stars.** Pick a solar, red, white or blue star, then adjust its colour, brightness, glow and rays.
 - **Lives in your scene.** Your renderer, camera, depth buffer and post-processing keep working.
@@ -159,6 +159,7 @@ The [scene guide](https://planetory.ogre.se/docs/scene) covers each option, and 
 
 - `createBlueprint(world)`, `createBlueprintPreview(world)`: height, plates, climate and rivers as typed arrays, for maps and gameplay.
 - `sampleGrid`, `sampleClimate`, `traceContours`: read a blueprint.
+- `riverNetwork(blueprint.drainage.rivers)` traces downstream paths, groups rivers by outlet and counts headwaters on solid worlds.
 
 ### Loading and setup
 

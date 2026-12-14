@@ -296,8 +296,8 @@ const SOLID_SUBJECTS: readonly Subject[] = [
     id: 'night',
     title: 'Night',
     icon: 'night',
-    numbers: ['cityLights', 'cityClustering', 'lava', 'lightning', 'shallowGlow'],
-    colours: ['cities', 'lava'],
+    numbers: ['aurora', 'auroraSpread', 'auroraWidth', 'auroraMotion', 'cityLights', 'cityClustering', 'lava', 'lightning', 'shallowGlow'],
+    colours: ['aurora', 'auroraTop', 'cities', 'lava'],
     features: ['night'],
   },
   MOONS,
@@ -867,7 +867,16 @@ function subjectPanel(s: Subject) {
   const body = el('div', { class: 'subject-body' })
   if (s.id === 'world') body.append(...worldControls(s))
   else if (s.id === 'sea') body.append(...seaControls(s))
-  else if (s.id === 'moons') body.append(...moonControls())
+  else if (s.id === 'night') {
+    body.append(
+      ...numberRows(s.numbers.filter(key => key.startsWith('aurora'))),
+      el('div', { class: 'pair' }, ...s.colours.filter(key => key.startsWith('aurora')).map(key => colourControl(key))),
+      subheading('Other lights'),
+      ...numberRows(s.numbers.filter(key => !key.startsWith('aurora'))),
+      ...colourChips(s.colours.filter(key => !key.startsWith('aurora'))),
+      ...detail(s),
+    )
+  } else if (s.id === 'moons') body.append(...moonControls())
   else body.append(...numberRows(s.numbers), ...colourChips(s.colours), ...detail(s))
   return el(
     'section',

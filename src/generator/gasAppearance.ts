@@ -1,4 +1,5 @@
-import { clamp, fbm, mix, smooth } from './noise.js'
+import { clamp, fbm, longitudeTable, mix, smooth } from './noise.js'
+import { weatherRow } from './gasWeather.js'
 import type { Direction } from './topology.js'
 import { GAS_MAP_HEIGHT, GAS_MAP_WIDTH, parseGasGiant, type GasGiantDefinition } from './gasDefinition.js'
 
@@ -21,9 +22,7 @@ export function gasWeatherAt(p: Direction, d: GasGiantDefinition) {
     fbm(p, 2.6, d.detailSeed ^ 0x1582, 2),
   ] as const
 }
-/** A sampler of gas colour at a direction, in linear RGB. Deterministic for a definition and independent of time. */
-export function createGasSampler(value: GasGiantDefinition): (direction: Direction) => Direction {
-  const d = parseGasGiant(value)
+function gasLook(d: GasGiantDefinition) {
   const palette = d.palette.map(hex => [1, 3, 5].map(offset => linear(parseInt(hex.slice(offset, offset + 2), 16) / 255)))
   const storms = d.storms.map(s => {
     const c = Math.cos(s.latitude),
@@ -32,8 +31,7 @@ export function createGasSampler(value: GasGiantDefinition): (direction: Directi
       z = Math.sin(s.longitude)
     return { ...s, n: [c * x, y, c * z], t: [-z, 0, x], b: [-y * x, c, -y * z] }
   })
-  return direction => {
-    const n = normalize(...direction)
+  function warp(n: Direction) {
     let p = n,
       stormMask = 0,
       eye = 0
@@ -59,26 +57,84 @@ export function createGasSampler(value: GasGiantDefinition): (direction: Directi
       stormMask = Math.max(stormMask, envelope * 0.45)
       eye = Math.max(eye, 1 - smooth(0.025, 0.15, r2))
     }
-    const weather = gasWeatherAt(p, d)
-    const broad = weather[0] - 0.5
-    const eddies = weather[1] - 0.5
-    const warpedY = p[1] + d.turbulence * (broad * 0.2 + eddies * 0.065)
+    return { p, stormMask, eye }
+  }
+  function colour(
+    ny: number,
+    py: number,
+    stormMask: number,
+    eye: number,
+    broad: number,
+    eddies: number,
+    fine: number,
+    tint: number,
+  ): Direction {
+    broad -= 0.5
+    eddies -= 0.5
+    fine -= 0.5
+    const warpedY = py + d.turbulence * (broad * 0.2 + eddies * 0.065)
     const phase = warpedY * d.bands * Math.PI + broad * 1.4
-    const fine = weather[2] - 0.5
     const belt = Math.sin(phase) * 0.3 + Math.sin(phase * 0.47 + 1.8) * 0.17
     const filament = Math.sin(phase * 3.7 + eddies * 18) * 0.045
     let value = clamp(0.5 + (belt + filament + eddies * 0.6) * d.contrast)
     // Soften polar band convergence without a singular atan/longitude calculation.
-    const cap = smooth(0.82, 0.99, Math.abs(n[1]))
+    const cap = smooth(0.82, 0.99, Math.abs(ny))
     value = mix(value, clamp(0.42 + broad * 0.8 + eddies * 0.45), cap * 0.6)
     const at = value * 3,
       index = Math.min(2, Math.floor(at)),
       blend = smooth(0, 1, at - index)
-    const accent = smooth(0.42, 0.69, weather[3]) * (0.16 + stormMask) * (1 - cap * 0.4)
-    return [0, 1, 2].map(k => {
+    const accent = smooth(0.42, 0.69, tint) * (0.16 + stormMask) * (1 - cap * 0.4)
+    const channel = (k: number) => {
       const base = mix(palette[index][k], palette[index + 1][k], blend)
       return clamp(mix(base, palette[4][k], accent) * (0.94 + fine * 0.25) + palette[3][k] * eye * 0.07)
-    }) as unknown as Direction
+    }
+    return [channel(0), channel(1), channel(2)]
+  }
+  return { warp, colour }
+}
+
+/** A sampler of gas colour at a direction, in linear RGB. Deterministic for a definition and independent of time. */
+export function createGasSampler(value: GasGiantDefinition): (direction: Direction) => Direction {
+  const d = parseGasGiant(value)
+  const { warp, colour } = gasLook(d)
+  return direction => {
+    const n = normalize(...direction)
+    const { p, stormMask, eye } = warp(n)
+    const [broad, eddies, fine, tint] = gasWeatherAt(p, d)
+    return colour(n[1], p[1], stormMask, eye, broad, eddies, fine, tint)
+  }
+}
+
+/** Linear RGB across one latitude. Reuse the weather buffers for the next row. */
+export function gasColourRow(d: GasGiantDefinition, width: number) {
+  const { warp, colour } = gasLook(d)
+  const { cos, sin } = longitudeTable(width)
+  const { X, Y, Z, evaluate, broad, eddies, fine, accent } = weatherRow(d, width)
+  const north = new Float64Array(width),
+    masks = new Float64Array(width),
+    eyes = new Float64Array(width),
+    rgb = new Float64Array(width * 3)
+  return (latitude: number) => {
+    const y = Math.sin(latitude),
+      c = Math.cos(latitude)
+    for (let x = 0; x < width; x++) {
+      const n = normalize(c * cos[x], y, c * sin[x])
+      const { p, stormMask, eye } = warp(n)
+      north[x] = n[1]
+      X[x] = p[0]
+      Y[x] = p[1]
+      Z[x] = p[2]
+      masks[x] = stormMask
+      eyes[x] = eye
+    }
+    evaluate()
+    for (let x = 0; x < width; x++) {
+      const c = colour(north[x], Y[x], masks[x], eyes[x], broad[x], eddies[x], fine[x], accent[x])
+      rgb[3 * x] = c[0]
+      rgb[3 * x + 1] = c[1]
+      rgb[3 * x + 2] = c[2]
+    }
+    return rgb
   }
 }
 /** No ID, radius, presentation quality or camera in the appearance identity. */
@@ -88,9 +144,9 @@ export function gasAppearanceKey(value: GasGiantDefinition): string {
 }
 /** Cooperative row builder: cancellation is dropping the builder, never exposing a partial map. */
 export function createGasMapBuilder(definition: GasGiantDefinition) {
-  const sample = createGasSampler(definition),
-    width = GAS_MAP_WIDTH,
-    height = GAS_MAP_HEIGHT
+  const width = GAS_MAP_WIDTH,
+    height = GAS_MAP_HEIGHT,
+    sample = gasColourRow(parseGasGiant(definition), width)
   const pixels = new Uint8Array(width * height * 4),
     key = gasAppearanceKey(definition)
   let row = 0
@@ -100,14 +156,10 @@ export function createGasMapBuilder(definition: GasGiantDefinition) {
       if (!Number.isInteger(rows) || rows < 1 || rows > height) throw new Error('Invalid gas generation batch')
       const end = Math.min(height, row + rows)
       for (; row < end; row++) {
-        const latitude = ((row + 0.5) / height - 0.5) * Math.PI,
-          y = Math.sin(latitude),
-          c = Math.cos(latitude)
+        const color = sample(((row + 0.5) / height - 0.5) * Math.PI)
         for (let x = 0; x < width; x++) {
-          const longitude = ((x + 0.5) / width - 0.5) * Math.PI * 2
-          const color = sample([c * Math.cos(longitude), y, c * Math.sin(longitude)])
           const offset = (row * width + x) * 4
-          for (let k = 0; k < 3; k++) pixels[offset + k] = Math.round(clamp(gasSrgb(color[k])) * 255)
+          for (let k = 0; k < 3; k++) pixels[offset + k] = Math.round(clamp(gasSrgb(color[3 * x + k])) * 255)
           pixels[offset + 3] = 255
         }
       }

@@ -11,6 +11,7 @@ import { acquireSurfaceNoise } from './detailNoise.js'
 import { acquireSurfaceGeometry } from './geometry.js'
 import { CELESTIAL_OCCLUDER_LAYER } from '../layers.js'
 import { atmosphereUniforms, createAtmosphere, updateAtmosphere } from './atmosphere.js'
+import { createAurora } from './aurora.js'
 import { nightTime, nightUniforms } from './nightSide.js'
 import { gasLookUniforms, lookUniforms } from './worldLooks.js'
 import { biomeDetailUniforms, createBiomeRecolour, landPaletteChanged, setBiomePalette } from './biomeDetail.js'
@@ -89,12 +90,14 @@ export function createSurfaceView(
   // Solid worlds' air from scattering tables, shared by the surface and its limb ring.
   const airTables = createSurfaceAirTables(body, air, next => updateAtmosphere(airUniforms, next))
   Object.assign(airUniforms, airTables?.uniforms)
+  const aurora = !gas && planetFeature('night') ? createAurora(body.seed, style.night) : undefined
   const landDetail = gas ? undefined : createLandDetail()
   const biomeDetail = gas ? undefined : biomeDetailUniforms(body)
   const colours = colourUniforms(style)
   const uniforms = {
     ...shadows.uniforms,
     ...airUniforms,
+    ...aurora?.uniforms,
     ...lookUniforms(look),
     ...(gas ? gasLookUniforms(style.gas) : {}),
     ...(gas ? gasAppearanceUniforms(body) : {}),
@@ -193,7 +196,12 @@ export function createSurfaceView(
   mesh.layers.enable(CELESTIAL_OCCLUDER_LAYER)
   const atmosphere = createAtmosphere(
     radius,
-    { ...airUniforms, uSun: uniforms.uSun, uViewer: uniforms.uViewer },
+    {
+      ...airUniforms,
+      uSun: uniforms.uSun,
+      uViewer: uniforms.uViewer,
+      ...(aurora ? { ...aurora.uniforms, uSurfaceNoise: uniforms.uSurfaceNoise } : {}),
+    },
     airTables && atmosphereTableFragment,
   )
   mesh.add(atmosphere.mesh)
@@ -266,6 +274,7 @@ export function createSurfaceView(
       // One line per presentation input, each setting what construction sets from the same body and style.
       if (!isGasBody(next)) {
         if (isGasBody(body)) return
+        aurora?.restyle(style.night, uniforms.uNightTime.value)
         uniforms.uClouds.value = next.clouds.coverage
         uniforms.uCyclones.value = cyclones(next.clouds.seed, next.clouds.coverage, style.look.storminess).map(c => new THREE.Vector4(...c))
         weatherSim?.restyle(next.clouds.coverage, style.look.storminess, style.look.weatherChange)
@@ -306,6 +315,7 @@ export function createSurfaceView(
       uniforms.uCloudDrift.value.fromArray(weather.drift)
       uniforms.uCloudEvolution.value.fromArray(weather.evolution)
       uniforms.uNightTime.value = nightTime(time)
+      if (uniforms.uAurora.value > 0) aurora?.update(uniforms.uNightTime.value)
       weatherSim?.setTime(time)
       sim?.update(time)
       if (uniforms.uGasFlowClock) gasFlowClock(uniforms as unknown as ReturnType<typeof gasFlowUniforms>, time)

@@ -210,7 +210,7 @@ function createBlueprint(input: WorldDescription, options?: {
 
 ## createBlueprintPreview
 
-A first look at a solid world in about a third of the time of `createBlueprint`: plates and climate exactly as the blueprint has them, the elevation only on their 256 x 128 grid (`height`), and no coastline, drainage or weather. Gas worlds and stars are quick to build whole, so their preview is the full blueprint.
+A quick first look at a solid world. Plates and climate match the full blueprint, with the elevation only on their 256 x 128 grid (`height`), and no coastline, drainage or weather. Gas worlds and stars are quick to build whole, so their preview is the full blueprint.
 
 ```ts
 function createBlueprintPreview(input: WorldDescription): BlueprintPreview;
@@ -478,6 +478,27 @@ type RingBand = {
     outer: number;
     opacity: number;
     color: string;
+};
+```
+
+## riverNetwork
+
+Trace a solid blueprint's drainage.rivers without changing the blueprint. Joins use exact coordinate pairs. Indices point to the first occurrence of a shared vertex. Cycles and channels that split downstream are unsupported.
+
+```ts
+function riverNetwork({ points, starts }: Polylines): RiverNetwork;
+```
+
+## RiverNetwork
+
+One entry per vertex in a solid blueprint's river polylines, including repeated junctions.
+
+```ts
+type RiverNetwork = {
+    downstream: Int32Array;
+    outlet: Uint32Array;
+    order: Uint8Array;
+    magnitude: Uint32Array;
 };
 ```
 

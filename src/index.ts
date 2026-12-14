@@ -64,6 +64,7 @@ export {
   type SolidBlueprint,
   type SolidPreview,
 } from './blueprint.js'
+export { riverNetwork, type RiverNetwork } from './riverNetwork.js'
 
 // Prepare CPU data and select emitters in a host's bloom pass.
 export { preloadPlanet } from './preload.js'

@@ -152,3 +152,15 @@ export function fbmRow(
   }
   for (let i = 0; i < count; i++) out[i] = out[i] / weight
 }
+
+/** Return sine and cosine tables at canonical field column centres. */
+export function longitudeTable(width: number) {
+  const cos = new Float64Array(width),
+    sin = new Float64Array(width)
+  for (let x = 0; x < width; x++) {
+    const longitude = ((x + 0.5) / width - 0.5) * Math.PI * 2
+    cos[x] = Math.cos(longitude)
+    sin[x] = Math.sin(longitude)
+  }
+  return { cos, sin }
+}

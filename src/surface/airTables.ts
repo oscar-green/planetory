@@ -157,10 +157,9 @@ function buildColumns(o: AirOptics): ColumnTable {
   return { h: sizeH, mu: sizeMu, data }
 }
 
-/** Bilinear column lookup at radius r and sun cosine mu. */
-function columns(table: ColumnTable, top: number, r: number, mu: number, out: number[]) {
-  const x = Math.sqrt(Math.min(1, Math.max(0, (r - 1) / (top - 1)))) * (table.h - 1),
-    y = Math.min(1, Math.max(0, (mu + 1) / 2)) * (table.mu - 1)
+/** Bilinear column lookup at fractional height index x and sun cosine mu. */
+function columns(table: ColumnTable, x: number, mu: number, out: number[]) {
+  const y = Math.min(1, Math.max(0, (mu + 1) / 2)) * (table.mu - 1)
   const i0 = Math.min(table.h - 2, Math.floor(x)),
     j0 = Math.min(table.mu - 2, Math.floor(y)),
     fx = x - i0,
@@ -202,43 +201,38 @@ export function buildAirTables(o: AirOptics): AirTables {
   const sun = [0, 0, 0],
     result = [0, 0, 0, 0]
   /** Sun transmittance per channel at a point, into `sun`. */
-  const sunAt = (x: number, y: number, z: number, L: Vec3) => {
-    const r = Math.sqrt(x * x + y * y + z * z)
-    columns(table, top, r, (x * L[0] + y * L[1] + z * L[2]) / r, column)
+  const sunAt = (row: number, mu: number) => {
+    columns(table, row, mu, column)
     const m = mieExt * column[1]
     sun[0] = Math.exp(-(rr * column[0] + m + or * column[2]))
     sun[1] = Math.exp(-(rg * column[0] + m + og * column[2]))
     sun[2] = Math.exp(-(rb * column[0] + m + ob * column[2]))
   }
-  /** In-scattered radiance toward -dir along origin + t*dir, t in [t0, t1]; dense near `denseEnd`. */
-  function march(origin: Vec3, dir: Vec3, t0: number, t1: number, L: Vec3, denseEnd: 'start' | 'end' | 'middle', steps: number) {
-    const cosine = L[0] * dir[0] + L[1] * dir[1] + L[2] * dir[2],
-      iso = 1 / (4 * Math.PI),
-      g = o.mieG,
-      rayleighPhase = (3 / (16 * Math.PI)) * (1 + cosine * cosine),
-      multiple = o.multiple * iso,
-      miePhase = (1 - g * g) / (4 * Math.PI * (1 + g * g - 2 * g * cosine) ** 1.5),
-      glow = iso * 0.4
+  // A camera ray crosses exactly the same air for every sun angle. Measure
+  // its densities and view transmittance once, keeping double precision
+  // until each radiance has been accumulated in the original step order.
+  const iso = 1 / (4 * Math.PI),
+    multiple = o.multiple * iso,
+    glow = iso * 0.4
+  function prepareRay(origin: Vec3, dir: Vec3, length: number, denseEnd: 'start' | 'end' | 'middle', steps: number) {
     let tr = 0,
       tg = 0,
       tb = 0,
-      sr = 0,
-      sg = 0,
-      sb = 0,
-      prev = t0
-    for (let k = 1; k <= steps; k++) {
-      const u = k / steps
+      prev = 0
+    const samples = Array.from({ length: steps }, (_, k) => {
+      const u = (k + 1) / steps
       // Warped step positions put samples where the air is dense.
       const w =
         denseEnd === 'start' ? u * u : denseEnd === 'end' ? 1 - (1 - u) * (1 - u) : 0.5 + 0.5 * Math.sign(2 * u - 1) * (2 * u - 1) ** 2
-      const t = t0 + (t1 - t0) * w,
+      const t = length * w,
         mid = (prev + t) / 2,
         dt = t - prev
       prev = t
       const x = origin[0] + dir[0] * mid,
         y = origin[1] + dir[1] * mid,
         z = origin[2] + dir[2] * mid
-      const h = Math.sqrt(x * x + y * y + z * z) - 1
+      const r = Math.sqrt(x * x + y * y + z * z),
+        h = r - 1
       const dr = Math.exp(-h / H) / H,
         dm = Math.exp(-h / HM) / HM,
         dOz = Math.exp(-(((h - ozoneCentre) / ozoneWidth) ** 2)) / ozoneNorm
@@ -251,58 +245,76 @@ export function buildAirTables(o: AirOptics): AirTables {
       const vr = Math.exp(-(tr + er / 2)) * dt,
         vg = Math.exp(-(tg + eg / 2)) * dt,
         vb = Math.exp(-(tb + eb / 2)) * dt
-      sunAt(x, y, z, L)
-      // Airglow is only seen where the air is in the planet's shadow.
-      const dark = glowAt > 0 ? Math.max(0, 1 - (sun[0] + sun[1] + sun[2]) * 2) : 0
-      const mieLight = o.mie * dm * miePhase
-      // Multiply scattered light has diffused around the direct beam's losses,
-      // so it is whiter and brighter low down than the reddened sun: it lights
-      // with a softened transmittance, from air and aerosols alike. Without it
-      // the base of the limb is a dull grey-tan line.
-      const diffuseR = sun[0] ** 0.15,
-        diffuseG = sun[1] ** 0.15,
-        diffuseB = sun[2] ** 0.15,
-        mieMultiple = o.mie * dm * multiple * 1.2
-      sr += ((rr * dr * rayleighPhase + mieLight) * sun[0] + (rr * dr * multiple + mieMultiple) * diffuseR + glowAt * dark * ar) * vr
-      sg += ((rg * dr * rayleighPhase + mieLight) * sun[1] + (rg * dr * multiple + mieMultiple) * diffuseG + glowAt * dark * ag) * vg
-      sb += ((rb * dr * rayleighPhase + mieLight) * sun[2] + (rb * dr * multiple + mieMultiple) * diffuseB + glowAt * dark * ab) * vb
+      const row = Math.sqrt(Math.min(1, Math.max(0, h / (top - 1)))) * (table.h - 1)
       tr += er
       tg += eg
       tb += eb
+      return { x, z, r, row, dr, dm, glowAt, vr, vg, vb }
+    })
+    const transmittance = (Math.exp(-tr) + Math.exp(-tg) + Math.exp(-tb)) / 3
+    // Sun directions lie in the xz plane in both tables.
+    return (lx: number, lz: number) => {
+      const cosine = lx * dir[0] + lz * dir[2],
+        g = o.mieG,
+        rayleighPhase = (3 / (16 * Math.PI)) * (1 + cosine * cosine),
+        miePhase = (1 - g * g) / (4 * Math.PI * (1 + g * g - 2 * g * cosine) ** 1.5)
+      let sr = 0,
+        sg = 0,
+        sb = 0
+      for (const { x, z, r, row, dr, dm, glowAt, vr, vg, vb } of samples) {
+        sunAt(row, (x * lx + z * lz) / r)
+        if (!glowAt && sun[0] === 0 && sun[1] === 0 && sun[2] === 0) continue
+        // Airglow is only seen where the air is in the planet's shadow.
+        const dark = glowAt > 0 ? Math.max(0, 1 - (sun[0] + sun[1] + sun[2]) * 2) : 0
+        const mieLight = o.mie * dm * miePhase
+        // Multiply scattered light has diffused around the direct beam's losses,
+        // so it is whiter and brighter low down than the reddened sun: it lights
+        // with a softened transmittance, from air and aerosols alike. Without it
+        // the base of the limb is a dull grey-tan line.
+        const diffuseR = sun[0] ** 0.15,
+          diffuseG = sun[1] ** 0.15,
+          diffuseB = sun[2] ** 0.15,
+          mieMultiple = o.mie * dm * multiple * 1.2
+        sr += ((rr * dr * rayleighPhase + mieLight) * sun[0] + (rr * dr * multiple + mieMultiple) * diffuseR + glowAt * dark * ar) * vr
+        sg += ((rg * dr * rayleighPhase + mieLight) * sun[1] + (rg * dr * multiple + mieMultiple) * diffuseG + glowAt * dark * ag) * vg
+        sb += ((rb * dr * rayleighPhase + mieLight) * sun[2] + (rb * dr * multiple + mieMultiple) * diffuseB + glowAt * dark * ab) * vb
+      }
+      result[0] = sr
+      result[1] = sg
+      result[2] = sb
+      result[3] = transmittance
+      return result
     }
-    result[0] = sr
-    result[1] = sg
-    result[2] = sb
-    result[3] = (Math.exp(-tr) + Math.exp(-tg) + Math.exp(-tb)) / 3
-    return result
   }
 
   const { disk, ring, phi, theta } = AIR_LUT,
     width = disk + ring,
     lut = new Float32Array(width * phi * theta * 4),
     view: Vec3 = [0, 0, -1]
-  for (let k = 0; k < theta; k++) {
-    const angle = (Math.PI * k) / (theta - 1),
-      L: Vec3 = [Math.sin(angle), 0, Math.cos(angle)]
-    for (let j = 0; j < phi; j++) {
-      const cosPhi = 1 - (2 * j) / (phi - 1),
-        sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi))
-      for (let i = 0; i < width; i++) {
-        let rc: number, t1: number, dense: 'end' | 'middle'
-        if (i < disk) {
-          // Disc: the ray ends on the ground where the view cosine is mu.
-          const mu = (1 - i / (disk - 1)) ** 2
-          rc = Math.sqrt(1 - mu * mu)
-          dense = 'end'
-          t1 = Math.sqrt(p.top * p.top - rc * rc) - mu
-        } else {
-          rc = 1 + AIR_TOP_HEIGHTS * o.height * ((i - disk) / (ring - 1)) ** 2
-          dense = 'middle'
-          t1 = 2 * Math.sqrt(Math.max(0, p.top * p.top - rc * rc))
-        }
-        const sTop = Math.sqrt(Math.max(0, p.top * p.top - rc * rc))
-        const s = march([rc * cosPhi, rc * sinPhi, sTop], view, 0, t1, L, dense, 28)
-        lut.set(s, ((k * phi + j) * width + i) * 4)
+  const angles = Array.from({ length: theta }, (_, k) => {
+    const angle = (Math.PI * k) / (theta - 1)
+    return { x: Math.sin(angle), z: Math.cos(angle) }
+  })
+  for (let j = 0; j < phi; j++) {
+    const cosPhi = 1 - (2 * j) / (phi - 1),
+      sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi))
+    for (let i = 0; i < width; i++) {
+      let rc: number, t1: number, dense: 'end' | 'middle'
+      if (i < disk) {
+        // Disc: the ray ends on the ground where the view cosine is mu.
+        const mu = (1 - i / (disk - 1)) ** 2
+        rc = Math.sqrt(1 - mu * mu)
+        dense = 'end'
+        t1 = Math.sqrt(p.top * p.top - rc * rc) - mu
+      } else {
+        rc = 1 + AIR_TOP_HEIGHTS * o.height * ((i - disk) / (ring - 1)) ** 2
+        dense = 'middle'
+        t1 = 2 * Math.sqrt(Math.max(0, p.top * p.top - rc * rc))
+      }
+      const sTop = Math.sqrt(Math.max(0, p.top * p.top - rc * rc))
+      const scatter = prepareRay([rc * cosPhi, rc * sinPhi, sTop], view, t1, dense, 28)
+      for (let k = 0; k < theta; k++) {
+        lut.set(scatter(angles[k].x, angles[k].z), ((k * phi + j) * width + i) * 4)
       }
     }
   }
@@ -310,34 +322,38 @@ export function buildAirTables(o: AirOptics): AirTables {
   // Ground sunlight and hemispherical skylight, relative to a zenith sun.
   const size = AIR_LUT.ground,
     groundTable = new Float32Array(size * 2 * 4)
+  const skyRays = []
+  const rings = 6,
+    sectors = 8
+  for (let a = 0; a < rings; a++) {
+    const cz = (a + 0.5) / rings,
+      sz = Math.sqrt(1 - cz * cz)
+    for (let b = 0; b < sectors; b++) {
+      const az = ((b + 0.5) / sectors) * 2 * Math.PI,
+        dir: Vec3 = [sz * Math.cos(az), sz * Math.sin(az), cz]
+      const exit = -cz + Math.sqrt(cz * cz - 1 + p.top * p.top)
+      // Radiance times cosine over equal-cosine rings.
+      const weight = (2 * Math.PI * cz) / (rings * sectors)
+      skyRays.push({ weight, scatter: prepareRay([0, 0, 1], dir, exit, 'start', 16) })
+    }
+  }
   // Normalise per channel so a high sun keeps the authored ground colours.
-  sunAt(0, 0, 1, [0, 0, 1])
+  sunAt(0, 1)
   const zenith = [...sun]
   for (let i = 0; i < size; i++) {
     const mu = -1 + (2 * i) / (size - 1),
-      L: Vec3 = [Math.sqrt(1 - mu * mu), 0, mu]
-    sunAt(0, 0, 1, L)
+      lx = Math.sqrt(1 - mu * mu)
+    sunAt(0, mu)
     // Keep most of the brightness and a softened sunset hue: the full
     // transmittance dims low-sun ground so much that relief flattens.
     const ratio = [sun[0] / zenith[0], sun[1] / zenith[1], sun[2] / zenith[2]],
       luminance = Math.max(0.2126 * ratio[0] + 0.7152 * ratio[1] + 0.0722 * ratio[2], 1e-6),
       keep = luminance ** 0.1
     groundTable.set([...ratio.map(value => (value / luminance) ** 0.2 * keep), 1], i * 4)
-    const sky = [0, 0, 0],
-      rings = 6,
-      sectors = 8
-    for (let a = 0; a < rings; a++) {
-      const cz = (a + 0.5) / rings,
-        sz = Math.sqrt(1 - cz * cz)
-      for (let b = 0; b < sectors; b++) {
-        const az = ((b + 0.5) / sectors) * 2 * Math.PI,
-          dir: Vec3 = [sz * Math.cos(az), sz * Math.sin(az), cz]
-        const exit = -cz + Math.sqrt(cz * cz - 1 + p.top * p.top)
-        const s = march([0, 0, 1], dir, 0, exit, L, 'start', 16)
-        // Radiance times cosine over equal-cosine rings: d(omega) cos = 2 pi cz dcz / sectors.
-        const weight = (2 * Math.PI * cz) / (rings * sectors)
-        for (let c = 0; c < 3; c++) sky[c] += s[c] * weight * 0.6
-      }
+    const sky = [0, 0, 0]
+    for (const { weight, scatter } of skyRays) {
+      const s = scatter(lx, mu)
+      for (let c = 0; c < 3; c++) sky[c] += s[c] * weight * 0.6
     }
     groundTable.set([sky[0] / zenith[0], sky[1] / zenith[1], sky[2] / zenith[2], 1], (size + i) * 4)
   }
@@ -361,8 +377,8 @@ function toHalf(value: number) {
 /** Both tables as half floats in one buffer, ready to transfer and upload. */
 export function packAirTables(tables: AirTables) {
   const packed = new Uint16Array(AIR_TABLE_LENGTH)
-  tables.lut.forEach((value, i) => (packed[i] = toHalf(value)))
-  tables.ground.forEach((value, i) => (packed[tables.lut.length + i] = toHalf(value)))
+  let offset = 0
+  for (const data of [tables.lut, tables.ground]) for (let i = 0; i < data.length; i++) packed[offset++] = toHalf(data[i])
   return packed
 }
 

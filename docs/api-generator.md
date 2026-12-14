@@ -271,6 +271,14 @@ Sample the generator's unrounded surface at one direction; packed-field reconstr
 const samplePlanet: (def: PlanetDefinition, n: Direction) => SurfaceSample
 ```
 
+## samplePlanetPoints
+
+Sample the unrounded surface at many unit directions in input order. Shares one terrain plan and bounds temporary storage even for large surveys.
+
+```ts
+function samplePlanetPoints(def: PlanetDefinition, points: readonly Direction[]): SurfaceSample[];
+```
+
 ## StarBody
 
 A self-luminous surface. Its seed drives the shader directly, without generator maps.

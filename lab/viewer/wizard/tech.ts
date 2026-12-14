@@ -131,7 +131,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
   },
   water: {
     intro:
-      'Rivers are derived from the finished height map with standard grid hydrology, in a worker. Lava and glowing seas reuse the same routing.',
+      'The terrain decides where rivers run. Rainfall decides how wide they grow. A river can cross a desert if it gathers enough water in wetter hills upstream.',
     techniques: [
       [
         'Priority-flood (Barnes et al., 2014)',
@@ -139,7 +139,11 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'D8 flow routing',
-        `Each cell drains to the steepest of its eight neighbours. Rain is passed downstream and summed (flow accumulation). Cells that carry enough become rivers, which is why they join into trees, one per [drainage basin](${W('Drainage_basin')}).`,
+        `Each cell drains into one of its eight neighbours, favouring steeper drops and softer ground. A stream joins an existing channel instead of crossing it. Runoff adds up downstream, and once enough water gathers, a visible river begins.`,
+      ],
+      [
+        'River networks',
+        `Follow any mapped stream past its junctions and you reach an outlet. The blueprint’s optional riverNetwork helper groups streams by outlet and measures [stream order](https://doc.esri.com/en/arcgis-pro/latest/tool-reference/spatial-analyst/stream-order.html). Two first-order streams make a second-order river. Another small stream leaves that Strahler order at two but raises the Shreve count of headwaters to three.`,
       ],
       [
         'Stream power erosion (Braun and Willett, 2013)',
@@ -188,6 +192,10 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       [
         'Lookup tables',
         `Those integrals are too slow per pixel, so a worker precomputes them into [lookup tables](${W('Lookup_table')}). The camera is [orthographic](${W('Orthographic_projection')}), so three numbers identify any view ray; they index a small 3D table and each pixel pays a fetch or two.`,
+      ],
+      [
+        'Polar auroras',
+        'In Night, turn up Auroras to see curtains around the magnetic poles. Spread moves the oval toward the equator, width thickens each curtain and motion sets how far the oval drifts. Following [Lawlor and Genetti](https://www.cs.uaf.edu/~olawlor/papers/2010/aurora/lawlor_aurora_2010.pdf), each curtain combines a moving pattern with colours that change with height. You can tint the lower edge and the high glow separately.',
       ],
       ['Multiple scattering', 'Light scattered more than once is approximated by one uniform (isotropic) term and is not traced.'],
     ],

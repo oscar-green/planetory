@@ -1,4 +1,4 @@
-import { fbm } from '../generator/noise.js'
+import { fbmRow, longitudeTable } from '../generator/noise.js'
 import { blur } from './grid.js'
 
 /*
@@ -78,12 +78,21 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
   const gat = (x: number, y: number) => Math.max(0, Math.min(gh - 1, y)) * gw + (((x % gw) + gw) % gw)
   const near = blur(gland, gw, gh, 2)
   const stream = new Float32Array(gcount)
+  const { cos: cosLon, sin: sinLon } = longitudeTable(gw)
+  const X = new Float64Array(gw),
+    Y = new Float64Array(gw),
+    Z = new Float64Array(gw),
+    noise = new Float64Array(gw)
   for (let y = 0; y < gh; y++) {
-    const lat = ((y + 0.5) / gh - 0.5) * Math.PI
+    const lat = ((y + 0.5) / gh - 0.5) * Math.PI,
+      c = Math.cos(lat)
+    Y.fill(Math.sin(lat))
     for (let x = 0; x < gw; x++) {
-      const lon = ((x + 0.5) / gw - 0.5) * Math.PI * 2
-      stream[y * gw + x] = fbm([Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)], 4, seed ^ 0x9105, 3)
+      X[x] = c * cosLon[x]
+      Z[x] = c * sinLon[x]
     }
+    fbmRow(noise, X, Y, Z, gw, 4, seed ^ 0x9105, 3)
+    stream.set(noise, y * gw)
   }
   const ve = new Float32Array(gcount),
     vn = new Float32Array(gcount),
@@ -200,8 +209,7 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
   // Nutrients relative to the world's own busy coasts, so a dry world still has bright mouths.
   const values: number[] = []
   for (let i = 0; i < count; i++) if (water[i] && soft[i] + softTrickle[i] > 0) values.push(soft[i] + softTrickle[i])
-  values.sort((a, b) => a - b)
-  const quantile = (q: number) => Math.max(1e-6, values.length ? values[Math.floor((values.length - 1) * q)] : 1)
+  const quantile = (q: number) => Math.max(1e-6, values.length ? select(values, Math.floor((values.length - 1) * q)) : 1)
   // Logarithmic: great rivers outshine creeks without leaving middling plumes black.
   const floor = quantile(0.6),
     span = Math.log(1 + quantile(0.995) / floor)
@@ -258,14 +266,12 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
       tileAge[t] = sum > 1e-6 ? travel / sum : 0
       tileShelf[t] = breadth / cells
     }
-  for (let pass = 0; pass < 2; pass++) {
-    const from = tileGlow.slice(),
-      fromShelf = tileShelf.slice(),
-      seen = filled.slice()
+  // Pass numbers distinguish old neighbours from those just filled.
+  for (let pass = 1; pass <= 2; pass++) {
     for (let y = 0; y < tileHeight; y++)
       for (let x = 0; x < tileWidth; x++) {
         const t = y * tileWidth + x
-        if (seen[t]) continue
+        if (filled[t]) continue
         let sum = 0,
           breadth = 0,
           n = 0
@@ -274,16 +280,16 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
             const ny = y + dy
             if (ny < 0 || ny >= tileHeight) continue
             const j = ny * tileWidth + ((((x + dx) % tileWidth) + tileWidth) % tileWidth)
-            if (seen[j]) {
-              sum += from[j]
-              breadth += fromShelf[j]
+            if (filled[j] && filled[j] <= pass) {
+              sum += tileGlow[j]
+              breadth += tileShelf[j]
               n++
             }
           }
         if (n) {
           tileGlow[t] = sum / n
           tileShelf[t] = breadth / n
-          filled[t] = 1
+          filled[t] = pass + 1
         }
       }
   }
@@ -299,38 +305,62 @@ export function buildSeaGlow({ smooth, outflow, width, height, sea, seed, tileWi
   return map
 }
 
-/** Area of the water body each water cell belongs to, in equatorial cells (0 on land). */
+/** Quickselect the exact order statistic without sorting the rest of the coast.
+ * Bound the partition work for pathological input by sorting the remaining span. */
+function select(values: number[], rank: number) {
+  let lo = 0,
+    hi = values.length - 1,
+    budget = values.length * 5
+  while (lo < hi) {
+    budget -= hi - lo + 1
+    if (budget < 0) return values.slice(lo, hi + 1).sort((a, b) => a - b)[rank - lo]
+    const pivot = values[(lo + hi) >> 1]
+    let i = lo,
+      j = hi
+    while (i <= j) {
+      while (values[i] < pivot) i++
+      while (values[j] > pivot) j--
+      if (i <= j) {
+        const tmp = values[i]
+        values[i++] = values[j]
+        values[j--] = tmp
+      }
+    }
+    if (rank <= j) hi = j
+    else if (rank >= i) lo = i
+    else break
+  }
+  return values[rank]
+}
+
+/** Flood each connected sea once. The queue retains its members so we can
+ * write the final area directly, using -1 for cells already queued. */
 function waterBodyArea(water: Uint8Array, cos: Float32Array, width: number, height: number) {
   const count = width * height,
-    label = new Int32Array(count).fill(-1),
-    sizes: number[] = [],
-    stack: number[] = []
-  for (let start = 0; start < count; start++) {
-    if (!water[start] || label[start] >= 0) continue
-    const id = sizes.length
-    let size = 0
-    label[start] = id
-    stack.push(start)
-    while (stack.length) {
-      const i = stack.pop()!,
-        x = i % width,
-        y = (i - x) / width
-      size += cos[y]
-      const next = [
-        y * width + ((x + 1) % width),
-        y * width + ((x + width - 1) % width),
-        y > 0 ? i - width : -1,
-        y < height - 1 ? i + width : -1,
-      ]
-      for (const j of next)
-        if (j >= 0 && water[j] && label[j] < 0) {
-          label[j] = id
-          stack.push(j)
-        }
+    queue = new Int32Array(count),
+    area = new Float32Array(count)
+  let tail = 0
+  function visit(i: number) {
+    if (water[i] && !area[i]) {
+      area[i] = -1
+      queue[tail++] = i
     }
-    sizes.push(size)
   }
-  const area = new Float32Array(count)
-  for (let i = 0; i < count; i++) if (label[i] >= 0) area[i] = sizes[label[i]]
+  for (let start = 0; start < count; start++) {
+    if (!water[start] || area[start]) continue
+    tail = 0
+    visit(start)
+    let size = 0
+    for (let k = 0; k < tail; k++) {
+      const i = queue[k],
+        x = i % width
+      size += cos[(i - x) / width]
+      visit(x === 0 ? i + width - 1 : i - 1)
+      visit(x === width - 1 ? i - width + 1 : i + 1)
+      if (i >= width) visit(i - width)
+      if (i + width < count) visit(i + width)
+    }
+    for (let k = 0; k < tail; k++) area[queue[k]] = size
+  }
   return area
 }

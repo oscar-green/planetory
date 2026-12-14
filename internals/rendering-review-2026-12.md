@@ -4,6 +4,23 @@ A review of every rendering algorithm on 2026-12-11, followed by six experiments
 This file records what was found, what went in, what was left out and why, so the experiment branches can be deleted.
 How the renderer works today is in [renderer.md](renderer.md).
 
+## December 13 CPU preparation
+
+Compared with `2358c35` on macOS arm64, Node 24.22.2. These are medians of 13 warm runs per build, alternating which build went first, using the inputs from `npm run bench:generator`. They measure individual CPU stages. Which ones run depends on the world, style and cache.
+
+- Atmosphere fell from 139.8 to 82.6 ms. Following the [precomputed scattering approach](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl), reuse the camera path's densities and transmittance across all sun directions. Keep the samples in double precision until the final table write.
+- Terrain relief fell from 26.0 to 11.6 ms. Two three-point min/max filters at strides one and three cover the nine samples along each axis exactly.
+- Lava fell from 126.7 to 93.9 ms. Rank candidates in score buckets, sorting only the buckets reached before the spacing or area limit. Keep ties in cell order to preserve seeded placement.
+- Sea glow fell from 76.9 to 55.5 ms. Use row noise, a typed flood queue and [partition selection](https://courses.cs.vt.edu/~cs3114/Summer17/Notes/Supplemental/p321-hoare.pdf) for the two coastal nutrient percentiles.
+
+The raw floating-point atmosphere tables and three byte maps matched across two seeds for each of eight solid kinds. Full blueprints and drainage, which skip these stages, changed by less than 4% in either direction.
+
+### Polar aurora experiment
+
+The [aurora shader](../src/surface/aurora.ts) uses the moving footprint and vertical emission profile from [Lawlor and Genetti](https://www.cs.uaf.edu/~olawlor/papers/2010/aurora/lawlor_aurora_2010.pdf). It evaluates the footprint procedurally from the existing noise texture. The first implementation clips rays against a thin shell and rejects daylight and nonpolar segments. Try a distance field only if profiling shows a gain after accounting for the cost of updating it as the curtains fold.
+
+Compare [seed 12 with the curtains on](../lab/planet-viewer.html?kind=continents&style=lit&seed=12&aurora=1&sunAzimuth=116&sunElevation=18&moons=0&spin=0) against the same view at zero strength. Seed 7 looks down on the oval and seed 2 shows the limb. Inspect both at the same clock time. GPU frame cost in the Lab remains unmeasured.
+
 ## December 12 results
 
 - [Zoom detail](#zoom-experiments) in `f209d7c` fades ridges and cloud lighting in with projected pixel size. It also corrects the north slope and smooths transitions between noise scales.

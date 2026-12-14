@@ -48,6 +48,7 @@ The static output is `site/`. A host must map `/docs/name` to `/docs/name.html`.
 ## Checks
 
 - `npm test`: snippets, tables and reference are current, snippets parse, local links resolve.
+- Run `npm run bench:generator` after building to compare generation times and output hashes. It reports the median of seven warm runs in Node. Compare on the same machine and Node version.
 - `npm run test:browser`: every example draws a planet, and the guide works in development and as a static site. It also draws one system moved, scaled, under a host's lights and from close by, and compares the pictures.
 - `npm run test:install`: packs the package, installs it in an empty project with the commands from the start page, and draws a planet with Vite, and with Planetory and three.js loaded from another origin, as from a CDN.
 - `npm run test:compatibility`: draws the same planets with the oldest supported three.js release and the newest published one, and compares them with the installed release. Add `-- --all` for every release in between. Run it before changing the peer range.

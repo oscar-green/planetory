@@ -98,6 +98,7 @@ function liveUniforms(uniforms: Record<string, THREE.IUniform>, style: PlanetSty
   set('uDesert', style.look.desert)
   set('uLava', style.night.lava)
   set('uLightning', style.night.lightning)
+  set('uAurora', style.night.aurora)
   set('uCities', style.night.cities * lookMultiplier('nightLights'))
   set('uCityClustering', style.night.clustering)
   if (uniforms.uShallowGlow) uniforms.uShallowGlow.value.set(...style.night.shallows, style.night.shallowsStrength)

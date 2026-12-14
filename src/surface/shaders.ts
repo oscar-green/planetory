@@ -2,6 +2,7 @@ import { surfaceSampling, surfaceDetail, surfaceNoise } from './sampling.js'
 import { cloudSampling } from './clouds.js'
 import { cloudLookEvaluation, cloudLookShading, weatherCloudSampling } from './cloudLook.js'
 import { latticeFbm, latticeNoiseCorners, surfaceNoiseLookup } from './detailNoise.js'
+import { auroraSampling } from './aurora.js'
 import { surfaceAir } from './atmosphere.js'
 import { cityLightSampling, nightSampling, seaGlowSampling, solidNightEmission } from './nightSide.js'
 import { lavaEmission, lavaSampling } from './lava.js'
@@ -86,7 +87,7 @@ ${surfaceAir}
 ${solidAirLight}
 ${planetGradeSampling}
 ${oceanSampling()}
-${night ? nightSampling + cityLightSampling + seaGlowSampling + lavaSampling : ''}
+${night ? nightSampling + auroraSampling + cityLightSampling + seaGlowSampling + lavaSampling : ''}
 /** Night fill: skyglow tinted by the air rather than neutral grey, scaled by the world's ambient, plus the lit sky's light. */
 vec3 nightFill(float level) {
   return gradeFill(level*uAmbient*mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.45*min(uAirDensity,1.0)))
@@ -434,6 +435,7 @@ ${night ? '  slopeTexel=mix(slopeTexel,fieldSlope,lavaPool);' : ''}
   if(cloud>0.001) gl_FragColor.rgb=mix(gl_FragColor.rgb,planetDisplay(cloudColour),cloudOpacity*edge);
   ${night ? lavaEmission + solidNightEmission : ''}
   ${solidAirComposite}
+  ${night ? 'gl_FragColor.rgb+=auroraLight(n,true);' : ''}
   ${planetSurfaceOutput}
 }`
 }
