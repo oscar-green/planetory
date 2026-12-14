@@ -163,6 +163,11 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     night: {
       ...dressed.night,
       aurora: world.aurora ?? dressed.night.aurora,
+      auroraSpread: world.auroraSpread ?? dressed.night.auroraSpread,
+      auroraWidth: world.auroraWidth ?? dressed.night.auroraWidth,
+      auroraMotion: world.auroraMotion ?? dressed.night.auroraMotion,
+      auroraBase: colors.aurora ? linearFromHex(colors.aurora) : dressed.night.auroraBase,
+      auroraTop: colors.auroraTop ? linearFromHex(colors.auroraTop) : dressed.night.auroraTop,
       cities: world.cityLights ?? dressed.night.cities,
       clustering: world.cityClustering ?? dressed.night.clustering,
       lava: world.lava ?? dressed.night.lava,
@@ -200,6 +205,8 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
   else {
     for (const key of LAND_COLORS) defaultColors[key] = base.palette[key]
     for (const [key, value] of Object.entries(SHADER_COLORS)) defaultColors[key as ColorKey] = hexFromLinear(value)
+    defaultColors.aurora = hexFromLinear(plain.night.auroraBase)
+    defaultColors.auroraTop = hexFromLinear(plain.night.auroraTop)
     defaultColors.air = hexFromLinear(plain.air.scatter)
     defaultColors.clouds = hexFromLinear(plain.look.cloudTint)
   }
@@ -218,6 +225,9 @@ export function resolveWorld(input: WorldDescription | PlanetBody, savedBody?: P
     dust: dressed.look.dust,
     airDensity: plain.air.density,
     aurora: plain.night.aurora,
+    auroraSpread: plain.night.auroraSpread,
+    auroraWidth: plain.night.auroraWidth,
+    auroraMotion: plain.night.auroraMotion,
     cityLights: plain.night.cities,
     cityClustering: plain.night.clustering,
     lava: plain.night.lava,

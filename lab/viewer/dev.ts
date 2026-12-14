@@ -73,7 +73,7 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     id: 'night',
     group: 'Colour',
     label: 'Night-side light',
-    description: 'Shows any city lights, lightning, lava, glowing shallows or heat glow the world has.',
+    description: 'Shows auroras, city lights, lightning, lava, glowing shallows and heat glow.',
   },
   {
     id: 'temporal',

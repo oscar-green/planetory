@@ -90,7 +90,7 @@ export function createSurfaceView(
   // Solid worlds' air from scattering tables, shared by the surface and its limb ring.
   const airTables = createSurfaceAirTables(body, air, next => updateAtmosphere(airUniforms, next))
   Object.assign(airUniforms, airTables?.uniforms)
-  const aurora = !gas && planetFeature('night') ? createAurora(body.seed) : undefined
+  const aurora = !gas && planetFeature('night') ? createAurora(body.seed, style.night) : undefined
   const landDetail = gas ? undefined : createLandDetail()
   const biomeDetail = gas ? undefined : biomeDetailUniforms(body)
   const colours = colourUniforms(style)
@@ -274,6 +274,7 @@ export function createSurfaceView(
       // One line per presentation input, each setting what construction sets from the same body and style.
       if (!isGasBody(next)) {
         if (isGasBody(body)) return
+        aurora?.restyle(style.night, uniforms.uNightTime.value)
         uniforms.uClouds.value = next.clouds.coverage
         uniforms.uCyclones.value = cyclones(next.clouds.seed, next.clouds.coverage, style.look.storminess).map(c => new THREE.Vector4(...c))
         weatherSim?.restyle(next.clouds.coverage, style.look.storminess, style.look.weatherChange)

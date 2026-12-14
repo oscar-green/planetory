@@ -51,7 +51,8 @@ export default {
     if (!base) {
       // Ensure effects and companions are present for their colour controls.
       original = kind === 'star' ? newWorld(kind, 1) : { ...newWorld(kind, 1), moons: 1 }
-      if (WORLD_KINDS.find(k => k.id === kind).body === 'solid') Object.assign(original, { cityLights: 0.6, shallowGlow: 0.6, lava: 0.6 })
+      if (WORLD_KINDS.find(k => k.id === kind).body === 'solid')
+        Object.assign(original, { aurora: 0.8, cityLights: 0.6, shallowGlow: 0.6, lava: 0.6 })
       base = build(original)
       await base.ready
       baseline = photos(base)

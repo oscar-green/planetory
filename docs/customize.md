@@ -91,6 +91,9 @@ In these tables, `planet` covers both solid and gas planets. `any` includes star
 | `dust` | solid | 0 to 1 | yes | Drifting dust over dry land. |
 | `airDensity` | planet | 0 to 2.5 | yes | Thickness of the atmosphere and strength of its glow. Set to 0 for no atmospheric glow. |
 | `aurora` | solid | 0 to 1 | yes | Moving curtains of light around the magnetic poles. Look on the night side with air density above zero. |
+| `auroraSpread` | solid | 0.6 to 1.5 | yes | How far the oval reaches from the magnetic pole. Higher values move the lights toward the equator. |
+| `auroraWidth` | solid | 0.5 to 2.5 | yes | Thickness of each luminous curtain. Narrow ribbons separate into fine strands and wide ones blend together. |
+| `auroraMotion` | solid | 0 to 1.5 | yes | How far the curtains drift and swell. Set to 0 to hold them still relative to the planet. |
 | `cityLights` | solid | 0 to 1 | yes | Lit cities along temperate coasts and lowlands. |
 | `cityClustering` | solid | 0 to 1 | yes | Low spreads city light across towns and countryside; high packs it into dense cities. |
 | `lava` | solid | 0 to 1 | yes | Volcanoes feeding lava rivers and crusted molten seas; black basalt by day. |
@@ -127,13 +130,27 @@ Colours go in `colors` as six-digit sRGB hex, such as `'#13677e'`. Do not conver
 <!-- table: colors -->
 | Body | Live | Rebuild |
 | --- | --- | --- |
-| solid | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle`, `ocean`, `shallows`, `tar`, `air`, `clouds`, `cities`, `lava` |  |
+| solid | `desert`, `tundra`, `rock`, `snow`, `grass`, `forest`, `jungle`, `ocean`, `shallows`, `tar`, `air`, `clouds`, `aurora`, `auroraTop`, `cities`, `lava` |  |
 | gas | `band1`, `band2`, `band3`, `band4`, `storm` |  |
 | star | `star` |  |
 | planet | `sun`, `moons` |  |
 <!-- /table -->
 
 The same data is exported as `COLOR_FIELDS`.
+
+## Auroras
+
+On solid worlds, open **Night** and raise **Auroras** above zero. The base colour lights the lower edge and the top colour tints the diffuse glow above it. For a blue oval with violet tips, try this world.
+
+```js
+const polarLights = {
+  kind: 'continents', seed: 7, style: 'lit', sunAzimuth: 135,
+  aurora: 1, auroraSpread: 1.35, auroraWidth: 1.75, auroraMotion: 1.2,
+  colors: { aurora: '#29a7ff', auroraTop: '#c68aff' },
+}
+```
+
+Spread changes how far the belt reaches toward the equator. Width changes the thickness of individual curtains. Set motion to zero to hold the lights over the same terrain while the planet turns. All three default to 1.
 
 ## Moons and rings
 

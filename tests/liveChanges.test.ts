@@ -9,6 +9,10 @@ import {
   NUMBER_FIELDS,
   COLOR_FIELDS,
   parseWorld,
+  worldFromJson,
+  worldFromParams,
+  worldToJson,
+  worldToParams,
   type WorldDescription,
 } from '../src/index.js'
 
@@ -18,6 +22,9 @@ const liveNumbers = new Set([
   'vegetation',
   'dust',
   'aurora',
+  'auroraSpread',
+  'auroraWidth',
+  'auroraMotion',
   'cityLights',
   'cityClustering',
   'lava',
@@ -55,6 +62,8 @@ const liveColors = new Set([
   'tar',
   'air',
   'clouds',
+  'aurora',
+  'auroraTop',
   'cities',
   'lava',
   'star',
@@ -277,6 +286,10 @@ test('auroras follow one seeded axis and clock across the disc and limb, includi
       'uMagneticPole',
       'uAuroraOval',
       'uAuroraArc',
+      'uAuroraBase',
+      'uAuroraTop',
+      'uAuroraWidth',
+      'uAuroraMotion',
       'uNightTime',
       'uSurfaceNoise',
       'uAurora',
@@ -310,5 +323,45 @@ test('auroras follow one seeded axis and clock across the disc and limb, includi
     expect(u.uAurora.value).toBe(0)
   } finally {
     await Promise.all([system.dispose(), fresh.dispose(), other.dispose()])
+  }
+})
+
+test('aurora controls round-trip, apply at the current clock and reset to the original curtains', async () => {
+  const world = { ...newWorld('continents', 7), aurora: 1 }
+  const blue = parseWorld({
+    ...world,
+    auroraSpread: 1.5,
+    auroraWidth: 2.5,
+    auroraMotion: 0,
+    colors: { aurora: '#0000ff', auroraTop: '#00ff00' },
+  })
+  expect(worldFromParams(worldToParams(blue))).toEqual(blue)
+  expect(worldFromJson(worldToJson(blue))).toEqual(blue)
+  const live = build(world),
+    fresh = build(blue)
+  const camera = new THREE.OrthographicCamera()
+  const u = live.planet.material.uniforms
+  const settings = (system: typeof live) => {
+    const { uAuroraOval, uAuroraArc, uAuroraBase, uAuroraTop, uAuroraWidth, uAuroraMotion } = system.planet.material.uniforms
+    return [uAuroraOval, uAuroraArc, uAuroraBase, uAuroraTop, uAuroraWidth, uAuroraMotion].map(x => x.value.toArray?.() ?? x.value)
+  }
+  try {
+    live.update(camera, 17)
+    const original = settings(live)
+    live.apply(blue)
+    expect(live.resolved.body).toEqual(fresh.resolved.body)
+    expect(u.uAuroraBase.value.toArray()).toEqual([0, 0, 1.25])
+    expect(u.uAuroraTop.value.toArray()).toEqual([0, 0.38, 0])
+    expect(u.uAuroraWidth.value).toBe(2.5)
+    expect(settings(live)).toEqual(settings(fresh))
+    fresh.update(camera, 125)
+    expect(settings(live)).toEqual(settings(fresh))
+    const wide = u.uAuroraOval.value.w
+    live.apply({ ...blue, auroraSpread: 0.6 })
+    expect(u.uAuroraOval.value.w).toBeLessThan(wide)
+    live.apply(world)
+    expect(settings(live)).toEqual(original)
+  } finally {
+    await Promise.all([live.dispose(), fresh.dispose()])
   }
 })

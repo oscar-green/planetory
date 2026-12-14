@@ -195,7 +195,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Polar auroras',
-        'Turn up Auroras in the Night controls to see curtains around the magnetic poles. The seed sets the magnetic axis. The oval of light shifts and widens around each pole as a bright patch travels along it. Following [Lawlor and Genetti](https://www.cs.uaf.edu/~olawlor/papers/2010/aurora/lawlor_aurora_2010.pdf), each curtain combines a moving pattern with a colour profile that changes with height. Looking along a fold, you see more glowing gas and a brighter streak.',
+        'In Night, turn up Auroras to see curtains around the magnetic poles. Spread moves the oval toward the equator, width thickens each curtain and motion sets how far the oval drifts. Following [Lawlor and Genetti](https://www.cs.uaf.edu/~olawlor/papers/2010/aurora/lawlor_aurora_2010.pdf), each curtain combines a moving pattern with colours that change with height. You can tint the lower edge and the high glow separately.',
       ],
       ['Multiple scattering', 'Light scattered more than once is approximated by one uniform (isotropic) term and is not traced.'],
     ],
