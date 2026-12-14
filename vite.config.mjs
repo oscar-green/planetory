@@ -1,13 +1,18 @@
 import { legacyDocs } from './scripts/siteRouting.mjs'
 import { defineConfig } from 'vite'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+
+// Chrome checks the favicon again when an orbit updates the lab's shareable URL.
+const labIcon = 'data:image/svg+xml;base64,' + readFileSync(new URL('./public/tidal-atlas.svg', import.meta.url)).toString('base64')
+
 export default defineConfig({
   plugins: [
     legacyDocs(),
     {
       name: 'planetory-favicon',
-      transformIndexHtml() {
-        return [{ tag: 'link', attrs: { rel: 'icon', type: 'image/svg+xml', href: '/tidal-atlas.svg' }, injectTo: 'head' }]
+      transformIndexHtml(_html, { path }) {
+        const href = path === '/lab/planet-viewer.html' ? labIcon : '/tidal-atlas.svg'
+        return [{ tag: 'link', attrs: { rel: 'icon', type: 'image/svg+xml', href }, injectTo: 'head' }]
       },
     },
   ],
