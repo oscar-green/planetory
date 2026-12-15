@@ -4,6 +4,26 @@ A review of every rendering algorithm on 2026-12-11, followed by six experiments
 This file records what was found, what went in, what was left out and why, so the experiment branches can be deleted.
 How the renderer works today is in [renderer.md](renderer.md).
 
+## December 15 cloud, ocean and gas detail
+
+The experimental Max preset (`225d6d8`) was too slow for interactive use. At pixel ratio 2 it shaded about 4.9 times as many source pixels per frame as High, from (2 / 0.9)². It also took up to 152 cloud density samples per lit pixel across the view ray, cloud lighting and ground shadow. These are workload counts. We did not isolate the frame cost of each effect.
+
+We kept the regular render resolutions and moved selected effects into the existing surface draw (`38b4b13`). Removing Max (`67e1238`) also removed its volumetric clouds, 32-step terrain shadows, extra aurora samples and 4096 × 2048 gas colour map. Low stayed unchanged.
+
+### What the comparisons showed
+
+The percentages below are median changes in elapsed draw time at 1.2× and 3.5× zoom, respectively. Positive values mean slower draws. Each comparison used the original preset as its baseline.
+
+- Medium, islands seed 42, +0.5% and 0.0%. A finer weather mip and closer spacing sharpened cloud crests with the same three height samples. Sandbanks reused ripples and currents already sampled for shallow water. Changes this small are within timing noise.
+- High, continents seed 7, +4.7% and +3.8%. Sampling both sides of each axis gave narrow billows more even lighting. The water reflected moving clouds with blur set by roughness and distance. The same sandbanks and the three-sample cloud treatment alone cost +0.3% and +1.7% on this scene.
+- High, giant seed 7, +4.3% and +3.6%. Two nearby colour samples lit the edges of bright bands. An extra noise octave split the storm arms into finer strands that were easiest to see up close. The colour map stayed at 2048 × 1024.
+
+### Measurement limits and next check
+
+Chromium used SwiftShader software WebGL. Each pair swapped only the fragment shader on the same prepared scene with the clock paused, sky and moons off, at 400 × 400 pixels. After two warm-up draws per variant, each batch timed four draws and a one-pixel readback to wait for completion. The order alternated over 14 pairs for the three-sample version and 10 for each fuller version. We took the median of the relative changes within pairs. These timings exclude temporal reconstruction, bloom and presentation. They cannot predict frame rate on a hardware GPU.
+
+For a hardware check, compare `fdd4193` with `67e1238` in the [Lab](../lab/planet-viewer.html?kind=continents&seed=7&quality=high&zoom=3.5). Keep window size and pixel ratio fixed. Repeat the scenes above with playback and camera movement, checking GPU time, frame p95 and shimmer along narrow cloud crests.
+
 ## December 13 CPU preparation
 
 Compared with `2358c35` on macOS arm64, Node 24.22.2. These are medians of 13 warm runs per build, alternating which build went first, using the inputs from `npm run bench:generator`. They measure individual CPU stages. Which ones run depends on the world, style and cache.
