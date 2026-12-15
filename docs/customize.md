@@ -82,8 +82,9 @@ In these tables, `planet` covers both solid and gas planets. `any` includes star
 | `warmth` | solid | 0.4 to 1.3 |  | Warmer worlds have less ice and more desert. |
 | `moisture` | solid | 0.1 to 0.9 |  | Wetter worlds grow forest and jungle. |
 | `cloudCover` | solid | 0 to 1 | yes | Share of the sky under cloud. |
-| `storms` | solid | 0.3 to 3 | yes | Size and number of cyclones. |
-| `weatherChange` | solid | 0 to 2 | yes | How much cloud cover and storms change over time; 0 keeps the weather steady. |
+| `windSpeed` | solid | 0 to 3 | yes | How fast clouds travel across the ground. At 0× they stay in place but can still form and fade. |
+| `weatherChange` | solid | 0 to 2 | yes | How quickly clouds form, change shape and fade. At 0× the wind can still carry and stretch them. |
+| `storms` | solid | 0 to 3 | yes | Size and number of storms. Set to 0 to turn storms off. |
 | `plates` | solid | 4 to 32, whole |  | Number of tectonic plates; the seed decides where they lie. |
 | `ice` | solid | 0 to 1 | yes | Crevassed blue ice on snowfields and frozen seas. |
 | `desert` | solid | 0 to 1 | yes | Dry land as canyons, sand seas and salt flats. |

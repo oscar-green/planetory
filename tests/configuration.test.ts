@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { frameQuery, readSettings } from '../lab/viewer/settings.js'
+import { frameQuery, readSettings, settingsQuery } from '../lab/viewer/settings.js'
 import { configurePlanetory, newWorld, resolveWorld } from '../src/index.js'
 import { configureDevelopment } from '../src/runtime.js'
 import { createFramePreparation } from '../src/framePreparation.js'
@@ -77,4 +77,14 @@ test('a caller-supplied surface worker owns the request and cancellation', async
   request.cancel()
   await rejected
   expect(worker.terminate).toHaveBeenCalledOnce()
+})
+
+test('older weather speed links open with independent controls and round-trip as world settings', () => {
+  const s = readSettings('?kind=continents&seed=1&p.weatherSpeed=1.5')
+  expect(s.world).toMatchObject({ windSpeed: 1.5, weatherChange: 1.5 })
+  const query = settingsQuery(s)
+  expect(query.has('p.weatherSpeed')).toBe(false)
+  expect(readSettings(query.toString()).world).toEqual(s.world)
+  expect(readSettings('?kind=continents&seed=1&p.weatherSpeed=1&weatherChange=0').world.weatherChange).toBe(0)
+  expect(readSettings('?kind=hot-giant&seed=1&p.weatherSpeed=1.5').world.windSpeed).toBeUndefined()
 })

@@ -37,8 +37,8 @@ The three samples round to −0.035, −0.044 and +0.136.
 
 Smooth transitions approximate the profile. A weak polar easterly avoids
 dividing by a vanishing cosine near the poles. For visibility the renderer
-multiplies these rates by three. That gives about 10° west per default day
-at 15° and 31° east at 50°, before eddies or storms. These are visual choices.
+multiplies these rates by nine at 1× Wind speed. That gives about 30° west
+per default day at 15° and 94° east at 50°, before eddies or storms. These are visual choices.
 Storm lifetimes and paths are stylised independently of the wind fit.
 
 The surface already rotates. Both broad weather and fine detail sample the

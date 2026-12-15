@@ -322,7 +322,7 @@ export function createPlanetSystem(
       const version = contextVersion
       try {
         // Weather and gas flow are prepared for the host's first clock time.
-        await surface?.prepare(renderer, initialTime * lookMultiplier('weatherSpeed'))
+        await surface?.prepare(renderer, initialTime)
       } catch (error) {
         if (version === contextVersion && !gl.isContextLost()) throw error
         continue
@@ -442,7 +442,7 @@ export function createPlanetSystem(
       scene.updateWorldMatrix(true, true)
       if (options.sun) sun.copy(options.sun).normalize()
       else sun.set(...resolved.sunDirection)
-      view.update(sun, camera, time * lookMultiplier('weatherSpeed'))
+      view.update(sun, camera, time)
       if (ring) {
         // From the planet toward the camera.
         if ((camera as THREE.OrthographicCamera).isOrthographicCamera) camera.getWorldDirection(toward).negate()

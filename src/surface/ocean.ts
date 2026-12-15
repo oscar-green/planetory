@@ -38,7 +38,7 @@ Sea seaState(vec3 n, float footprint) {
   east=dot(east,east)>1e-8?normalize(east):vec3(1.0,0.0,0.0);
 #ifdef PLANET_WEATHER
   vec3 w=n;
-  vec3 wind=weatherWind(n);
+  vec3 wind=seaWind(n);
   wind-=n*dot(wind,n);
   float speed=clamp(length(wind)*40.0,1.5,28.0);
   vec3 upwind=length(wind)>0.001?normalize(wind):east;

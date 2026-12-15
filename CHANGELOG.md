@@ -2,6 +2,11 @@
 
 What changed for people who use Planetory, newest first. Planetory is in 0.x: until 1.0, any release can change the API or how a world looks.
 
+## Unreleased
+
+- **Solid worlds have separate Wind speed and Weather evolution controls.** `windSpeed` sets cloud travel. `weatherChange` now sets how quickly clouds and storms develop. Old values above 1 speed up the cycle without making storms larger. Set both rates to 0 to freeze clouds over the ground.
+- Prevailing winds move three times faster by default. Set `storms` to 0 to turn storms off.
+
 ## 0.1.12
 
 2026-12-12

@@ -299,7 +299,7 @@ test('a blueprint reused for a same-surface world equals a fresh one', () => {
     { ...choose(solid, 'moons', '3'), axisTilt: 40, sunAzimuth: -70 },
     // Weather alone keeps the surface and draws the storms and wind again.
     { ...solid, cloudCover: 0.8, storms: 2.2, weatherChange: 0 },
-    { ...solid, weatherChange: 2 },
+    { ...solid, windSpeed: 0, weatherChange: 2 },
   ]) {
     const reused = createBlueprint(changed, { reuse: base })
     assert.deepEqual(strip(reused), strip(createBlueprint(changed)))

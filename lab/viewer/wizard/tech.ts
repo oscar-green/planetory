@@ -210,7 +210,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
   },
   weather: {
     intro:
-      'The atmosphere turns with the planet. Watch the clouds against a coastline to see how the wind carries them across the surface.',
+      'Watch a cloud cross a coastline. In Sky, try Wind speed at 1.5× and Weather evolution at 0.5× to make clouds travel farther before they fade. Storminess controls how many storms form and how large they grow.',
     techniques: [
       [
         'Wind belts',
@@ -218,7 +218,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Wind speed',
-        'We averaged [NOAA’s 1991–2020 winds](https://psl.noaa.gov/thredds/dodsC/Datasets/ncep.reanalysis.derived/pressure/uwnd.mon.ltm.1991-2020.nc.html) at 850 hPa, a pressure level in the lower atmosphere. The average changes direction near 27° north and south. We smooth the profile and triple its speed so you can see the drift. Spin speed turns the whole planet and leaves these winds unchanged.',
+        'We averaged [NOAA’s 1991–2020 winds](https://psl.noaa.gov/thredds/dodsC/Datasets/ncep.reanalysis.derived/pressure/uwnd.mon.ltm.1991-2020.nc.html) at 850 hPa, a pressure level in the lower atmosphere. The average changes direction near 27° north and south. At 1× Wind speed we exaggerate the average drift ninefold so you can see it. Spin speed turns the planet and leaves the wind unchanged.',
       ],
       [
         'Local currents',
@@ -246,7 +246,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Weather spells',
-        'The wind carries broad patches of building and clearing cloud. Where they meet, narrow ridges of cloud form fronts. The weather changes over several minutes, with cover and storminess varying around the values you set.',
+        'The wind carries broad patches of building and clearing cloud. Where they meet, narrow ridges of cloud form fronts. Weather evolution controls how quickly cloud shapes change, skies clear and storms grow or fade. At 0× the wind can still carry and stretch clouds. Set both rates to 0× to freeze the clouds over the ground.',
       ],
     ],
   },

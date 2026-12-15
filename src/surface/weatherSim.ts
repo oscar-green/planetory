@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { seedFor } from '../generator/noise.js'
-import { CYCLONE_SLOTS, cyclones } from './clouds.js'
+import { CYCLONE_SLOTS } from './clouds.js'
 import { surfaceNoiseLookup } from './detailNoise.js'
 import { createFramePreparation } from '../framePreparation.js'
 import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
@@ -13,15 +13,14 @@ import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
  * seeded cloud pattern. Fronts, comma tails, convective clusters and clear
  * subtropics are sources and sinks of that pattern, so they cost nothing per
  * frame. The state is never stepped: each snapshot traces every texel backwards
- * along the wind for its age, so weather is a pure function of shared time. A
- * client that joins late, restores a lost context or changes quality computes
- * the same sky. Two advected phases restart half a cycle apart and cross-fade
+ * along the wind. The seed and the wind and evolution clocks determine each
+ * snapshot. Two advected phases restart half a cycle apart and cross-fade
  * (the flow-map trick), so the pattern never winds up indefinitely.
  *
  * Storms live on a seeded schedule of clock time (weatherStorms): born as a
  * cluster of towers, organised into a spiral, carried along a track and filled
  * in, then reborn elsewhere. Their motion is not traced. Each snapshot turns the
- * pattern about every storm by the spin it has wound since the phase began and
+ * pattern about every storm by the spin it has wound since birth and
  * carries the storm's core back along its track, which is exact for a lone
  * storm. A dead storm's swirl dissolves into the plain pattern.
  *
@@ -34,9 +33,9 @@ import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
  * values, which stay the average. Both are keyed to shared time.
  */
 
-/** Shared seconds between snapshots; motion within one is well below a texel. */
+/** Seconds between snapshots on the faster of the two weather clocks. */
 const SNAPSHOT_SECONDS = 10
-/** Seconds of shared time for one advection phase to age from 0 to 1. */
+/** Wind seconds for one advection phase to age from 0 to 1. */
 export const CYCLE_SECONDS = 1800
 /** Give the wind time to carry an edge before its replacement takes over.
  * At 3x playback the two fine traces now trade places over a minute. */
@@ -85,7 +84,8 @@ const WIND_STEPS = [
   [0.285, 0.815, 0.184], // reverse near 27°, peak westerlies near 50°
   [0.824, 0.974, -0.17], // weak, variable polar flow
 ] as const
-const WIND_SPEEDUP = 3 // Make relative motion legible at planet scale.
+const WIND_SPEEDUP = 9 // Make relative motion legible at planet scale.
+const SEA_WIND_SCALE = 3 // Keep the sea's existing wind-to-roughness calibration.
 export const EDDY_GAIN = 0.055
 
 /** CPU blueprint and GPU bake use the same smooth transitions. */
@@ -152,16 +152,16 @@ export function weatherSwing(seed: number, label: string, time: number) {
   return Math.max(-1, Math.min(1, sum / 2))
 }
 
-/** Factor on the authored cover now: cloudier and clearer periods. `change` scales the swing; 0 holds the authored cover. */
-export function coverSwing(seed: number, time: number, change = 1) {
-  return 1 + SWING * change * weatherSwing(seed, 'cover', time)
+/** Factor on the authored cover now: cloudier and clearer periods. */
+export function coverSwing(seed: number, time: number) {
+  return 1 + SWING * weatherSwing(seed, 'cover', time)
 }
 
 /** Factor on every storm's cloud now: the global storminess swing, partly in
  * step with the cover swing. Each storm's own life comes from weatherStorms. */
-export function stormSwing(seed: number, time: number, change = 1) {
+export function stormSwing(seed: number, time: number) {
   const global = Math.max(-1, Math.min(1, 0.6 * weatherSwing(seed, 'cover', time) + 0.8 * weatherSwing(seed, 'storms', time)))
-  return Math.max(0, 1 + change * SWING * global)
+  return 1 + SWING * global
 }
 
 /** Slow evolution in noise space. The traced wind already transports the spells. */
@@ -179,32 +179,9 @@ function spellMotion(seed: number, time: number) {
   return { a: slide('a', 1), b: slide('b', 1.4) }
 }
 
-/** The steady layout: the big cyclones plus a train of lows along each storm
- * track, fixed relative to the surface. Unused slots have radius 0. */
-function steadyStorms(seed: number, coverage: number, storminess: number) {
-  const centres = cyclones(seed, coverage, storminess).map(c => [...c] as [number, number, number, number])
-  const unit = (label: string) => seedFor(seed, `weather-low:${label}`) / 0xffffffff
-  for (const hemisphere of [1, -1])
-    for (let cell = 0; cell < LOWS_PER_HEMISPHERE; cell++) {
-      const key = `${hemisphere}:${cell}`,
-        quiet = unit(`${key}:quiet`)
-      if (coverage <= 0 || quiet < 0.2) {
-        centres.push([0, 1, 0, 0])
-        continue
-      }
-      const longitude = ((cell + 0.2 + unit(`${key}:longitude`) * 0.6) / LOWS_PER_HEMISPHERE) * Math.PI * 2
-      const latitude = hemisphere * (0.74 + unit(`${key}:latitude`) * 0.26)
-      const radius = (0.1 + 0.07 * quiet) * hemisphere
-      centres.push([Math.cos(latitude) * Math.cos(longitude), Math.sin(latitude), Math.cos(latitude) * Math.sin(longitude), radius])
-    }
-  return centres
-}
-
 /**
- * Seeded storms relative to the surface at clock `time`. `change` (0 to
- * 2) is the share of slots whose storms live and die; the rest hold the steady
- * layout. Above 1, lives get more dramatic: longer tracks, bigger storms,
- * slightly tighter winding and a few more lows.
+ * Storms grow and decay on the evolution clock. The wind clock carries them
+ * along their tracks, even when their life cycles are paused.
  *
  * A living slot hosts one storm at a time: it is born at a seeded point, spins
  * up, matures, travels along its track and fills in, then after a calm spell
@@ -214,10 +191,8 @@ function steadyStorms(seed: number, coverage: number, storminess: number) {
  *
  * Each storm is a unit centre with an angular radius signed by hemisphere, a
  * strength (spin and cloud) and its life: x is its envelope (0 to 1), y and z
- * the spin it has wound into each advected phase since that phase started at
- * `phaseStarts`, w how far its spiral arms have turned. `carry` holds, per
- * phase, the turn (axis times angle) back to where the storm was when that
- * phase started, and `dissolve` how much of a dead storm's swirl is left.
+ * the spin since birth for both traces, w how far its spiral arms have turned.
+ * Each carry takes the current centre back along the track for one trace.
  * Unused slots have radius 0.
  */
 export function weatherStorms(
@@ -225,16 +200,14 @@ export function weatherStorms(
   coverage: number,
   storminess = 1,
   time = 0,
-  phaseStarts: readonly [number, number] = [time, time],
-  change = 1,
+  windTime = time,
+  phaseCentres: readonly [number, number] = [windTime, windTime],
 ) {
   const centres: [number, number, number, number][] = []
   const strength: number[] = [],
     life: [number, number, number, number][] = [],
     carry: [Vec3, Vec3][] = [],
     dissolve: number[] = []
-  const steady = steadyStorms(seed, coverage, storminess)
-  const drama = Math.min(1, Math.max(0, change - 1))
   const cycloneUnit = (label: string) => seedFor(seed, `cyclone:${label}`) / 0xffffffff
   const cycloneCount = Math.min(CYCLONE_SLOTS, 1 + Math.floor(cycloneUnit('count') * CYCLONE_SLOTS) + (storminess > 1 ? 1 : 0))
   for (let slot = 0; slot < STORM_SLOTS; slot++) {
@@ -246,16 +219,7 @@ export function weatherStorms(
       [0, 0, 0],
     ])
     dissolve.push(1)
-    if (unit('rank') >= change) {
-      // Steady: wound at a constant rate since each phase began, as the traced wind did.
-      const centre = steady[slot],
-        on = centre[3] === 0 ? 0 : 1
-      centres.push(centre)
-      strength.push(on * scale)
-      life.push([on, ...phaseStarts.map(start => (on * scale * (time - start)) / CYCLE_SECONDS), 1.2] as [number, number, number, number])
-      continue
-    }
-    const active = tropical ? slot < cycloneCount : unit('quiet') * storminess * (1 + 0.5 * drama) >= 0.2
+    const active = tropical ? slot < cycloneCount : unit('quiet') * storminess >= 0.2
     if (coverage <= 0 || storminess <= 0 || !active) {
       centres.push([0, 1, 0, 0])
       strength.push(0)
@@ -268,39 +232,37 @@ export function weatherStorms(
       birth = (generation - offset) * period,
       lifetime = period * (1 - CALM)
     const born = (label: string) => seedFor(seed, `storm-life:${slot}:${generation}:${label}`) / 0xffffffff
-    const reach = 1 + 0.6 * drama,
-      hemisphere = tropical ? (born('hemisphere') < 0.5 ? -1 : 1) : slot - CYCLONE_SLOTS < LOWS_PER_HEMISPHERE ? 1 : -1
-    /** Where the storm is at life v; it stops where it filled in. */
-    const at = (v: number) => {
-      const u = Math.min(1, Math.max(0, v))
+    const hemisphere = tropical ? (born('hemisphere') < 0.5 ? -1 : 1) : slot - CYCLONE_SLOTS < LOWS_PER_HEMISPHERE ? 1 : -1
+    // Tracks can outlast a normal lifetime. Keep latitude bounded and the
+    // turn continuous even when wind runs far ahead of storm development.
+    const at = (wind: number) => {
+      const travel = (wind - birth) / lifetime
+      const poleward = 0.5 - 0.5 * Math.cos(Math.PI * travel)
       if (tropical) {
-        // West with the trades, then recurving poleward and east.
-        const west = (0.3 + 0.2 * born('west')) * reach
         return direction(
-          hemisphere * (0.14 + 0.16 * born('latitude') + (0.25 + 0.12 * born('poleward')) * reach * u * u),
-          born('longitude') * Math.PI * 2 + west * (-u + 0.93 * u * u * u),
+          hemisphere * (0.14 + 0.16 * born('latitude') + (0.25 + 0.12 * born('poleward')) * poleward),
+          born('longitude') * Math.PI * 2 - (0.1 + 0.07 * born('west')) * Math.sin(Math.PI * travel),
         )
       }
-      // East along the storm track, edging poleward.
       const cell = (slot - CYCLONE_SLOTS) % LOWS_PER_HEMISPHERE
       return direction(
-        hemisphere * (0.68 + 0.2 * born('latitude') + 0.08 * u),
-        ((cell + 0.2 + born('longitude') * 0.6) / LOWS_PER_HEMISPHERE) * Math.PI * 2 + (0.25 + 0.2 * born('east')) * reach * u,
+        hemisphere * (0.68 + 0.2 * born('latitude') + 0.08 * poleward),
+        ((cell + 0.2 + born('longitude') * 0.6) / LOWS_PER_HEMISPHERE) * Math.PI * 2 + (0.25 + 0.2 * born('east')) * travel,
       )
     }
     const v = (time - birth) / lifetime,
-      now = at(v)
+      now = at(windTime)
     let radius = tropical ? (0.12 + born('radius') * 0.1) * storminess : (0.1 + 0.07 * born('radius')) * (0.5 + 0.5 * storminess)
     // Small at birth, broadening as it fills in.
-    radius *= (1 + 0.15 * drama) * (0.55 + 0.45 * smooth(0, 0.35, v) + 0.25 * smooth(0.6, 1, v))
-    const winding = (tropical ? 1 : 0.9) * (1 + 0.2 * drama)
-    // Spin wound and distance travelled since each phase started (or the storm was born).
-    const since = (start: number) => (start - birth) / lifetime
-    const spin = (start: number) => ((wound(v) - wound(since(start))) * lifetime * winding) / SPIN_SECONDS
+    radius *= 0.55 + 0.45 * smooth(0, 0.35, v) + 0.25 * smooth(0.6, 1, v)
+    const spin = (wound(v) * lifetime * (tropical ? 1 : 0.9)) / SPIN_SECONDS
     centres.push([...now, radius * hemisphere])
     strength.push(envelope(v) * scale)
-    life.push([envelope(v), spin(phaseStarts[0]), spin(phaseStarts[1]), (wound(v) * lifetime * winding * 2) / SPIN_SECONDS])
-    carry[slot] = [turnBetween(now, at(since(phaseStarts[0]))), turnBetween(now, at(since(phaseStarts[1])))]
+    life.push([envelope(v), spin, spin, spin * 2])
+    // Grow the wake from zero at birth, even if the wind clock is far ahead.
+    const reach = lifetime * Math.min(1, Math.max(0, v))
+    const carrySince = (start: number) => turnBetween(now, at(windTime + Math.min(reach, Math.max(-reach, start - windTime))))
+    carry[slot] = [carrySince(phaseCentres[0]), carrySince(phaseCentres[1])]
     dissolve[slot] = 1 - smooth(DISSOLVE[0], DISSOLVE[1], v)
   }
   return { centres, strength, life, carry, dissolve }
@@ -383,8 +345,7 @@ uniform vec2 uWeights;
 uniform vec4 uStormCarry[${2 * STORM_SLOTS}];
 uniform float uStormSwing;
 uniform bool uDissolving;
-uniform vec3 uSpellA, uSpellB;
-uniform float uChange;
+uniform vec3 uSpellA, uSpellB, uWarp;
 const mat3 TURN=mat3(0.0,0.8,0.6,-0.8,0.36,-0.48,-0.6,-0.48,0.64);
 float octave(vec3 p, float frequency) {
   float fade=1.0-smoothstep(0.18,0.65,uFootprint*frequency);
@@ -405,9 +366,8 @@ vec3 rotateAbout(vec3 v, vec3 k, float angle) {
   float c=cos(angle),s=sin(angle);
   return v*c+cross(k,v)*s+k*dot(k,v)*(1.0-c);
 }
-/** Back to where each storm's cloud was when the phase began: turned back by
- * the spin the storm has wound since, then carried back along its track with
- * its core. The two traces agree for live storms. The background trace sheds
+/** Unwind a storm's spin since birth, then follow its core back along its
+ * track for the duration of this trace. The background trace sheds
  * a fading storm first, then the foreground trace releases its last swirl. */
 vec3 stormTrace(vec3 w, int phase, bool dying) {
   for(int i=0;i<${STORM_SLOTS};i++) {
@@ -455,13 +415,15 @@ float spells(vec3 r) {
 }
 /** Advected sources, all zero-mean: x streets and billows, y weather systems,
  * z frontal ridges, w convective towers. */
-vec4 pattern(vec3 w, vec3 evolution) {
-  vec3 p=vec3(w.x,w.y*1.65,w.z)*15.0+uCloudSeed+evolution;
-  vec3 warp=vec3(terrainNoise(p*0.55),terrainNoise(p*0.55+11.7),terrainNoise(p*0.55-8.3));
+vec4 pattern(vec3 w, vec3 source) {
+  vec3 p=vec3(w.x,w.y*1.65,w.z)*15.0+uCloudSeed+source;
+  // Evolve the distortion in place. Sliding the source itself adds a false wind.
+  vec3 q=p*0.55+uWarp;
+  vec3 warp=vec3(terrainNoise(q),terrainNoise(q+11.7),terrainNoise(q-8.3));
   p+=(warp-0.5)*1.1;
   // The next octave is added per pixel (cloudLook.ts): the texture cannot hold it.
   float streets=octave(p,1.0)*0.24+octave(TURN*p+7.1,2.03)*0.17+octave(TURN*TURN*p-4.7,4.11)*0.12;
-  vec3 e=evolution*0.05;
+  vec3 e=source*0.05;
   // A broad octave gathers cloud into masses and clear skies.
   float systems=terrainNoise(vec3(w.x,w.y*1.4,w.z)*4.2+uCloudSeed*0.5+e)-0.5;
   // Long thin ridges across the storm tracks, curved by the flow.
@@ -477,12 +439,12 @@ vec4 phasePattern(vec3 w, int phase, float left, out float spell) {
   vec4 at=phase==0?uPhaseA:uPhaseB;
   vec3 from=trace(stormTrace(w,phase,true),at.w);
   vec4 swirled=pattern(from,at.xyz);
-  spell=uChange>0.0?spells(from):0.0;
+  spell=spells(from);
   if(left>=1.0) return swirled;
   // Fade the broad weather and the fine pattern together. Otherwise a
   // storm still bends the fronts until the instant its slot is reused.
   vec3 plain=trace(stormTrace(w,phase,false),at.w);
-  if(uChange>0.0) spell=mix(spells(plain),spell,left);
+  spell=mix(spells(plain),spell,left);
   return mix(pattern(plain,at.xyz),swirled,left);
 }
 /** Storm influence: spiral arms, thickening, a clear eye, the comma tail of a
@@ -541,8 +503,7 @@ void main() {
   // Variance-preserving blend: contrast does not dip mid cross-fade.
   vec4 s=(a*uWeights.x+b*uWeights.y)/max(length(uWeights),1e-3);
   // Spells ride the wind too, so storms wind them in and jets shear their fronts.
-  // Changing weather scales the spells; 0 is the steady pattern and skips their noise.
-  float spell=clamp(dot(vec2(spellA,spellB),uWeights)*uChange,-1.0,1.0);
+  float spell=clamp(dot(vec2(spellA,spellB),uWeights),-1.0,1.0);
   float build=max(spell,0.0),clear=max(-spell,0.0);
   float towers;
   vec4 shapes=stormShapes(w,towers);
@@ -552,7 +513,7 @@ void main() {
   // Building air merges into broad masses and towers; clearing air thins to
   // streets with ragged edges, then breaks up.
   // Fronts: a band of ridged cloud along each boundary between spells.
-  float boundary=exp(-sq(spell*3.5))*(0.4+s.z*2.0)*min(uChange,1.0);
+  float boundary=exp(-sq(spell*3.5))*(0.4+s.z*2.0);
   float weather=0.5+s.x*(1.0+0.8*clear)+s.y*0.26*(1.0+1.6*build-0.7*clear)+(spell*0.07+boundary*0.05)*cover
     +zonal(latitude)*1.6*cover+shapes.x*0.1+shapes.z*0.4-shapes.y*0.4
     +(fronts*0.18*(1.0+build)+shapes.w*0.4)*cover+s.w*(itcz+build*0.5+towers*1.6)*cover*0.45+towers*0.06;
@@ -578,6 +539,14 @@ vec3 weatherWind(vec3 w) {
   vec3 wind=mix(textureLod(uWeatherVelocity,w,0.0).xyz,textureLod(uWeatherVelocityB,w,0.0).xyz,uWeatherMix);
   return (wind*2.0-1.0)*${WIND_RANGE.toFixed(1)};
 }
+// Faster cloud playback should not roughen the sea. Remove only the extra
+// zonal drift, keeping the local eddies and storm winds.
+vec3 seaWind(vec3 w) {
+  float x=abs(w.y);
+  float jets=${EQUATOR};
+  ${zonalGLSL}
+  return weatherWind(w)-jets*${(WIND_SPEEDUP - SEA_WIND_SCALE).toFixed(1)}*cross(vec3(0.0,1.0,0.0),w);
+}
 float weatherField(vec3 w) {
   return mix(texture(uWeatherA,w).r,texture(uWeatherB,w).r,uWeatherMix);
 }
@@ -596,13 +565,10 @@ function quadScene(material: THREE.ShaderMaterial) {
   return { scene, geometry }
 }
 
-/** Cosmetic per-cycle offset of the seeded pattern; shared by every client. */
-function cycleOffset(seed: number, phase: string, cycle: number) {
-  return ['x', 'y', 'z'].map(axis => (seedFor(seed, `weather-cycle:${phase}:${cycle}:${axis}`) / 0xffffffff) * 64) as [
-    number,
-    number,
-    number,
-  ]
+/** Keep the same source when a wind trace wraps. Faster wind never rolls a new sky. */
+function patternSource(seed: number, phase: string) {
+  const offset = (axis: string) => (seedFor(seed, `weather-cycle:${phase}:0:${axis}`) / 0xffffffff) * 64
+  return new THREE.Vector4(offset('x'), offset('y'), offset('z'), 0)
 }
 
 const modulo = (value: number, divisor: number) => ((value % divisor) + divisor) % divisor
@@ -618,8 +584,8 @@ export function createWeatherSim(options: {
   seed: number
   coverage: number
   storminess: number
-  /** How much spells and storms come and go: 0 steady, 1 as designed. */
-  change: number
+  windSpeed: number
+  evolution: number
   cloudSeed: THREE.Vector3
   noise: THREE.Texture
 }) {
@@ -627,13 +593,23 @@ export function createWeatherSim(options: {
   const camera = new THREE.OrthographicCamera()
   let coverage = options.coverage,
     storminess = options.storminess,
-    change = options.change
+    windSpeed = options.windSpeed,
+    evolution = options.evolution
+  // Anchor both clocks on live edits, so a change of rate never seeks through
+  // the existing sky. Sample at the faster rate to keep fast winds smooth.
+  let anchor = 0,
+    windStart = 0,
+    lifeStart = 0,
+    elapsed = 0
+  const rate = () => Math.max(windSpeed, evolution)
+  const windAt = (t: number) => windStart + (t - anchor) * windSpeed
+  const lifeAt = (t: number) => lifeStart + (t - anchor) * evolution
   const stormUniforms = {
     uStorms: { value: Array.from({ length: STORM_SLOTS }, () => new THREE.Vector4()) },
     uStormLife: { value: Array.from({ length: STORM_SLOTS }, () => new THREE.Vector4()) },
   }
-  /** A live edit in progress: storms ease from the old cover, storminess and change to the new over a moment. */
-  let easing: { coverage: number; storminess: number; change: number; start: number; k: number } | undefined
+  /** A live edit in progress: storms ease from the old cover and storminess to the new over a moment. */
+  let easing: { coverage: number; storminess: number; start: number; k: number } | undefined
   const target = (size: number, format: THREE.PixelFormat, mipmaps: boolean) => {
     const value = new THREE.WebGLCubeRenderTarget(size, {
       type: THREE.UnsignedByteType,
@@ -675,13 +651,13 @@ export function createWeatherSim(options: {
     uClouds: { value: options.coverage },
     // Texel footprint in pattern units: octaves finer than the snapshot fade out.
     uFootprint: { value: 15 * 1.65 * ((Math.PI / 2 / WEATHER_SIZE) * 1.15) },
-    uPhaseA: { value: new THREE.Vector4() },
-    uPhaseB: { value: new THREE.Vector4() },
+    uPhaseA: { value: patternSource(seed, 'a') },
+    uPhaseB: { value: patternSource(seed, 'b') },
+    uWarp: { value: new THREE.Vector3() },
     uWeights: { value: new THREE.Vector2() },
     uStormCarry: { value: Array.from({ length: 2 * STORM_SLOTS }, () => new THREE.Vector4()) },
     uStormSwing: { value: 1 },
     uDissolving: { value: false },
-    uChange: { value: options.change },
     uSpellA: { value: new THREE.Vector3() },
     uSpellB: { value: new THREE.Vector3() },
     uFace: { value: 0 },
@@ -733,9 +709,9 @@ export function createWeatherSim(options: {
   /** Places the storms as they are at a snapshot's time, wound into its two
    * phases. During a live edit a storm that keeps its place grows or shrinks
    * there; one that moves shrinks away and grows again at its new place. */
-  function placeStorms(at: number, phaseStarts: readonly [number, number]) {
-    const to = weatherStorms(seed, coverage, storminess, at, phaseStarts, change)
-    const from = easing && weatherStorms(seed, easing.coverage, easing.storminess, at, phaseStarts, easing.change)
+  function placeStorms(at: number, wind: number, phaseCentres: readonly [number, number]) {
+    const to = weatherStorms(seed, coverage, storminess, at, wind, phaseCentres)
+    const from = easing && weatherStorms(seed, easing.coverage, easing.storminess, at, wind, phaseCentres)
     const k = easing?.k ?? 1
     const carry = snapshotUniforms.uStormCarry.value
     let dissolving = false
@@ -777,19 +753,23 @@ export function createWeatherSim(options: {
   }
 
   function setPhases(index: number) {
-    const u = (index * SNAPSHOT_SECONDS) / CYCLE_SECONDS
+    const sample = anchor + (index * SNAPSHOT_SECONDS) / (rate() || 1)
+    const wind = windAt(sample),
+      at = lifeAt(sample)
+    const u = wind / CYCLE_SECONDS
     const cycleA = Math.floor(u),
       ageA = u - cycleA
     const cycleB = Math.floor(u + 0.5),
       ageB = u + 0.5 - cycleB
-    snapshotUniforms.uPhaseA.value.set(...cycleOffset(seed, 'a', cycleA), ageA)
-    snapshotUniforms.uPhaseB.value.set(...cycleOffset(seed, 'b', cycleB), ageB)
+    // Centre each trace at peak weight to limit shear in the faster jets.
+    snapshotUniforms.uPhaseA.value.w = ageA - 0.5
+    snapshotUniforms.uPhaseB.value.w = ageB - 0.5
     snapshotUniforms.uWeights.value.set(1 - Math.abs(2 * ageA - 1), 1 - Math.abs(2 * ageB - 1))
     // Storms, spells and the storm swing at the snapshot's own time.
-    const at = index * SNAPSHOT_SECONDS,
-      spell = spellMotion(seed, at)
-    placeStorms(at, [cycleA * CYCLE_SECONDS, (cycleB - 0.5) * CYCLE_SECONDS])
-    snapshotUniforms.uStormSwing.value = stormSwing(seed, at, change)
+    snapshotUniforms.uWarp.value.set(Math.sin(at / 300), Math.sin(at / 387), Math.sin(at / 474))
+    const spell = spellMotion(seed, at)
+    placeStorms(at, wind, [(cycleA + 0.5) * CYCLE_SECONDS, cycleB * CYCLE_SECONDS])
+    snapshotUniforms.uStormSwing.value = stormSwing(seed, at)
     snapshotUniforms.uSpellA.value.fromArray(spell.a)
     snapshotUniforms.uSpellB.value.fromArray(spell.b)
   }
@@ -863,27 +843,32 @@ export function createWeatherSim(options: {
       preparation?.cancel()
     },
     setTime(value: number) {
-      if (Number.isFinite(value)) time = value
-      const detail = detailFlow(time)
+      if (Number.isFinite(value)) elapsed = value
+      time = (elapsed - anchor) * rate()
+      const detail = detailFlow(windAt(elapsed))
       uniforms.uDetailA.value.fromArray(detail.a)
       uniforms.uDetailB.value.fromArray(detail.b)
-      uniforms.uCloudSwing.value = coverSwing(seed, time, change)
+      uniforms.uCloudSwing.value = coverSwing(seed, lifeAt(elapsed))
       ease(performance.now())
     },
-    /** A live cover, storminess or changing-weather edit: storms ease to the new layout over a moment and the shown snapshots are drawn again. */
-    restyle(nextCoverage: number, nextStorminess: number, nextChange: number) {
-      if (nextCoverage === coverage && nextStorminess === storminess && nextChange === change) return
+    restyle(nextCoverage: number, nextStorminess: number, nextWind: number, nextEvolution: number) {
+      if (nextWind !== windSpeed || nextEvolution !== evolution) {
+        windStart = windAt(elapsed)
+        lifeStart = lifeAt(elapsed)
+        anchor = elapsed
+        time = 0
+        windSpeed = nextWind
+        evolution = nextEvolution
+        redraw()
+      }
+      if (nextCoverage === coverage && nextStorminess === storminess) return
       const visible = (c: number) => (c <= 0 ? -1 : Math.min(1, c / 0.25))
-      const reshaped = nextStorminess !== storminess || nextChange !== change || nextCoverage <= 0 !== coverage <= 0
-      // Spells and storm lives are drawn into the snapshots.
-      if (visible(nextCoverage) !== visible(coverage) || nextChange !== change) redraw()
-      if (reshaped) easing = { coverage, storminess, change, start: performance.now(), k: 0 }
+      if (visible(nextCoverage) !== visible(coverage)) redraw()
+      if (nextStorminess !== storminess || nextCoverage <= 0 !== coverage <= 0)
+        easing = { coverage, storminess, start: performance.now(), k: 0 }
       coverage = nextCoverage
       storminess = nextStorminess
-      change = nextChange
       snapshotUniforms.uClouds.value = coverage
-      snapshotUniforms.uChange.value = change
-      uniforms.uCloudSwing.value = coverSwing(seed, time, change)
       ease(performance.now())
     },
     /** Runs before each planet draw: completes the two shown snapshots and

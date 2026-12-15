@@ -626,7 +626,7 @@ function platesAndClimate(plan: TerrainPlan, sea: number, lap: (name: string) =>
   }
 }
 
-function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number, change: number): SolidBlueprint {
+function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number): SolidBlueprint {
   const timings = common.timings
   let mark = performance.now()
   const lap = (name: string) => {
@@ -701,7 +701,7 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   const lakes = traceContours({ width: FW, height: FH, channels: 1, data: lakeDepth }, 0.02, { minPoints: 4 })
   lap('rivers')
 
-  const weather = solidWeather(body, storminess, change)
+  const weather = solidWeather(body, storminess)
   lap('weather')
 
   return {
@@ -719,8 +719,8 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
 }
 
 /** A solid blueprint's weather at clock time 0: the storms, and the wind they and the jets make. */
-function solidWeather(body: PlanetDefinition, storminess: number, change: number): SolidBlueprint['weather'] {
-  const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess, 0, [0, 0], change)
+function solidWeather(body: PlanetDefinition, storminess: number): SolidBlueprint['weather'] {
+  const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess)
   const wind = windGrid(solidWind(storms, cloudSeedOffset(body.clouds.seed)))
   const stormList: BlueprintStorm[] = []
   storms.centres.forEach((s, i) => {
@@ -882,7 +882,7 @@ function starBlueprint(common: Common, body: StarBody, started: number): StarBlu
   return { ...common, body: 'star', color: body.color, intensity: body.intensity, corona: body.corona, rays: body.rays }
 }
 
-/** True when two resolved solid worlds share everything but their weather: cloud cover, storminess and changing weather. */
+/** True when two resolved solid worlds share everything but their weather: cloud cover and storminess. */
 function sameGround(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
   if (!('terrain' in a.body) || !('terrain' in b.body)) return false
   const ground = (body: PlanetDefinition) => JSON.stringify({ ...body, clouds: { ...body.clouds, coverage: 0 } })
@@ -891,11 +891,7 @@ function sameGround(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof res
 
 /** True when two resolved worlds build the same surface, weather and bands; only placement, sun, air or companions differ. */
 function sameSurface(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
-  return (
-    JSON.stringify(a.body) === JSON.stringify(b.body) &&
-    a.style.look.storminess === b.style.look.storminess &&
-    a.style.look.weatherChange === b.style.look.weatherChange
-  )
+  return JSON.stringify(a.body) === JSON.stringify(b.body) && a.style.look.storminess === b.style.look.storminess
 }
 
 /**
@@ -924,13 +920,11 @@ export function createBlueprint(input: WorldDescription, options: { reuse?: Blue
   // Only the weather differs: keep the surface and draw the storms and wind again.
   if (reuse?.body === 'solid' && !isGasBody(body) && sameGround(resolveWorld(reuse.world), resolved)) {
     const look = resolved.style.look
-    const blueprint = { ...reuse, ...common, weather: solidWeather(body, look.storminess, look.weatherChange) } as Blueprint
+    const blueprint = { ...reuse, ...common, weather: solidWeather(body, look.storminess) } as Blueprint
     blueprint.timings.total = Math.round(performance.now() - started)
     return blueprint
   }
-  const blueprint = isGasBody(body)
-    ? gasBlueprint(common, body)
-    : solidBlueprint(common, body, resolved.style.look.storminess, resolved.style.look.weatherChange)
+  const blueprint = isGasBody(body) ? gasBlueprint(common, body) : solidBlueprint(common, body, resolved.style.look.storminess)
   blueprint.timings.total = Math.round(performance.now() - started)
   return blueprint
 }

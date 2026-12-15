@@ -144,7 +144,8 @@ export function createSurfaceView(
           seed: body.clouds.seed,
           coverage: body.clouds.coverage,
           storminess: look.storminess,
-          change: look.weatherChange,
+          windSpeed: look.windSpeed,
+          evolution: look.weatherChange,
           cloudSeed: uniforms.uCloudSeed.value,
           noise: noise.texture,
         })
@@ -276,7 +277,7 @@ export function createSurfaceView(
         aurora?.restyle(style.night, uniforms.uNightTime.value)
         uniforms.uClouds.value = next.clouds.coverage
         uniforms.uCyclones.value = cyclones(next.clouds.seed, next.clouds.coverage, style.look.storminess).map(c => new THREE.Vector4(...c))
-        weatherSim?.restyle(next.clouds.coverage, style.look.storminess, style.look.weatherChange)
+        weatherSim?.restyle(next.clouds.coverage, style.look.storminess, style.look.windSpeed, style.look.weatherChange)
         uniforms.uOcean.value.set(next.palette.ocean)
         setBiomePalette(biomeDetail!.uBiomePalette.value, next)
         uniforms.uSnow.value.set(next.palette.snow)

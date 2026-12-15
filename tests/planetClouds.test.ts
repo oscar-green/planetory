@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import { getPlanetBody, surfaceOptions, setVisualQualityTier } from './fixtures.js'
 import { cloudSeedOffset, skyMotion } from '../src/surface/clouds.js'
 import { createSurfaceView } from '../src/surface/view.js'
-import { CYCLE_SECONDS, detailFlow, zonalDrift } from '../src/surface/weatherSim.js'
+import { CYCLE_SECONDS, createWeatherSim, detailFlow, weatherStorms, zonalDrift } from '../src/surface/weatherSim.js'
+import { testRenderer } from './renderer.js'
 import { DAY_SECONDS } from '../src/resolve.js'
 
 test('wind relative to the ground changes direction with latitude and stays small compared with spin', () => {
@@ -23,10 +24,101 @@ test('wind relative to the ground changes direction with latitude and stays smal
     const rate = zonalDrift(Math.sin(latitude))
     assert.equal(rate, zonalDrift(-Math.sin(latitude)))
     const dailyAngle = (rate * DAY_SECONDS) / CYCLE_SECONDS
-    const speed = (dailyAngle * 6371000 * Math.cos(latitude)) / (3 * 86400)
+    const speed = (dailyAngle * 6371000 * Math.cos(latitude)) / (9 * 86400)
     assert.ok(Math.abs(speed - expected) < 0.7, `${degrees}°: ${speed} m/s`)
     assert.equal(Math.sign(speed), Math.sign(expected))
-    assert.ok(Math.abs(dailyAngle) < 0.1 * 2 * Math.PI)
+    assert.ok(Math.abs(dailyAngle) < 0.3 * 2 * Math.PI)
+  }
+})
+
+// Record the actual first snapshot bound for a draw, before the next one overwrites its uniforms.
+function weather(windSpeed: number, evolution: number) {
+  const renderer = testRenderer()
+  const sim = createWeatherSim({
+    seed: 42,
+    coverage: 0.6,
+    storminess: 1,
+    windSpeed,
+    evolution,
+    cloudSeed: new THREE.Vector3(),
+    noise: new THREE.Texture(),
+  })
+  function frame(time: number) {
+    sim.setTime(time)
+    let snapshot: { drift: number[]; growth: number[] } | undefined
+    renderer.render = scene => {
+      const u = (scene.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms
+      if (snapshot || !u.uPhaseA) return
+      snapshot = {
+        drift: [u.uPhaseA.value.w, u.uPhaseB.value.w, ...u.uWeights.value.toArray(), ...sim.uniforms.uDetailA.value.toArray()],
+        growth: [
+          ...u.uWarp.value.toArray(),
+          ...u.uSpellA.value.toArray(),
+          u.uStormSwing.value,
+          sim.uniforms.uCloudSwing.value,
+          ...u.uStormLife.value.map((storm: THREE.Vector4) => storm.x),
+        ],
+      }
+    }
+    sim.render(renderer)
+    assert.ok(snapshot)
+    return snapshot
+  }
+  return { sim, frame }
+}
+
+test('wind and evolution run independently, including at zero', () => {
+  const sample = (wind: number, life: number, time: number) => {
+    const { sim, frame } = weather(wind, life)
+    try {
+      return frame(time)
+    } finally {
+      sim.dispose()
+    }
+  }
+  const start = sample(1, 1, 0),
+    normal = sample(1, 1, 120)
+  assert.notDeepEqual(normal.drift, start.drift)
+  assert.notDeepEqual(normal.growth, start.growth)
+  assert.deepEqual(sample(2, 0, 60), { drift: normal.drift, growth: start.growth })
+  assert.deepEqual(sample(0, 2, 60), { drift: start.drift, growth: normal.growth })
+  assert.deepEqual(sample(0, 0, 4500), start)
+  assert.ok(weatherStorms(42, 0.6, 0).centres.every(c => c[3] === 0))
+})
+
+test('a newborn storm starts without a wake even with the two clocks far apart', () => {
+  const seed = 42
+  const phases = [0, 900] as const
+  const before = weatherStorms(seed, 0.6, 1, 0, 450, phases)
+  const later = weatherStorms(seed, 0.6, 1, 0, 510, phases)
+  assert.deepEqual(before.life, later.life)
+  assert.notDeepEqual(before.centres, later.centres)
+  // With the wind paused the centre changes only at the next generation.
+  const at = (t: number) => weatherStorms(seed, 0.6, 1, t, 450, phases)
+  let lo = 0,
+    hi = 600
+  assert.notEqual(at(hi).centres[0][0], before.centres[0][0])
+  for (let i = 0; i < 32; i++) {
+    const mid = (lo + hi) / 2
+    if (at(mid).centres[0][0] === before.centres[0][0]) lo = mid
+    else hi = mid
+  }
+  for (const turn of at(hi).carry[0]) assert.ok(Math.hypot(...turn) < 1e-6)
+})
+
+test('a live speed edit keeps the sky in place and changes only subsequent motion', () => {
+  const { sim, frame } = weather(1, 1)
+  try {
+    const before = frame(3600)
+    sim.restyle(0.6, 1, 2, 0)
+    assert.deepEqual(frame(3600), before)
+    const later = frame(3660)
+    assert.deepEqual(later.growth, before.growth)
+    assert.notDeepEqual(later.drift, before.drift)
+    sim.restyle(0.6, 1, 0, 0)
+    assert.deepEqual(frame(3900), later)
+  } finally {
+    sim.dispose()
   }
 })
 

@@ -31,6 +31,7 @@ const liveNumbers = new Set([
   'lightning',
   'cloudCover',
   'storms',
+  'windSpeed',
   'weatherChange',
   'shallowGlow',
   'airDensity',
