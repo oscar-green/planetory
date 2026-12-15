@@ -604,10 +604,10 @@ type StarBody = Readonly<{
 
 ## SurfaceQuality
 
-The three renderer tiers: low, medium and high. Canonical geography is identical on every tier.
+Renderer detail and lighting. Canonical geography is identical on every tier.
 
 ```ts
-type SurfaceQuality = 'low' | 'medium' | 'high';
+type SurfaceQuality = 'low' | 'medium' | 'high' | 'max';
 ```
 
 ## traceContours

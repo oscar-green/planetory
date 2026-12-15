@@ -36,6 +36,11 @@ export type Settings = {
   parameters: Record<string, number>
 }
 
+export const QUALITIES = ['low', 'medium', 'high', 'max'] as const satisfies readonly SurfaceQuality[]
+export function readQuality(q: URLSearchParams): SurfaceQuality {
+  return QUALITIES.find(value => value === q.get('quality')) ?? 'high'
+}
+
 export const DEFAULT_KIND = 'continents'
 export function defaults(): Settings {
   return {
@@ -77,8 +82,7 @@ export function readSettings(search: string): Settings & { problem?: string } {
   s.zoom = finite(q, 'zoom', 1, 0.2, 8)
   if (q.has('play')) s.playing = q.get('play') === '1'
   s.sky = q.get('sky') !== '0'
-  const quality = q.get('quality')
-  if (quality === 'low' || quality === 'medium' || quality === 'high') s.quality = quality
+  s.quality = readQuality(q)
   const off = q.get('off')?.split(',') ?? []
   s.off = PLANET_FEATURES.filter(f => off.includes('all') || off.includes(f.id)).map(f => f.id)
   for (const p of LOOK_PARAMETERS) {

@@ -90,10 +90,16 @@ vec3 auroraSegment(vec3 plane, float start, float end, vec3 drift) {
   float span=end-start;
   // Keep the spacing continuous as the view turns. Only the last step
   // shortens when a grazing path needs one fewer sample.
-  float steps=clamp(span/0.006,8.0,48.0);
+#ifdef PLANET_MAX
+  const int limit=144;
+  float steps=clamp(span/0.002,24.0,float(limit));
+#else
+  const int limit=48;
+  float steps=clamp(span/0.006,8.0,float(limit));
+#endif
   float ds=span/steps;
   vec3 light=vec3(0.0);
-  for(int i=0;i<48;i++) {
+  for(int i=0;i<limit;i++) {
     float weight=min(steps-float(i),1.0);
     if(weight<=0.0) break;
     vec3 p=plane+(start+(float(i)+0.5*weight)*ds)*toViewer;

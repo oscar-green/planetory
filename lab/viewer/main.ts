@@ -30,6 +30,7 @@ import {
   FRAMINGS,
   frameQuery,
   preparationKey,
+  QUALITIES,
   readSettings,
   settingsQuery,
   type Framing,
@@ -1116,7 +1117,7 @@ function renderTransport() {
       'quality',
       'cog',
       'Quality',
-      (['low', 'medium', 'high'] as const).map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
+      QUALITIES.map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
       state.quality,
       q => {
         state.quality = q

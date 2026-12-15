@@ -387,7 +387,7 @@ const STAR: Partial<Record<StepId, Tech>> = {
     techniques: [
       ['Emission', 'The surface supplies its own light, so there is no day or night side.'],
       ['Depth testing', 'The opaque star hides the far side of the glowing shell behind it.'],
-      ['Bloom', 'On medium and high quality, bright pixels spread a little light into their surroundings.'],
+      ['Bloom', 'On medium quality and above, bright pixels spread a little light into their surroundings.'],
     ],
   },
 }

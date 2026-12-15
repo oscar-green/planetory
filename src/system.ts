@@ -30,11 +30,11 @@ import { COLOR_FIELDS, NUMBER_FIELDS, parseWorld, type WorldDescription } from '
 /** The planet's sphere radius in scene units, before its presentation scale. */
 export const PLANET_RADIUS = 10
 /** Sky pixels per CSS pixel on each quality, for each viewport. */
-const SKY_DENSITY: Record<SurfaceQuality, number> = { low: 0.6, medium: 0.75, high: 0.9 }
+const SKY_DENSITY: Record<Exclude<SurfaceQuality, 'max'>, number> = { low: 0.6, medium: 0.75, high: 0.9 }
 
 /** Options for `createPlanetSystem`. All are optional. */
 export type PlanetSystemOptions = {
-  /** Detail and cost: 'low', 'medium' or 'high'. Defaults to 'medium'. A different quality needs a new system. */
+  /** Detail and cost: 'low', 'medium', 'high' or 'max'. Defaults to 'medium'. A different quality needs a new system. */
   quality?: SurfaceQuality
   /**
    * Clock time in seconds for the first visible update, finite and defaulting to 0.
@@ -290,7 +290,9 @@ export function createPlanetSystem(
   const glow = createCelestialGlow(renderer, {
     bloom: () => quality !== 'low' && !covered,
     temporal: () => quality === 'high',
-    skyScale: () => Math.min(1, (SKY_DENSITY[quality] * lookMultiplier('skyDensity')) / Math.max(renderer.getPixelRatio(), 1e-3)),
+    // Max shades every drawing-buffer pixel on every frame, including on high-DPI displays.
+    skyScale: () =>
+      quality === 'max' ? 1 : Math.min(1, (SKY_DENSITY[quality] * lookMultiplier('skyDensity')) / Math.max(renderer.getPixelRatio(), 1e-3)),
   })
 
   let disposal: Promise<void> | undefined

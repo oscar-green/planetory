@@ -62,7 +62,7 @@ sun.subVectors(star.position, system.scene.position)
 - On a touchscreen, drag with one finger to rotate, drag with two to pan, and pinch to zoom.
 - With a mouse, drag to rotate, right-drag to pan, and scroll to zoom.
 
-**Quality** cycles through [Low, Medium and High](quality.md). The example starts at High. It also caps the renderer's pixel ratio at 1, 1.5 and 2 respectively to limit the cost on high-density screens.
+**Quality** cycles through [Low, Medium, High and Max](quality.md). The example starts at High. Low, Medium and High cap the renderer's pixel ratio at 1, 1.5 and 2 respectively. Max uses the device pixel ratio.
 
 Each body starts as a translucent sphere with a moving highlight around its rim. The [example source](../examples/system/main.js) defines the shared sphere geometry and `ghostMaterial`. The group carries the orbit, so the finished planet replaces its sphere in place.
 

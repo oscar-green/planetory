@@ -239,14 +239,14 @@ async function loadBody(body, quality) {
 }
 
 const qualityButton = document.querySelector('#quality')
-const levels = ['low', 'medium', 'high']
+const levels = ['low', 'medium', 'high', 'max']
 let quality = 'high'
 async function load(quality) {
   qualityButton.disabled = true
   qualityButton.querySelector('strong').textContent = quality
   status.hidden = false
   status.textContent = 'Preparing planets…'
-  renderer.setPixelRatio(Math.min(devicePixelRatio, { low: 1, medium: 1.5, high: 2 }[quality]))
+  renderer.setPixelRatio(Math.min(devicePixelRatio, { low: 1, medium: 1.5, high: 2, max: devicePixelRatio }[quality]))
   try {
     if (!loaded) {
       const results = await Promise.allSettled(bodies.map(body => loadBody(body, quality)))

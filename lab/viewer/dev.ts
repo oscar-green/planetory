@@ -16,7 +16,7 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     id: 'crags',
     group: 'Terrain',
     label: 'Close-up ground detail',
-    description: 'Finer ridges and forest clearings appear as you zoom in on medium and high.',
+    description: 'Finer ridges and forest clearings appear as you zoom in on medium and above.',
   },
   { id: 'rivers', group: 'Terrain', label: 'Rivers and lakes', description: 'Drainage, valley floors, wetlands and inland water.' },
   {
@@ -35,7 +35,7 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     id: 'shadows',
     group: 'Terrain',
     label: 'Mountain shadows',
-    description: 'Ranges block sunlight near the terminator (medium and high quality).',
+    description: 'Ranges block sunlight near the terminator (medium quality and above).',
   },
   { id: 'ocean', group: 'Water', label: 'Living oceans', description: 'Wind-shaped glints, currents, shelves and sea ice.' },
   {
@@ -51,7 +51,7 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     id: 'billows',
     group: 'Clouds',
     label: 'Close-up cloud light',
-    description: 'Light catches finer billows on medium and high. Requires simulated weather and sculpted cloud light.',
+    description: 'Light catches finer billows on medium and above. Requires simulated weather and sculpted cloud light.',
   },
   {
     id: 'cloudlight',

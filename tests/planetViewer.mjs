@@ -314,7 +314,7 @@ export async function run({ browser, origin, artifacts }) {
     await ready()
     await capture('night-lights')
     const view = page.getByRole('toolbar', { name: 'View' })
-    for (const quality of ['Low', 'Medium', 'High']) {
+    for (const quality of ['Low', 'Medium', 'Max', 'High']) {
       await view.getByRole('button', { name: /^Quality/ }).click()
       await page.getByRole('radio', { name: quality, exact: true }).click()
       await ready()

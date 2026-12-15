@@ -8,11 +8,14 @@ import { createSurfaceView } from '../src/surface/view.js'
 test('shared surface shapes retain the original buffers and separate visual radii', () => {
   const first = acquireSurfaceGeometry(1),
     second = acquireSurfaceGeometry(1),
-    larger = acquireSurfaceGeometry(2)
+    larger = acquireSurfaceGeometry(2),
+    max = acquireSurfaceGeometry(1, true)
   const reference = new SphereGeometry(1, 128, 96)
   try {
     assert.strictEqual(first.geometry, second.geometry)
     assert.notStrictEqual(first.geometry, larger.geometry)
+    assert.equal(max.geometry.parameters.radius, first.geometry.parameters.radius)
+    assert.ok(max.geometry.index!.count > first.geometry.index!.count)
     for (const name of Object.keys(reference.attributes)) {
       assert.deepEqual(first.geometry.getAttribute(name).array, reference.getAttribute(name).array)
     }
@@ -22,6 +25,7 @@ test('shared surface shapes retain the original buffers and separate visual radi
     first.release()
     second.release()
     larger.release()
+    max.release()
     reference.dispose()
   }
 })

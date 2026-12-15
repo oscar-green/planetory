@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three'
 import { newWorld } from '../src/index.js'
 import { PLANET_FEATURES } from '../lab/viewer/dev.js'
 import { identityOrientation, readOrientation, turnOrientation } from '../lab/viewer/orientation.js'
-import { copySettings, defaults, preparationKey, readSettings, settingsQuery } from '../lab/viewer/settings.js'
+import { copySettings, defaults, frameQuery, preparationKey, readSettings, settingsQuery } from '../lab/viewer/settings.js'
 
 test('viewer settings round-trip through the address bar, naming the world and omitting view defaults', () => {
   // An address without a world opens the wizard, so the editor's address always names one.
@@ -31,6 +31,16 @@ test('viewer settings round-trip through the address bar, naming the world and o
   assert.equal(state.zoom, 2)
   assert.deepEqual(state.off, ['rivers', 'air'])
   assert.equal(settingsQuery({ ...defaults(), world: newWorld('continents', 1) }).toString(), 'kind=continents&seed=1')
+})
+
+test('Max survives share links and reaches the renderer without changing the saved world', () => {
+  const max = readSettings('?kind=continents&seed=1&quality=max')
+  assert.equal(max.quality, 'max')
+  assert.deepEqual(max.world, defaults().world)
+  assert.equal(settingsQuery(max).get('quality'), 'max')
+  assert.equal(new URLSearchParams(frameQuery(max)).get('quality'), 'max')
+  assert.notEqual(preparationKey(max), preparationKey(defaults()))
+  assert.equal(readSettings('?quality=unknown').quality, 'high')
 })
 
 test('a broken world in the address falls back to the default and says why', () => {

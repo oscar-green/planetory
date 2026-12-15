@@ -113,6 +113,14 @@ vec2 gfAdvected(vec3 p, float jet) {
     float e=gfNoise(q*36.0+o);
     vec3 s=vec3(q.x*24.0,q.y*320.0+(e-0.5)*18.0,q.z*24.0)+o.zxy;
     float st=gfNoise(s);
+#ifdef PLANET_MAX
+    // Break the jets into nested streamers. Filter each warped octave in
+    // its own coordinates so tight turns dissolve into the larger eddies.
+    float curl=gfNoise(q*78.0+o.zxy+e*1.7)-0.5;
+    vec3 thread=s*vec3(3.2,1.6,3.2)+curl*2.7;
+    float streak=gfNoise(thread+st*1.9)-0.5;
+    st+=0.7*curl+0.58*streak+0.34*(gfNoise(thread*2.2+streak*2.0)-0.5);
+#endif
     sum+=w*vec2(st,e);
   }
   float w0=0.5-0.5*cos(GF_TAU*uGasFlowClock.y);
@@ -201,6 +209,10 @@ float gfStormFold(vec4 core, float turn, float spin, float cell, inout float rad
   float fold=a*0.80*(1.0-smoothstep(0.2,0.8,cell*9.0))
             +b*0.70*(1.0-smoothstep(0.2,0.8,cell*22.0))
             +d*0.42*(1.0-smoothstep(0.2,0.8,cell*62.0));
+#ifdef PLANET_MAX
+  float tendril=terrainNoise(p*14.0+d*1.6+b*2.8+a*5.7)-0.5;
+  fold+=tendril*0.32*(1.0-smoothstep(0.16,0.68,cell*135.0));
+#endif
   radius+=fold*0.10*smoothstep(0.12,0.6,radius);
   return fold;
 }

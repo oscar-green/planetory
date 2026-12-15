@@ -137,7 +137,7 @@ Returns a `PlanetSystem`:
 
 Options, each with a default:
 
-- `quality`: `'low'`, `'medium'` (default) or `'high'`.
+- `quality`: `'low'`, `'medium'` (default), `'high'` or `'max'`. Max draws at full resolution every frame with volumetric clouds and finer surface lighting. Expect higher GPU and memory use.
 - `sun`: a vector toward your own star, in world space. Keep it and change it; the system reads it on every update.
 - `sky`: `false` leaves the stars out of `render`.
 - `initialTime`: the clock time in seconds of the first frame you will show (default 0). `ready` prepares weather for it.

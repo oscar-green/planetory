@@ -1,13 +1,14 @@
 import { SphereGeometry } from 'three'
 
-const spheres = new Map<number, { geometry: SphereGeometry; owners: number }>()
+const spheres = new Map<string, { geometry: SphereGeometry; owners: number }>()
 
 /** Immutable shape shared by active/prepared surfaces of the same visual radius. */
-export function acquireSurfaceGeometry(radius: number) {
-  let entry = spheres.get(radius)
+export function acquireSurfaceGeometry(radius: number, max = false) {
+  const key = `${radius}:${max}`
+  let entry = spheres.get(key)
   if (!entry) {
-    entry = { geometry: new SphereGeometry(radius, 128, 96), owners: 0 }
-    spheres.set(radius, entry)
+    entry = { geometry: new SphereGeometry(radius, max ? 512 : 128, max ? 256 : 96), owners: 0 }
+    spheres.set(key, entry)
   }
   const borrowed = entry
   borrowed.owners++
@@ -18,7 +19,7 @@ export function acquireSurfaceGeometry(radius: number) {
       if (released) return
       released = true
       if (--borrowed.owners === 0) {
-        spheres.delete(radius)
+        spheres.delete(key)
         borrowed.geometry.dispose()
       }
     },

@@ -231,6 +231,20 @@ uniform vec4 uGasSimLive; // sub-step, young weight, young map is the identity, 
 ${jets}
 ${equirect}
 ${sharp ? `uniform highp sampler2D uOrigin, uGasSimFrozen;\n${simMapCubic}\n${simLook()}` : ''}
+#ifdef PLANET_MAX
+// Treat bright plumes as raised decks. A central difference along the
+// projected sunlight picks out their lit and shaded edges as the bands turn.
+float gasDeckLight(vec3 n, float footprint) {
+  float mu=dot(n,uSun);
+  vec3 tangent=uSun-n*mu;
+  float spacing=max(0.0025,footprint*1.25);
+  float lod=max(0.0,log2(spacing*float(textureSize(uGasSimColour,0).x)/6.2831853));
+  vec3 toward=textureLod(uGasSimColour,simUv(normalize(n+tangent*spacing)),lod).rgb;
+  vec3 away=textureLod(uGasSimColour,simUv(normalize(n-tangent*spacing)),lod).rgb;
+  float slope=dot(away-toward,vec3(0.25,0.6,0.15))*0.003/spacing;
+  return 1.0+clamp(slope,-0.36,0.36)*smoothstep(-0.02,0.12,mu);
+}
+#endif
 vec3 gasSimAlbedo(vec3 n) {
   vec2 uv=simUv(n);
   vec2 dx,dy;
@@ -274,6 +288,9 @@ vec3 gasSimAlbedo(vec3 n) {
   #endif`
       : ''
   }
+#ifdef PLANET_MAX
+  albedo*=gasDeckLight(m,max(length(dFdx(n)),length(dFdy(n))));
+#endif
   return albedo;
 }
 `
@@ -282,7 +299,7 @@ type Uniforms = Record<string, THREE.IUniform>
 type SimSettings = { mapWidth: number; colourWidth: number; steps: number; phaseSteps: number; flow: boolean }
 function settings(tier: SurfaceQuality): SimSettings {
   // Weather identity is independent of quality. Only runtime filtering/drift varies.
-  return { mapWidth: 1024, colourWidth: 2048, steps: 96, phaseSteps: 32, flow: tier === 'high' }
+  return { mapWidth: 1024, colourWidth: tier === 'max' ? 4096 : 2048, steps: 96, phaseSteps: 32, flow: tier === 'high' || tier === 'max' }
 }
 /** Shared seconds per weather step. A half cycle, one full bake of `steps`, is 20 minutes. */
 const STEP_SECONDS = 12.5
@@ -422,7 +439,8 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     wind = target(THREE.HalfFloatType, THREE.LinearFilter)
     maps = [0, 1, 2].map(() => target(mapType, THREE.NearestFilter))
     colour?.dispose()
-    colour = new THREE.WebGLRenderTarget(config.colourWidth, config.colourWidth / 2, {
+    const colourWidth = Math.min(config.colourWidth, renderer.capabilities.maxTextureSize ?? config.colourWidth)
+    colour = new THREE.WebGLRenderTarget(colourWidth, colourWidth / 2, {
       format: THREE.RGBAFormat,
       type: THREE.UnsignedByteType,
       minFilter: THREE.LinearMipmapLinearFilter,
@@ -438,7 +456,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     const texels = config.mapWidth * mapHeight,
       mapTexel = floatMap ? 16 : 8
     // Live weather keeps the wind and all three maps; frozen weather keeps the colour and one map.
-    const colourBytes = config.colourWidth * (config.colourWidth / 2) * 4 * (4 / 3)
+    const colourBytes = colourWidth * (colourWidth / 2) * 4 * (4 / 3)
     stats.memoryBytes = Math.round(colourBytes + (live ? texels * (8 + 3 * mapTexel) : texels * mapTexel))
     stats.mapFormat = `${floatMap ? 'rgba32f' : 'rgba16f'} ${config.mapWidth}x${mapHeight}`
     uniforms.uOrigin.value = uniforms.uGasSimFrozen.value = simUniforms.uThen.value = null

@@ -30,8 +30,8 @@ import { compileForTarget } from '../shaderPreparation.js'
 
 const SAND = new THREE.Color('#e6d3a3')
 
-/** The three renderer tiers: low, medium and high. Canonical geography is identical on every tier. */
-export type SurfaceQuality = 'low' | 'medium' | 'high'
+/** Renderer detail and lighting. Canonical geography is identical on every tier. */
+export type SurfaceQuality = 'low' | 'medium' | 'high' | 'max'
 
 /** Written out so the declarations do not depend on one three.js typings release. */
 export type SurfaceView = {
@@ -80,7 +80,8 @@ export function createSurfaceView(
   // Gas giants also use the shared lattice for their presentation streaks.
   const noise = acquireSurfaceNoise()
   const noiseCorners = gas ? undefined : acquireSurfaceNoise('corners')
-  const shape = acquireSurfaceGeometry(radius)
+  const max = options.quality === 'max'
+  const shape = acquireSurfaceGeometry(radius, max)
   const geometry = shape.geometry
   const tier = options.quality
   const style = options.style ?? defaultPlanetStyle(body)
@@ -164,16 +165,16 @@ export function createSurfaceView(
     uniforms: Object.assign(uniforms, { uFootprint: footprint }),
     vertexShader: planetVertex,
     fragmentShader: FOOTPRINT_GLSL + fragmentShader,
-    // Gas has no terrain-detail layers; unused tier defines would compile
-    // identical weather shaders as three different programs.
     defines: gas
       ? {
+          ...(max ? { PLANET_MAX: 1 } : {}),
           ...(flow && tier === 'low' ? { GAS_FLOW_LOW: 1 } : {}),
           // Cosmetic: low keeps the one colour fetch when magnified.
           ...(tier === 'low' ? { GAS_SIM_FAR: 1 } : {}),
         }
       : {
-          PLANET_DETAIL_LAYERS: tier === 'low' ? 1 : tier === 'medium' ? 2 : 3,
+          ...(max ? { PLANET_MAX: 1 } : {}),
+          PLANET_DETAIL_LAYERS: tier === 'low' ? 1 : tier === 'medium' ? 2 : max ? 5 : 3,
           ...solidSurfaceDefines(),
           ...landDetailDefines(tier),
           ...(weatherSim ? { PLANET_WEATHER: 1 } : {}),
@@ -203,6 +204,7 @@ export function createSurfaceView(
       ...(aurora ? { ...aurora.uniforms, uSurfaceNoise: uniforms.uSurfaceNoise } : {}),
     },
     airTables && atmosphereTableFragment,
+    max,
   )
   mesh.add(atmosphere.mesh)
   let landTextures: THREE.Texture[] = []

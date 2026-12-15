@@ -1,8 +1,8 @@
 // Development switches are not part of the package: the lab reads them from the build `planetory` resolves to.
 import { configureDevelopment } from '../../dist/runtime.js'
 import * as THREE from 'three'
-import { createPlanetSystem, type PlanetSystem, type SurfaceQuality, type WorldDescription } from 'planetory'
-import { FRAMINGS, type Framing } from './settings.js'
+import { createPlanetSystem, type PlanetSystem, type WorldDescription } from 'planetory'
+import { FRAMINGS, readQuality, type Framing } from './settings.js'
 import type { Orientation } from './orientation.js'
 
 configureDevelopment(name => new URLSearchParams(location.search).get(name) ?? undefined)
@@ -26,14 +26,15 @@ export type FrameMessage = {
 }
 
 const address = new URLSearchParams(location.search)
-const quality = (['low', 'medium', 'high'].find(q => q === address.get('quality')) ?? 'high') as SurfaceQuality
+const quality = readQuality(address)
 // The default Lab draws the planet offscreen. Canvas MSAA smooths only
 // the stars. Keep it on low-DPI screens and for direct-to-canvas experiments.
-const antialias = devicePixelRatio < 1.5 || Number(address.get('p.skyDensity')) > 1
+const antialias = quality === 'max' || devicePixelRatio < 1.5 || Number(address.get('p.skyDensity')) > 1
 const renderer = new THREE.WebGLRenderer({ antialias, preserveDrawingBuffer: true })
 // Count all passes in a displayed frame, including nested weather draws.
 renderer.info.autoReset = false
-renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+// Supersample on standard-density screens. The library leaves this choice to its host.
+renderer.setPixelRatio(quality === 'max' ? Math.max(2, devicePixelRatio) : Math.min(2, devicePixelRatio))
 renderer.outputColorSpace = THREE.SRGBColorSpace
 renderer.toneMappingExposure = 1.05
 renderer.toneMapping = THREE.ACESFilmicToneMapping
