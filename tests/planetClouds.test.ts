@@ -2,17 +2,61 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import * as THREE from 'three'
 import { getPlanetBody, surfaceOptions, setVisualQualityTier } from './fixtures.js'
-import { cloudMotion, cloudSeedOffset } from '../src/surface/clouds.js'
+import { cloudSeedOffset, skyMotion } from '../src/surface/clouds.js'
 import { createSurfaceView } from '../src/surface/view.js'
+import { CYCLE_SECONDS, detailFlow, zonalDrift } from '../src/surface/weatherSim.js'
+import { DAY_SECONDS } from '../src/resolve.js'
 
-test('cloud weather visibly drifts, repeats deterministically and crosses its clock wrap continuously', () => {
-  const start = cloudMotion(12345),
-    later = cloudMotion(12360)
+test('wind relative to the ground changes direction with latitude and stays small compared with spin', () => {
+  // 1991–2020 NOAA 850 hPa means, averaged over both hemispheres (internals/cloud-circulation.md).
+  const samples = [
+    [0, -3.44],
+    [15, -4.18],
+    [25, -1.26],
+    [30, 1.65],
+    [50, 8.59],
+    [60, 5.86],
+    [72.5, -0.89],
+  ]
+  for (const [degrees, expected] of samples) {
+    const latitude = (degrees * Math.PI) / 180
+    const rate = zonalDrift(Math.sin(latitude))
+    assert.equal(rate, zonalDrift(-Math.sin(latitude)))
+    const dailyAngle = (rate * DAY_SECONDS) / CYCLE_SECONDS
+    const speed = (dailyAngle * 6371000 * Math.cos(latitude)) / (3 * 86400)
+    assert.ok(Math.abs(speed - expected) < 0.7, `${degrees}°: ${speed} m/s`)
+    assert.equal(Math.sign(speed), Math.sign(expected))
+    assert.ok(Math.abs(dailyAngle) < 0.1 * 2 * Math.PI)
+  }
+})
+
+test('fine cloud detail travels with the wind and fades before either trace resets', () => {
+  for (const t of [-60, -30, 0, 30, 60, 7200]) {
+    const before = detailFlow(t - 0.001),
+      after = detailFlow(t + 0.001)
+    for (const key of ['a', 'b'] as const) {
+      const [age, offset, weight] = before[key]
+      const [nextAge, nextOffset, nextWeight] = after[key]
+      if (offset !== nextOffset) assert.ok(weight < 1e-7 && nextWeight < 1e-7)
+      else {
+        assert.ok(weight > 0.999 && nextWeight > 0.999)
+        assert.ok(Math.abs(nextAge - age - 0.002 / CYCLE_SECONDS) < 1e-10)
+      }
+    }
+  }
+  const { a, b } = detailFlow(12345)
+  assert.ok(Math.abs(a[2] ** 2 + b[2] ** 2 - 1) < 1e-10)
+  assert.notDeepEqual(detailFlow(12345), detailFlow(12345 + 60))
+})
+
+test('dust and legacy sky motion repeat deterministically and cross the clock wrap continuously', () => {
+  const start = skyMotion(12345),
+    later = skyMotion(12360)
   const angularTravel = Math.acos(start.drift[0] * later.drift[0] + start.drift[1] * later.drift[1])
-  assert.ok(angularTravel > 0.03, 'Weather should move several pixels in 15 seconds on a 400px-radius disc')
-  assert.deepEqual(cloudMotion(12345), start)
-  const before = cloudMotion(7200 - 0.001),
-    after = cloudMotion(7200 + 0.001)
+  assert.ok(angularTravel > 0.03, 'Dust should move several pixels in 15 seconds on a 400px-radius disc')
+  assert.deepEqual(skyMotion(12345), start)
+  const before = skyMotion(7200 - 0.001),
+    after = skyMotion(7200 + 0.001)
   for (const key of ['drift', 'evolution'] as const) {
     before[key].forEach((value, index) => assert.ok(Math.abs(value - after[key][index]) < 0.00001))
   }
@@ -47,7 +91,8 @@ test('quality changes preserve Wet world geography and weather in one opaque sur
           sea: uniforms.uSea.value,
           sampling: uniforms.uCanonicalCubic.value,
           seed: uniforms.uCloudSeed.value.toArray(),
-          drift: uniforms.uCloudDrift.value.toArray(),
+          detailA: uniforms.uDetailA.value.toArray(),
+          detailB: uniforms.uDetailB.value.toArray(),
           evolution: uniforms.uCloudEvolution.value.toArray(),
           weatherFaces: (uniforms.uWeatherA.value as THREE.Texture).image,
         })

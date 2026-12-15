@@ -127,7 +127,9 @@ Solid weather is simulated into a cube texture
 ([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,
 divergence-free wind of jets, eddies, cyclones and travelling lows advects a
 seeded pattern whose fronts, comma tails, convective clusters and clear
-subtropics are its sources and sinks. Each snapshot is a pure function of shared
+subtropics are its sources and sinks. The [wind profile](cloud-circulation.md)
+is relative to the rotating surface. Close-up billows follow two short traces
+through the local wind, fading between them every half minute. Each snapshot is a pure function of shared
 time and the planet's cloud seed, at one resolution on every tier, so late joins,
 quality changes and context restoration show the same sky; snapshots ahead of
 need are drawn one cube face per frame. Preparation compiles weather and bakes

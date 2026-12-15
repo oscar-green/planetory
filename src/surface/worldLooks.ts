@@ -178,7 +178,7 @@ vec3 desertSurface(vec3 land, vec3 n, float altitude, float moisture, float foot
 }
 float dustAt(vec3 n, float moisture) {
   if(uDust<=0.0) return 0.0;
-  vec3 wind=vec3(n.x*uCloudDrift.y-n.z*uCloudDrift.x,n.y,n.x*uCloudDrift.x+n.z*uCloudDrift.y);
+  vec3 wind=vec3(n.x*uSkyDrift.y-n.z*uSkyDrift.x,n.y,n.x*uSkyDrift.x+n.z*uSkyDrift.y);
   vec3 p=wind*4.5+uCloudSeed*0.3+uCloudEvolution*0.4;
   float storms=terrainNoise(p)*0.65+terrainNoise(p*2.7+4.1)*0.35;
   return smoothstep(0.56,0.8,storms)*smoothstep(0.6,0.2,moisture)*uDust;
