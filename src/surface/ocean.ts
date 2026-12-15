@@ -146,6 +146,20 @@ vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Se
   float sand=clamp(0.35+broad*0.8+(terrainNoise(n*23.0-uCloudSeed*0.4)-0.5)*0.7,0.0,1.0)*(1.0-cold*0.7);
   vec3 floorColour=mix(mix(uOcean*0.9,vec3(0.06,0.12,0.08)*bright*2.0,0.4),mix(uOcean*1.5,PLANET_SHALLOWS*bright*1.9,0.55),sand)*(1.0+bars*0.25);
   water=mix(water,floorColour,seen*0.85);
+#if PLANET_DETAIL_LAYERS >= 2
+  // Warm, clear shelves collect pale banks with darker channels cut
+  // through them. Only the bottom colour varies, never the waterline.
+  float shelf=clarity*broad*(1.0-smoothstep(0.008,0.048,below));
+  if(shelf>0.0) {
+    // Reuse the sand ripples and currents already sampled for the water.
+    float shoal=(bars+sea.eddy)*0.55;
+    float channel=abs(shoal+sea.eddy*0.42);
+    float bank=smoothstep(0.045,0.38,channel+bars*0.35);
+    float sandbar=exp(-abs(below-0.012+shoal*0.011)*85.0/muv);
+    vec3 turquoise=mix(uOcean,PLANET_SHALLOWS*bright*2.0,0.76);
+    water=mix(water,turquoise,shelf*sandbar*(0.14+bank*0.74));
+  }
+#endif
   water=mix(water,sediment,min(silt,1.0)*0.6*(1.0-cold*0.4));
   // Less of the light below gets out at grazing angles; the sky's reflection
   // takes over there (oceanLight).
@@ -250,6 +264,16 @@ vec3 oceanLight(vec3 n, Sea sea, float sunDot, vec3 sunlight, float open, float 
   // Open water reflects the sky, more strongly toward the limb, tinted by the air.
   float roughness=sqrt(sea.mss.x+sea.mss.y);
   float skyFresnel=0.02+0.98*pow(1.0-muv,5.0)/(1.0+roughness*6.0);
+#if PLANET_DETAIL_LAYERS >= 3 && defined(PLANET_CLOUD_LIGHT)
+  // Mirror the cloud deck on open water. A wind-roughened surface sees a
+  // wider cone of sky, blurred further along a grazing reflection.
+  vec3 ray=reflect(-toViewer,n);
+  float travel=cloudShellDistance(n,ray,CLOUD_TOP);
+  float blur=log2(1.0+roughness*travel*4.0/WEATHER_TEXEL);
+  float reflected=weatherNear(weatherFrame(normalize(n+ray*travel)),blur);
+  float deck=smoothstep(0.0,0.22,reflected-cloudThreshold())*smoothstep(0.0,0.08,uClouds)*uCloudAmount;
+  light+=uCloudTint*sunlight*deck*max(sunDot,0.0)*skyFresnel*open*lit*(1.0-cloud)*(1.0-uTar);
+#endif
   return light+uAirScatter*min(uAirDensity,1.2)*skyFresnel*0.16*smoothstep(-0.05,0.3,sunDot)*open*(1.0-cloud);
 }
 #endif

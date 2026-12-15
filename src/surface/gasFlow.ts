@@ -201,6 +201,10 @@ float gfStormFold(vec4 core, float turn, float spin, float cell, inout float rad
   float fold=a*0.80*(1.0-smoothstep(0.2,0.8,cell*9.0))
             +b*0.70*(1.0-smoothstep(0.2,0.8,cell*22.0))
             +d*0.42*(1.0-smoothstep(0.2,0.8,cell*62.0));
+#ifdef GAS_FINE_DETAIL
+  float tendril=terrainNoise(p*14.0+d*1.6+b*2.8+a*5.7)-0.5;
+  fold+=tendril*0.32*(1.0-smoothstep(0.16,0.68,cell*135.0));
+#endif
   radius+=fold*0.10*smoothstep(0.12,0.6,radius);
   return fold;
 }

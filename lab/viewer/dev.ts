@@ -42,7 +42,7 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     id: 'orbitsea',
     group: 'Water',
     label: 'Seas as seen from orbit',
-    description: 'Even deep water, depth-lit shelves, baked plumes and blooms; needs living oceans.',
+    description: 'Shallow shelves, river plumes and blooms, with sandbanks on Medium and High. Requires living oceans.',
   },
   { id: 'air', group: 'Air', label: 'Scattering atmosphere', description: 'Prepared air light, twilight and a soft limb.' },
   { id: 'limbfix', group: 'Air', label: 'Smooth planet edge', description: 'Fades unresolved relief near the limb.' },
@@ -57,7 +57,7 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     id: 'cloudlight',
     group: 'Clouds',
     label: 'Sculpted cloud light',
-    description: 'Raised cloud tops, billows and cast shadows; needs weather.',
+    description: 'Raised cloud tops and cast shadows, plus reflections on open water on High. Requires simulated weather.',
   },
   { id: 'gassim', group: 'Giants', label: 'Flowing gas bands', description: 'Prepared flow folds and mixes the cloud bands.' },
   {

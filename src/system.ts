@@ -183,7 +183,8 @@ export function createPlanetSystem(
   world: WorldDescription | PlanetBody,
   options: PlanetSystemOptions = {},
 ): PlanetSystem {
-  const quality = options.quality ?? 'medium'
+  // JavaScript hosts can pass a saved value that is no longer a valid tier.
+  const quality = options.quality === 'low' || options.quality === 'high' ? options.quality : 'medium'
   const initialTime = options.initialTime ?? 0
   if (!Number.isFinite(initialTime)) throw new RangeError('initialTime must be finite seconds')
   const savedBody =

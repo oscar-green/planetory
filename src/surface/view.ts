@@ -164,10 +164,9 @@ export function createSurfaceView(
     uniforms: Object.assign(uniforms, { uFootprint: footprint }),
     vertexShader: planetVertex,
     fragmentShader: FOOTPRINT_GLSL + fragmentShader,
-    // Gas has no terrain-detail layers; unused tier defines would compile
-    // identical weather shaders as three different programs.
     defines: gas
       ? {
+          ...(tier === 'high' ? { GAS_FINE_DETAIL: 1 } : {}),
           ...(flow && tier === 'low' ? { GAS_FLOW_LOW: 1 } : {}),
           // Cosmetic: low keeps the one colour fetch when magnified.
           ...(tier === 'low' ? { GAS_SIM_FAR: 1 } : {}),
