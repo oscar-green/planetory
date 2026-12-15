@@ -4,7 +4,7 @@ import { isGasBody, type PlanetBody } from '../generator/body.js'
 import type { PlanetPixels } from './data.js'
 import { planetVertex, solidFragment } from './shaders.js'
 import { gasAppearanceUniforms, gasWeatherMipmaps } from './gasAppearance.js'
-import { skyMotion, cloudSeedOffset, cyclones } from './clouds.js'
+import { cloudMotion, cloudSeedOffset, cyclones } from './clouds.js'
 import { createWeatherSim } from './weatherSim.js'
 import { acquireSurfaceNoise } from './detailNoise.js'
 
@@ -126,7 +126,7 @@ export function createSurfaceView(
         c => new THREE.Vector4(...c),
       ),
     },
-    uSkyDrift: { value: new THREE.Vector2(1, 0) },
+    uCloudDrift: { value: new THREE.Vector2(1, 0) },
     uCloudEvolution: { value: new THREE.Vector3(1, 0, 0) },
     uOcean: { value: new THREE.Color(gas ? '#102735' : body.palette.ocean) },
     uSnow: { value: new THREE.Color(gas ? '#ffffff' : body.palette.snow) },
@@ -144,8 +144,7 @@ export function createSurfaceView(
           seed: body.clouds.seed,
           coverage: body.clouds.coverage,
           storminess: look.storminess,
-          windSpeed: look.windSpeed,
-          evolution: look.weatherChange,
+          change: look.weatherChange,
           cloudSeed: uniforms.uCloudSeed.value,
           noise: noise.texture,
         })
@@ -277,7 +276,7 @@ export function createSurfaceView(
         aurora?.restyle(style.night, uniforms.uNightTime.value)
         uniforms.uClouds.value = next.clouds.coverage
         uniforms.uCyclones.value = cyclones(next.clouds.seed, next.clouds.coverage, style.look.storminess).map(c => new THREE.Vector4(...c))
-        weatherSim?.restyle(next.clouds.coverage, style.look.storminess, style.look.windSpeed, style.look.weatherChange)
+        weatherSim?.restyle(next.clouds.coverage, style.look.storminess, style.look.weatherChange)
         uniforms.uOcean.value.set(next.palette.ocean)
         setBiomePalette(biomeDetail!.uBiomePalette.value, next)
         uniforms.uSnow.value.set(next.palette.snow)
@@ -311,8 +310,8 @@ export function createSurfaceView(
         mesh.worldToLocal(camera.getWorldPosition(viewer)).divideScalar(radius)
         uniforms.uViewer.value.set(viewer.x, viewer.y, viewer.z, 1)
       }
-      const weather = skyMotion(time)
-      uniforms.uSkyDrift.value.fromArray(weather.drift)
+      const weather = cloudMotion(time)
+      uniforms.uCloudDrift.value.fromArray(weather.drift)
       uniforms.uCloudEvolution.value.fromArray(weather.evolution)
       uniforms.uNightTime.value = nightTime(time)
       if (uniforms.uAurora.value > 0) aurora?.update(uniforms.uNightTime.value)

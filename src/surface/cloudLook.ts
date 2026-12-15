@@ -13,6 +13,14 @@ import { weatherSimSampling } from './weatherSim.js'
  * gradeFill and gradeExposure.
  */
 
+/** Fine billows inside existing cloud only: they shape its interior and tops
+ * but never create cloud in clear sky. Both octaves fade before they become
+ * smaller than a pixel. */
+export const weatherFineDetail = /* glsl */ `
+  float billows=cloudDetail(CLOUD_TURN2*p+5.8,16.47,footprint*0.5)*0.09+cloudDetail(turn*p-9.2,32.99,footprint*0.5)*0.045;
+  weather+=billows*smoothstep(threshold,threshold+0.08,weather);
+`
+
 /** Replaces cloudSampling when the weather texture is the source. */
 export const weatherCloudSampling = /* glsl */ `
 ${weatherSimSampling}
@@ -27,47 +35,39 @@ float cloudDetail(vec3 p, float frequency, float footprint) {
   float fade=1.0-smoothstep(0.18,0.65,footprint*frequency);
   return (terrainNoise(p*frequency)-0.5)*fade;
 }
-/** Short local wind traces for the octaves too fine to bake. The second
- * sample has an independent offset. Both density and lighting use these
- * coordinates, and both fade out a trace before its clock wraps. */
-struct CloudDetail { vec3 a; vec3 b; float footprint; };
-CloudDetail cloudStreets(vec3 n) {
-  vec3 p=n*vec3(15.0,24.75,15.0)+uCloudSeed;
-  float footprint=max(length(dFdx(p)),length(dFdy(p)));
-  if(uClouds<=0.0||footprint*8.21>=0.65) return CloudDetail(p,p,footprint);
-  vec3 v=weatherWind(n)*vec3(15.0,24.75,15.0);
-  return CloudDetail(p-v*uDetailA.x+uDetailA.y,p-v*uDetailB.x+uDetailB.y,footprint);
-}
-vec3 cloudOctaves(vec3 p, float footprint) {
-  float edge=cloudDetail(CLOUD_TURN3*p+2.3,8.21,footprint)*0.1;
-  float erosion=cloudDetail(CLOUD_TURN*p*1.7+3.1,12.3,footprint);
-  float billows=cloudDetail(CLOUD_TURN2*p+5.8,16.47,footprint*0.5)*0.09+cloudDetail(CLOUD_TURN*p-9.2,32.99,footprint*0.5)*0.045;
-  return vec3(edge,erosion,billows);
+/** Weather-frame point to the coordinates the fine detail is defined in. */
+vec3 cloudStreets(vec3 w) {
+  return vec3(w.x,w.y*1.65,w.z)*15.0+uCloudSeed;
 }
 /** Cloud above the planet direction n, minus the threshold: the texture plus a
  * per-pixel lift, then ragged edges and fine billows. */
-float cloudDensity(vec3 n, CloudDetail billowFlow, float lift, out float feather) {
+float cloudDensity(vec3 n, float lift, out float feather) {
   feather=0.012;
   if(uClouds<=0.0) return 0.0;
-  vec3 fine=vec3(0.0);
-  if(billowFlow.footprint*8.21<0.65) {
-    fine=cloudOctaves(billowFlow.a,billowFlow.footprint)*uDetailA.z
-        +cloudOctaves(billowFlow.b,billowFlow.footprint)*uDetailB.z;
-  }
-  float weather=weatherField(n)+lift+fine.x;
+  vec3 wind=weatherFrame(n);
+  vec3 p=cloudStreets(wind);
+  float footprint=max(length(dFdx(p)),length(dFdy(p)));
+  mat3 turn=CLOUD_TURN;
+  // The texture holds the pattern down to a few texels; its next octave is
+  // evaluated here so edges stay sharp when magnified.
+  float weather=weatherField(wind)+lift+cloudDetail(CLOUD_TURN3*p+2.3,8.21,footprint)*0.1;
   float threshold=cloudThreshold();
-  float erosion=max(0.0,fine.y);
+  // Ragged, eroded edges where masses thin out; cores stay solid. This comes
+  // before the fine billows, which only ever add inside existing cloud.
+  // Evaluate derivatives for every fragment before masking the edge. A
+  // divergent branch here gives thin twilight edges unstable dark holes.
+  float erosion=max(0.0,cloudDetail(turn*p*1.7+3.1,12.3,footprint));
   float edgeBand=1.0-smoothstep(threshold,threshold+0.1,weather);
   weather-=edgeBand*erosion*0.22;
   // Feather only the disappearing edge, measured before the fine billows so
   // they can only add density, never sharpen an edge into new cloud.
   feather=max(0.012,fwidth(weather));
-  weather+=fine.z*smoothstep(threshold,threshold+0.08,weather);
+  ${weatherFineDetail}
   return max(0.0,weather-threshold);
 }
 float cloudsAt(vec3 n) {
   float feather;
-  float density=cloudDensity(n,cloudStreets(n),0.0,feather);
+  float density=cloudDensity(n,0.0,feather);
   return (1.0-exp(-density*6.0))*smoothstep(0.0,feather,density)*smoothstep(0.0,0.08,uClouds);
 }
 /** Distance along unit ray d from the unit-sphere point n to the shell at 1+height. */
@@ -87,13 +87,14 @@ float cloudLift(vec3 ground, float latitude) {
 /** Smooth cloud-top height for lighting, from a coarser mip so it has no
  * pixel-sized slopes. Saturates so thick cores keep gentle slopes. */
 float cloudTop(vec3 n, float lod, float lift) {
-  float rise=weatherNear(n,lod)+lift-cloudThreshold()+0.03;
+  float rise=weatherNear(weatherFrame(n),lod)+lift-cloudThreshold()+0.03;
   return 1.0-exp(-(rise+sqrt(rise*rise+0.003))*2.5);
 }
 /** Planet-frame slope of the per-pixel detail octaves on cloud tops, from the
  * noise's exact gradient, so close-up billows are lit without the 2x2 pixel
  * blocks of screen-space slopes. Fine slopes fade before the density. */
-vec3 cloudDetailSlope(vec3 p, float footprint) {
+vec3 cloudDetailSlope(vec3 n, float footprint) {
+  vec3 p=cloudStreets(weatherFrame(n));
   // d/dp of a*(N((M*p+c)*k)-0.5) is a*k*transpose(M)*grad N; noised() returns 2*grad N.
   vec3 g=(noised((CLOUD_TURN3*p+2.3)*8.21).yzw*CLOUD_TURN3)*(0.5*8.21*0.1*(1.0-smoothstep(0.18,0.65,footprint*8.21)));
 #ifdef PLANET_BILLOWS
@@ -106,7 +107,10 @@ vec3 cloudDetailSlope(vec3 p, float footprint) {
 #else
   if(PLANET_DETAIL_LAYERS>=3) g+=(noised((CLOUD_TURN2*p+5.8)*16.47).yzw*CLOUD_TURN2)*(0.5*16.47*0.03*(1.0-smoothstep(0.1,0.3,footprint*16.47)));
 #endif
-  return g*vec3(15.0,24.75,15.0);
+  // Back through the street stretch to the weather frame, then to the planet frame.
+  vec3 gw=vec3(g.x*15.0,g.y*24.75,g.z*15.0);
+  vec3 gp=vec3(gw.x*uCloudDrift.x+gw.z*uCloudDrift.y,gw.y,-gw.x*uCloudDrift.y+gw.z*uCloudDrift.x);
+  return gp-n*dot(gp,n);
 }
 /** Henyey-Greenstein phase for scattering angle cosine c. */
 float cloudPhase(float c, float g) {
@@ -131,8 +135,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
   float landShare=smoothstep(uSea-0.03,uSea+0.08,h);
   float cloudLiftHere=cloudLift(vec3(landShare,field.g,smoothstep(0.08,0.3,altitude)*0.8),abs(n.y));
   float cloudFeather;
-  CloudDetail billowFlow=cloudStreets(cloudN);
-  float cloudDense=cloudDensity(cloudN,billowFlow,cloudLiftHere,cloudFeather);
+  float cloudDense=cloudDensity(cloudN,cloudLiftHere,cloudFeather);
   float cloudTau=cloudDense*12.0*smoothstep(0.0,cloudFeather,cloudDense)*smoothstep(0.0,0.08,uClouds);
   float cloud=(1.0-exp(-cloudTau))*uCloudAmount;
   // Mip level where one weather texel spans about a pixel; lighting and
@@ -144,7 +147,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
   float shadowDense=0.0;
   if(diffuse>0.0||sunDot>0.0) {
     vec3 shadowN=normalize(n+uSun*min(cloudShellDistance(n,uSun,CLOUD_TOP),CLOUD_SHADOW_REACH));
-    shadowDense=max(0.0,weatherNear(shadowN,cloudLod+1.0)+cloudLiftHere-cloudThreshold()-0.015);
+    shadowDense=max(0.0,weatherNear(weatherFrame(shadowN),cloudLod+1.0)+cloudLiftHere-cloudThreshold()-0.015);
   }
   float shadowTau=shadowDense*7.0*smoothstep(0.0,0.08,uClouds);
   // Some skylight still reaches shadowed ground.
@@ -155,6 +158,11 @@ export const cloudLookEvaluation = () => /* glsl */ `
 
 export const cloudLookShading = () => /* glsl */ `
   vec3 cloudColour=vec3(0.0);
+#if PLANET_DETAIL_LAYERS >= 2
+  // The billows' footprint, measured where every pixel of the quad still runs.
+  vec3 cloudStreetPoint=cloudStreets(weatherFrame(cloudN));
+  float cloudStreetFootprint=max(length(dFdx(cloudStreetPoint)),length(dFdy(cloudStreetPoint)));
+#endif
   // Only cloud that shows is lit: skip the top reads and noise gradients in clear sky.
   if(cloud>0.001) {
   float cloudSunDot=dot(cloudN,uSun);
@@ -176,12 +184,8 @@ export const cloudLookShading = () => /* glsl */ `
   vec2 topSlope=vec2(cloudTop(normalize(cloudN+topEast*topStep),topLod,cloudLiftHere)-top,
                      cloudTop(normalize(cloudN+topNorth*topStep),topLod,cloudLiftHere)-top)/topStep;
 #endif
-  vec3 billowSlope=vec3(0.0);
-  if(billowFlow.footprint*8.21<0.65) {
-    vec3 g=cloudDetailSlope(billowFlow.a,billowFlow.footprint)*uDetailA.z
-        +cloudDetailSlope(billowFlow.b,billowFlow.footprint)*uDetailB.z;
-    billowSlope=(g-cloudN*dot(g,cloudN))*smoothstep(0.0,0.15,cloudDense);
-  }
+  // Billows on the tops follow the weather frame as the cloud drifts.
+  vec3 billowSlope=cloudDetailSlope(cloudN,cloudStreetFootprint)*smoothstep(0.0,0.15,cloudDense);
   cloudNormal=normalize(n-(topEast*topSlope.x+topNorth*topSlope.y)*${lookLiteral('cloudRelief', '0.012')}-billowSlope*${lookLiteral('cloudRelief', '0.005')});
   }
 #endif

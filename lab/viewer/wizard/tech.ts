@@ -209,32 +209,23 @@ const SOLID: Partial<Record<StepId, Tech>> = {
     ],
   },
   weather: {
-    intro:
-      'Watch a cloud cross a coastline. In Sky, try Wind speed at 1.5× and Weather evolution at 0.5× to make clouds travel farther before they fade. Storminess controls how many storms form and how large they grow.',
+    intro: `Clouds are a seeded pattern carried by a wind field on the GPU, into a [cube map](${W('Cube_mapping')}) of 384 × 384 texels per face, which has no pinching at the poles.`,
     techniques: [
       [
-        'Wind belts',
-        'On Earth, [satellite cloud tracks](https://www-cdn.eumetsat.int/files/2020-04/pdf_conf_p57_s1_02_lonitz_v.pdf#page=5) show low clouds moving mostly west in the tropics and east in the middle latitudes. Planetory uses a weaker westward flow near the poles, where the direction varies more.',
-      ],
-      [
-        'Wind speed',
-        'We averaged [NOAA’s 1991–2020 winds](https://psl.noaa.gov/thredds/dodsC/Datasets/ncep.reanalysis.derived/pressure/uwnd.mon.ltm.1991-2020.nc.html) at 850 hPa, a pressure level in the lower atmosphere. The average changes direction near 27° north and south. At 1× Wind speed we exaggerate the average drift ninefold so you can see it. Spin speed turns the planet and leaves the wind unchanged.',
-      ],
-      [
-        'Local currents',
-        `Eddies from [curl noise](${CURL_NOISE}) and rotating storms bend the flow. A cloud can move against the prevailing wind. The GPU stores the weather in a [cube map](${W('Cube_mapping')}) with 384 × 384 pixels per face to keep detail around the poles.`,
+        'Divergence-free wind',
+        `Wind is built from parts that each have zero divergence (a [solenoidal field](${W('Solenoidal_vector_field')})): rotation about the axis in latitude belts (jets), the curl of a noise field (eddies, known as [curl noise](${CURL_NOISE})) and rotation about each storm centre. Air never piles up or thins out.`,
       ],
       [
         'Backward tracing',
-        `The GPU traces each pixel back along the wind and samples the pattern where the air came from ([semi-Lagrangian](${SEMI_LAGRANGIAN}) advection). The seed and clock determine the sky, so anyone joining late sees the same clouds.`,
+        `No simulation is stepped. Each texel is traced backwards along the wind to where its air came from and the pattern is sampled there ([semi-Lagrangian](${SEMI_LAGRANGIAN}) advection). Weather is then a pure function of time: anyone joining late sees the same sky.`,
       ],
       [
         'Flow-map cross-fade',
-        `To keep the wind from stretching clouds into long streaks, two [flow maps](${FLOW_MAP}) take turns fading into view. The wind carries fine edges and billows for several minutes before fresh detail takes over.`,
+        `Carried for too long, a pattern smears into streaks. Two copies restart half a cycle apart and fade into each other, so the cloud always looks freshly formed (the [flow map](${FLOW_MAP}) trick).`,
       ],
       [
         'Sources and coverage',
-        `[Fronts](${W('Weather_front')}) and the curved tails of [lows](${W('Extratropical_cyclone')}) add cloud. Subtropical high pressure favours clear skies. Raising Cloud cover lowers the threshold for clouds to appear.`,
+        `[Fronts](${W('Weather_front')}), the comma-shaped tails of [lows](${W('Extratropical_cyclone')}) and convective clusters are added to the pattern; clear subtropics (the [horse latitudes](${W('Horse_latitudes')})) are subtracted. Cloud shows where the result passes a threshold set by the cover, per pixel, so a new cover shows on the next frame.`,
       ],
       [
         'Cloud-top lighting',
@@ -242,11 +233,11 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Storm life cycles',
-        'Tropical storms start westward, then curve toward a pole and back east. Midlatitude lows travel east. Each storm follows a seeded path. Its swirl fades gradually into nearby clouds as the storm dies. Compare these simplified paths with [NOAA’s tropical cyclone tracks](https://www.ncei.noaa.gov/products/international-best-track-archive).',
+        `Each storm slot follows a seeded schedule on the clock: a cluster of towers is born, winds up into spiral arms around a clear eye, travels along its track (tropical storms west then poleward, [lows](${W('Extratropical_cyclone')}) east) and fills in. As one dies another is born elsewhere. Each snapshot turns the cloud around a storm by the spin it has built up and carries its core along the track, so the cloud travels with it; a dying storm's swirl is faded out rather than unwound.`,
       ],
       [
         'Weather spells',
-        'The wind carries broad patches of building and clearing cloud. Where they meet, narrow ridges of cloud form fronts. Weather evolution controls how quickly cloud shapes change, skies clear and storms grow or fade. At 0× the wind can still carry and stretch clouds. Set both rates to 0× to freeze the clouds over the ground.',
+        `Two broad noise layers, sliding slowly through noise space and carried by the same wind, mark regions thousands of kilometres across that cloud over, peak and clear over several minutes. Building air merges into masses and towers; clearing air thins to streets and breaks up. Ridged cloud runs along the boundaries, like fronts. A seeded swing moves cover and storminess around the chosen values, which stay the average. All of it is keyed to the clock, so it stays a pure function of time.`,
       ],
     ],
   },

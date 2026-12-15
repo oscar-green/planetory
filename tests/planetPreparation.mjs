@@ -6,7 +6,6 @@ export async function checkPlanetPreparation({ browser, origin, artifacts }) {
   const failures = []
   for (const check of [
     'contextLossSolid',
-    'stormSeam',
     'contextLossGas',
     'contextLossDuringSceneCompile',
     'upload',

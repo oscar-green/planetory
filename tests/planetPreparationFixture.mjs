@@ -3,7 +3,6 @@ import { configurePlanetory, createPlanetSystem, newWorld } from 'planetory'
 import { AIR_TABLE_LENGTH, airOptics, airOpticsKey } from '../dist/surface/airTables.js'
 import { airTextureKeys } from '../dist/surface/airScattering.js'
 import { planetBodyKey } from '../dist/generator/body.js'
-import { snapshotFragment, STORM_SLOTS } from '../dist/surface/weatherSim.js'
 import { EMPTY_RING_TEXTURE } from '../dist/companions.js'
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -421,63 +420,5 @@ export async function airEdits() {
     maxLeases,
     failureKeptAir,
     released,
-  }
-}
-
-// Sample the actual weather shader across the edge of a fading storm.
-// Another storm underneath makes a discontinuity in the blend visible.
-export function stormSeam() {
-  const renderer = new THREE.WebGLRenderer()
-  const target = new THREE.WebGLRenderTarget(128, 1)
-  const storms = Array.from({ length: STORM_SLOTS }, () => new THREE.Vector4(0, 1, 0, 0))
-  const life = Array.from({ length: STORM_SLOTS }, () => new THREE.Vector4(0, 0.4, 0.4, 0))
-  const carry = Array.from({ length: 2 * STORM_SLOTS }, () => new THREE.Vector4())
-  storms[0].set(1, 0, 0, 0.15)
-  storms[1].set(Math.cos(0.65), Math.sin(0.65), 0, 0.16)
-  carry[0].w = 0.1
-  carry[1].w = 0.85
-  const material = new THREE.ShaderMaterial({
-    uniforms: { uStorms: { value: storms }, uStormCarry: { value: carry }, uStormLife: { value: life } },
-    vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: `
-      #define main bakeWeather
-      ${snapshotFragment}
-      #undef main
-      void main(){
-        float angle=gl_FragCoord.x/128.;
-        vec3 w=vec3(cos(angle),sin(angle),0.);
-        float weight=dissolving(w);
-        vec3 origin=mix(stormTrace(w,0,false),stormTrace(w,0,true),weight);
-        gl_FragColor=vec4(weight,0.5+origin.z,0.,1.);
-      }`,
-    depthTest: false,
-  })
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  const pixels = new Uint8Array(128 * 4)
-  try {
-    renderer.setRenderTarget(target)
-    renderer.render(quad, camera)
-    renderer.readRenderTargetPixels(target, 0, 0, 128, 1, pixels)
-    let jump = 0
-    for (let i = 4; i < pixels.length; i += 4) jump = Math.max(jump, Math.abs(pixels[i] - pixels[i - 4]))
-    const smoothEdge = pixels[0] < 40 && pixels.at(-4) > 200 && jump < 16
-    // Start the second storm's fade while the first is still dissolving.
-    carry[1].w = 1
-    renderer.render(quad, camera)
-    renderer.readRenderTargetPixels(target, 0, 0, 128, 1, pixels)
-    const before = pixels.slice()
-    carry[1].w = 0.99999
-    renderer.render(quad, camera)
-    renderer.readRenderTargetPixels(target, 0, 0, 128, 1, pixels)
-    let pop = 0
-    for (let i = 1; i < pixels.length; i += 4) pop = Math.max(pop, Math.abs(pixels[i] - before[i]))
-    return { passed: smoothEdge && pop < 3, jump, pop }
-  } finally {
-    quad.geometry.dispose()
-    material.dispose()
-    target.dispose()
-    renderer.dispose()
-    renderer.forceContextLoss()
   }
 }

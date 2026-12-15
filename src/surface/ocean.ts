@@ -34,17 +34,17 @@ Sea calmSea() { return Sea(vec3(1.0,0.0,0.0),vec2(0.02),0.0,0.0); }
 /** Wind speed (m/s), upwind direction and Cox-Munk slope variances for water at n. */
 Sea seaState(vec3 n, float footprint) {
   Sea sea;
+  // The weather's drifting frame, where the cyclones live (see clouds.ts).
+  vec3 w=vec3(n.x*uCloudDrift.x-n.z*uCloudDrift.y,n.y,n.x*uCloudDrift.y+n.z*uCloudDrift.x);
   vec3 east=vec3(n.z,0.0,-n.x);
   east=dot(east,east)>1e-8?normalize(east):vec3(1.0,0.0,0.0);
 #ifdef PLANET_WEATHER
-  vec3 w=n;
-  vec3 wind=seaWind(n);
+  vec3 wind=weatherWind(w);
+  wind=vec3(wind.x*uCloudDrift.x+wind.z*uCloudDrift.y,wind.y,-wind.x*uCloudDrift.y+wind.z*uCloudDrift.x);
   wind-=n*dot(wind,n);
   float speed=clamp(length(wind)*40.0,1.5,28.0);
   vec3 upwind=length(wind)>0.001?normalize(wind):east;
 #else
-  // The weather's drifting frame, where the cyclones live (see clouds.ts).
-  vec3 w=vec3(n.x*uSkyDrift.x-n.z*uSkyDrift.y,n.y,n.x*uSkyDrift.y+n.z*uSkyDrift.x);
   float lat=abs(n.y);
   // Doldrums, trades near 15 degrees, calm horse latitudes, westerlies near 48.
   float speed=1.5+5.0*exp(-pow((lat-0.27)/0.12,2.0))+7.5*exp(-pow((lat-0.74)/0.14,2.0));
@@ -63,7 +63,7 @@ Sea seaState(vec3 n, float footprint) {
       swirl=cross(cyclone.xyz,w);
     }
   }
-  swirl=vec3(swirl.x*uSkyDrift.x+swirl.z*uSkyDrift.y,swirl.y,-swirl.x*uSkyDrift.y+swirl.z*uSkyDrift.x);
+  swirl=vec3(swirl.x*uCloudDrift.x+swirl.z*uCloudDrift.y,swirl.y,-swirl.x*uCloudDrift.y+swirl.z*uCloudDrift.x);
   float gust=terrainNoise(w*4.0+uCloudSeed*0.5+uCloudEvolution*0.6);
   speed=speed*(0.2+1.6*gust*gust)+storm*16.0;
   vec3 upwind=normalize(mix(east,normalize(swirl+east*1e-4),smoothstep(0.0,0.4,storm)));
@@ -306,7 +306,7 @@ vec3 oceanLight(vec3 n, Sea sea, float sunDot, vec3 sunlight, float open, float 
   vec3 ray=reflect(-toViewer,n);
   float travel=cloudShellDistance(n,ray,CLOUD_TOP);
   float blur=log2(1.0+roughness*travel*4.0/WEATHER_TEXEL);
-  float reflected=weatherNear(normalize(n+ray*travel),blur);
+  float reflected=weatherNear(weatherFrame(normalize(n+ray*travel)),blur);
   float deck=smoothstep(0.0,0.22,reflected-cloudThreshold())*smoothstep(0.0,0.08,uClouds)*uCloudAmount;
   light+=uCloudTint*sunlight*deck*max(sunDot,0.0)*skyFresnel*open*lit*(1.0-cloud)*(1.0-uTar);
 #endif

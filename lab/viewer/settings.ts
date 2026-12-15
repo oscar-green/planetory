@@ -1,7 +1,6 @@
 import { identityOrientation, orientationText, readOrientation, type Orientation } from './orientation.js'
 import { solarDefaults, solarLimits, type Solar } from './solar.js'
 import {
-  appliesTo,
   COLOR_FIELDS,
   newWorld,
   NUMBER_FIELDS,
@@ -83,11 +82,6 @@ export function readSettings(search: string): Settings & { problem?: string } {
     } catch (error) {
       s.problem = error instanceof Error ? error.message : String(error)
     }
-  // Older Lab links used one playback multiplier for both weather clocks.
-  if (q.has('p.weatherSpeed') && !s.problem && appliesTo({ applies: 'solid' }, s.world.kind)) {
-    const speed = finite(q, 'p.weatherSpeed', 1, 0, 3)
-    s.world = { ...s.world, windSpeed: s.world.windSpeed ?? speed, weatherChange: s.world.weatherChange ?? Math.min(2, speed) }
-  }
   const view = q.get('view')
   if (view && Object.hasOwn(FRAMINGS, view)) s.view = view as Framing
   s.time = finite(q, 'time', 0, 0, 1e9)

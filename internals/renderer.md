@@ -127,17 +127,10 @@ Solid weather is simulated into a cube texture
 ([weatherSim.ts](../src/surface/weatherSim.ts)): a seeded,
 divergence-free wind of jets, eddies, cyclones and travelling lows advects a
 seeded pattern whose fronts, comma tails, convective clusters and clear
-subtropics are its sources and sinks. The [wind profile](cloud-circulation.md)
-is relative to the rotating surface. Wind speed advances the traces and storm
-tracks. Weather evolution advances cloud distortion, spells and storm life
-cycles. Editing a rate anchors both clocks to the current sky. The faster
-clock sets the spacing of snapshots. Close-up billows follow two short traces
-through the local wind. At 1× Wind speed each lasts six clock minutes, with a three-minute
-overlap. A dying storm fades both the cloud pattern and its fronts. Its
-influence tapers with distance so neighbouring storms have no hard boundary.
-The two clock readings and the planet's cloud seed determine the snapshots.
-All tiers use the same resolution. Snapshots ahead of need are drawn one
-cube face per frame. Preparation compiles weather and bakes
+subtropics are its sources and sinks. Each snapshot is a pure function of shared
+time and the planet's cloud seed, at one resolution on every tier, so late joins,
+quality changes and context restoration show the same sky; snapshots ahead of
+need are drawn one cube face per frame. Preparation compiles weather and bakes
 its initial faces in yielded slices before `ready` resolves;
 cancellation retains inputs until compilation settles. The surface reads cloud along the view
 ray at the cloud-top shell and casts its shadow along the sun ray. Medium

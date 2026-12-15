@@ -9,7 +9,7 @@ import { airOptics } from './surface/airTables.js'
 import { CYCLONE_SLOTS, cloudSeedOffset } from './surface/clouds.js'
 import { scalarPixels, DETAIL_NOISE_SIZE } from './surface/detailNoise.js'
 import { buildDrainage } from './surface/landMaps.js'
-import { EDDY_GAIN, weatherStorms, zonalDrift } from './surface/weatherSim.js'
+import { weatherStorms } from './surface/weatherSim.js'
 import { moonLayout, PLANET_MOON_SALT, PLANET_RING_SALT, ringLayout, seededRandom } from './companions.js'
 import { resolveWorld } from './resolve.js'
 import type { WorldDescription } from './world.js'
@@ -463,13 +463,15 @@ function latticeNoise(p: Direction) {
 }
 
 /** The weather simulation's whole wind (weatherSim.ts velocityFragment, storms included) on the CPU, at clock time 0. */
-function solidWind(storms: ReturnType<typeof weatherStorms>, cloudSeed: readonly [number, number, number]) {
+function solidWind(seed: number, storms: ReturnType<typeof weatherStorms>, cloudSeed: readonly [number, number, number]) {
   const stream = (w: Direction) =>
     latticeNoise([w[0] * 1.8 + cloudSeed[0] * 0.37, w[1] * 1.8 + cloudSeed[1] * 0.37, w[2] * 1.8 + cloudSeed[2] * 0.37]) +
     0.4 *
       latticeNoise([w[0] * 3.7 - cloudSeed[0] * 0.21 + 9.1, w[1] * 3.7 - cloudSeed[1] * 0.21 + 9.1, w[2] * 3.7 - cloudSeed[2] * 0.21 + 9.1])
+  const sq = (x: number) => x * x
   return (w: Direction): Direction => {
-    const jets = zonalDrift(w[1])
+    const x = Math.abs(w[1])
+    const jets = -0.22 * Math.exp(-sq(x / 0.28)) + 0.3 * Math.exp(-sq((x - 0.62) / 0.16)) - 0.12 * Math.exp(-sq((x - 0.93) / 0.07))
     const zonal = cross([0, 1, 0], w)
     const h = 0.02
     const g: Direction = [
@@ -478,11 +480,7 @@ function solidWind(storms: ReturnType<typeof weatherStorms>, cloudSeed: readonly
       (stream([w[0], w[1], w[2] + h]) - stream([w[0], w[1], w[2] - h])) / (2 * h),
     ]
     const curl = cross(w, g)
-    const v: [number, number, number] = [
-      zonal[0] * jets + curl[0] * EDDY_GAIN,
-      zonal[1] * jets + curl[1] * EDDY_GAIN,
-      zonal[2] * jets + curl[2] * EDDY_GAIN,
-    ]
+    const v: [number, number, number] = [zonal[0] * jets + curl[0] * 0.1, zonal[1] * jets + curl[1] * 0.1, zonal[2] * jets + curl[2] * 0.1]
     storms.centres.forEach((s, i) => {
       const radius = Math.abs(s[3])
       if (radius <= 0) return
@@ -626,7 +624,7 @@ function platesAndClimate(plan: TerrainPlan, sea: number, lap: (name: string) =>
   }
 }
 
-function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number): SolidBlueprint {
+function solidBlueprint(common: Common, body: PlanetDefinition, storminess: number, change: number): SolidBlueprint {
   const timings = common.timings
   let mark = performance.now()
   const lap = (name: string) => {
@@ -701,7 +699,7 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
   const lakes = traceContours({ width: FW, height: FH, channels: 1, data: lakeDepth }, 0.02, { minPoints: 4 })
   lap('rivers')
 
-  const weather = solidWeather(body, storminess)
+  const weather = solidWeather(body, storminess, change)
   lap('weather')
 
   return {
@@ -719,9 +717,9 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
 }
 
 /** A solid blueprint's weather at clock time 0: the storms, and the wind they and the jets make. */
-function solidWeather(body: PlanetDefinition, storminess: number): SolidBlueprint['weather'] {
-  const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess)
-  const wind = windGrid(solidWind(storms, cloudSeedOffset(body.clouds.seed)))
+function solidWeather(body: PlanetDefinition, storminess: number, change: number): SolidBlueprint['weather'] {
+  const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess, 0, [0, 0], change)
+  const wind = windGrid(solidWind(body.clouds.seed, storms, cloudSeedOffset(body.clouds.seed)))
   const stormList: BlueprintStorm[] = []
   storms.centres.forEach((s, i) => {
     if (s[3] === 0 || storms.strength[i] === 0) return
@@ -882,7 +880,7 @@ function starBlueprint(common: Common, body: StarBody, started: number): StarBlu
   return { ...common, body: 'star', color: body.color, intensity: body.intensity, corona: body.corona, rays: body.rays }
 }
 
-/** True when two resolved solid worlds share everything but their weather: cloud cover and storminess. */
+/** True when two resolved solid worlds share everything but their weather: cloud cover, storminess and changing weather. */
 function sameGround(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
   if (!('terrain' in a.body) || !('terrain' in b.body)) return false
   const ground = (body: PlanetDefinition) => JSON.stringify({ ...body, clouds: { ...body.clouds, coverage: 0 } })
@@ -891,7 +889,11 @@ function sameGround(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof res
 
 /** True when two resolved worlds build the same surface, weather and bands; only placement, sun, air or companions differ. */
 function sameSurface(a: ReturnType<typeof resolveWorld>, b: ReturnType<typeof resolveWorld>) {
-  return JSON.stringify(a.body) === JSON.stringify(b.body) && a.style.look.storminess === b.style.look.storminess
+  return (
+    JSON.stringify(a.body) === JSON.stringify(b.body) &&
+    a.style.look.storminess === b.style.look.storminess &&
+    a.style.look.weatherChange === b.style.look.weatherChange
+  )
 }
 
 /**
@@ -920,11 +922,13 @@ export function createBlueprint(input: WorldDescription, options: { reuse?: Blue
   // Only the weather differs: keep the surface and draw the storms and wind again.
   if (reuse?.body === 'solid' && !isGasBody(body) && sameGround(resolveWorld(reuse.world), resolved)) {
     const look = resolved.style.look
-    const blueprint = { ...reuse, ...common, weather: solidWeather(body, look.storminess) } as Blueprint
+    const blueprint = { ...reuse, ...common, weather: solidWeather(body, look.storminess, look.weatherChange) } as Blueprint
     blueprint.timings.total = Math.round(performance.now() - started)
     return blueprint
   }
-  const blueprint = isGasBody(body) ? gasBlueprint(common, body) : solidBlueprint(common, body, resolved.style.look.storminess)
+  const blueprint = isGasBody(body)
+    ? gasBlueprint(common, body)
+    : solidBlueprint(common, body, resolved.style.look.storminess, resolved.style.look.weatherChange)
   blueprint.timings.total = Math.round(performance.now() - started)
   return blueprint
 }
