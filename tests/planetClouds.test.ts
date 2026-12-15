@@ -30,23 +30,40 @@ test('wind relative to the ground changes direction with latitude and stays smal
   }
 })
 
-test('fine cloud detail travels with the wind and fades before either trace resets', () => {
-  for (const t of [-60, -30, 0, 30, 60, 7200]) {
+test('a moving edge keeps its texture over ten seconds of normal playback', () => {
+  // At 3x speed, compare the same parcel of air 30 clock seconds later.
+  // Independent octaves correlate only when their noise offsets still match.
+  for (let t = -360; t <= 360; t++) {
+    const start = detailFlow(t),
+      end = detailFlow(t + 30)
+    let retained = 0
+    for (const key of ['a', 'b'] as const) {
+      const [age, offset, weight] = start[key]
+      const [nextAge, nextOffset, nextWeight] = end[key]
+      if (offset !== nextOffset) continue
+      assert.ok(Math.abs(nextAge - age - 30 / CYCLE_SECONDS) < 1e-10)
+      retained += weight * nextWeight
+    }
+    assert.ok(retained > 0.9, `Only ${retained} of cloud detail retained at ${t}s`)
+  }
+})
+
+test('detail traces reset only when invisible and preserve contrast across clock wraps', () => {
+  let resets = 0
+  for (let t = -360; t <= 360; t++) {
     const before = detailFlow(t - 0.001),
       after = detailFlow(t + 0.001)
     for (const key of ['a', 'b'] as const) {
-      const [age, offset, weight] = before[key]
-      const [nextAge, nextOffset, nextWeight] = after[key]
-      if (offset !== nextOffset) assert.ok(weight < 1e-7 && nextWeight < 1e-7)
-      else {
-        assert.ok(weight > 0.999 && nextWeight > 0.999)
-        assert.ok(Math.abs(nextAge - age - 0.002 / CYCLE_SECONDS) < 1e-10)
+      const [, offset, weight] = before[key]
+      const [, nextOffset, nextWeight] = after[key]
+      if (offset !== nextOffset) {
+        resets++
+        assert.ok(weight < 1e-7 && nextWeight < 1e-7)
       }
     }
+    assert.ok(Math.abs(after.a[2] ** 2 + after.b[2] ** 2 - 1) < 1e-10)
   }
-  const { a, b } = detailFlow(12345)
-  assert.ok(Math.abs(a[2] ** 2 + b[2] ** 2 - 1) < 1e-10)
-  assert.notDeepEqual(detailFlow(12345), detailFlow(12345 + 60))
+  assert.ok(resets >= 2)
 })
 
 test('dust and legacy sky motion repeat deterministically and cross the clock wrap continuously', () => {

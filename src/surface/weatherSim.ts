@@ -23,8 +23,7 @@ import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
  * in, then reborn elsewhere. Their motion is not traced. Each snapshot turns the
  * pattern about every storm by the spin it has wound since the phase began and
  * carries the storm's core back along its track, which is exact for a lone
- * storm. A dead storm's swirl dissolves into the plain pattern rather than
- * unwinding.
+ * storm. A dead storm's swirl dissolves into the plain pattern.
  *
  * Weather spells ride on top. A broad seeded field, sliding through time, marks
  * regions where cloud builds, peaks and clears over several minutes while their
@@ -39,8 +38,9 @@ import { compileForTarget, preserveRenderTarget } from '../shaderPreparation.js'
 const SNAPSHOT_SECONDS = 10
 /** Seconds of shared time for one advection phase to age from 0 to 1. */
 export const CYCLE_SECONDS = 1800
-/** Small billows only travel for a minute before renewing, to limit stretch. */
-const DETAIL_SECONDS = 60
+/** Give the wind time to carry an edge before its replacement takes over.
+ * At 3x playback the two fine traces now trade places over a minute. */
+const DETAIL_SECONDS = 360
 const TRACE_STEPS = 8
 const VELOCITY_SIZE = 96
 /** Faces drawn per snapshot slot: the snapshot's six, then six of its small wind cube. */
@@ -64,8 +64,8 @@ const DISSOLVE = [0.75, 1.1] as const
 const SPIN_SECONDS = 400
 /** Lows spin and cloud less than tropical cyclones. */
 const LOW_STRENGTH = 0.6
-/** Seconds for the spell field to slide one noise cell: about one spell's build and clear. */
-const SPELL_SECONDS = 540
+/** Broad patches evolve slowly enough for the wind to move their fronts. */
+const SPELL_SECONDS = 2160
 /** How far the global swing moves effective cover and storminess, as a share of the authored value. */
 const SWING = 0.3
 
@@ -369,7 +369,7 @@ void main() {
 /** One snapshot: two advected phases of the seeded pattern plus the stationary
  * circulation, stored before the coverage threshold so the surface can cut
  * crisp edges at any magnification. */
-const snapshotFragment = /* glsl */ `
+export const snapshotFragment = /* glsl */ `
 ${surfaceNoiseLookup}
 ${faceDirection}
 ${storms}
@@ -407,21 +407,28 @@ vec3 rotateAbout(vec3 v, vec3 k, float angle) {
 }
 /** Back to where each storm's cloud was when the phase began: turned back by
  * the spin the storm has wound since, then carried back along its track with
- * its core. The exact trace of a lone storm, whatever its strength did. With
- * \`dying\` false, storms whose swirl is dissolving are left out. */
+ * its core. The two traces agree for live storms. The background trace sheds
+ * a fading storm first, then the foreground trace releases its last swirl. */
 vec3 stormTrace(vec3 w, int phase, bool dying) {
   for(int i=0;i<${STORM_SLOTS};i++) {
     vec4 storm=uStorms[i];
     float radius=abs(storm.w);
     float turns=phase==0?uStormLife[i].y:uStormLife[i].z;
     vec3 carry=uStormCarry[phase==0?i:i+${STORM_SLOTS}].xyz;
-    if(radius<=0.0||(!dying&&uStormCarry[i].w<1.0)) continue;
+    if(radius<=0.0) continue;
+    // A neighbouring storm can already be blending the two traces. Neither
+    // trace may switch abruptly when this storm starts or finishes fading.
+    float remaining=uStormCarry[i].w;
+    float strength=dying?smoothstep(0.0,0.25,remaining):smoothstep(0.75,1.0,remaining);
+    if(strength<=0.0) continue;
     float d2=2.0*max(0.0,1.0-dot(w,storm.xyz))/(radius*radius);
-    if(d2>20.0) continue;
-    w=rotateAbout(w,storm.xyz,-sign(storm.w)*stormSpin(d2)*turns);
-    // The core and its surroundings travel with the storm.
+    if(d2>=20.0) continue;
+    // Even a small step in the sample position can cut a line across a front.
+    // Bring both rotation and translation to zero before skipping the storm.
+    float influence=strength*(1.0-smoothstep(12.0,20.0,d2));
+    w=rotateAbout(w,storm.xyz,-sign(storm.w)*stormSpin(d2)*turns*influence);
     float travelled=length(carry);
-    if(travelled>0.0) w=rotateAbout(w,carry/travelled,travelled*exp(-d2*0.35));
+    if(travelled>0.0) w=rotateAbout(w,carry/travelled,travelled*exp(-d2*0.35)*influence);
   }
   return w;
 }
@@ -432,7 +439,10 @@ float dissolving(vec3 w) {
     vec4 storm=uStorms[i];
     float radius=abs(storm.w);
     if(radius<=0.0||uStormCarry[i].w>=1.0) continue;
-    if(2.0*max(0.0,1.0-dot(w,storm.xyz))/(radius*radius)<20.0) left=min(left,uStormCarry[i].w);
+    // The blend also affects neighbouring swirls. A hard radius here cuts
+    // through the other storm even when this storm's own wind is negligible.
+    float d2=2.0*max(0.0,1.0-dot(w,storm.xyz))/(radius*radius);
+    left=min(left,mix(uStormCarry[i].w,1.0,smoothstep(4.0,16.0,d2)));
   }
   return left;
 }
@@ -461,15 +471,19 @@ vec4 pattern(vec3 w, vec3 evolution) {
   float domes=smoothstep(0.3,0.85,terrainNoise(w*38.0+uCloudSeed*2.3+e));
   return vec4(streets,systems,pow(ridge,5.0),cluster*(0.25+0.75*domes));
 }
-/** One phase of the pattern at w, and where its cloud came from. Near a storm
- * whose swirl is dissolving, the swirled and plain patterns cross-fade, so the
- * swirl melts away instead of unwinding. */
-vec4 phasePattern(vec3 w, int phase, out vec3 from) {
+/** One phase of the pattern and its regional weather. Near a dying storm
+ * the swirled and plain patterns cross-fade. */
+vec4 phasePattern(vec3 w, int phase, float left, out float spell) {
   vec4 at=phase==0?uPhaseA:uPhaseB;
-  from=trace(stormTrace(w,phase,true),at.w);
+  vec3 from=trace(stormTrace(w,phase,true),at.w);
   vec4 swirled=pattern(from,at.xyz);
-  float left=uDissolving?dissolving(w):1.0;
-  return left<1.0?mix(pattern(trace(stormTrace(w,phase,false),at.w),at.xyz),swirled,left):swirled;
+  spell=uChange>0.0?spells(from):0.0;
+  if(left>=1.0) return swirled;
+  // Fade the broad weather and the fine pattern together. Otherwise a
+  // storm still bends the fronts until the instant its slot is reused.
+  vec3 plain=trace(stormTrace(w,phase,false),at.w);
+  if(uChange>0.0) spell=mix(spells(plain),spell,left);
+  return mix(pattern(plain,at.xyz),swirled,left);
 }
 /** Storm influence: spiral arms, thickening, a clear eye, the comma tail of a
  * cold front trailing equatorward and bending west, and the scattered towers
@@ -520,14 +534,15 @@ float zonal(float latitude) {
 }
 void main() {
   vec3 w=faceDirection();
-  vec3 wa=w,wb=w;
-  vec4 a=uWeights.x>0.0?phasePattern(w,0,wa):vec4(0.0);
-  vec4 b=uWeights.y>0.0?phasePattern(w,1,wb):vec4(0.0);
+  float left=uDissolving?dissolving(w):1.0;
+  float spellA=0.0,spellB=0.0;
+  vec4 a=uWeights.x>0.0?phasePattern(w,0,left,spellA):vec4(0.0);
+  vec4 b=uWeights.y>0.0?phasePattern(w,1,left,spellB):vec4(0.0);
   // Variance-preserving blend: contrast does not dip mid cross-fade.
   vec4 s=(a*uWeights.x+b*uWeights.y)/max(length(uWeights),1e-3);
   // Spells ride the wind too, so storms wind them in and jets shear their fronts.
   // Changing weather scales the spells; 0 is the steady pattern and skips their noise.
-  float spell=uChange>0.0?clamp((spells(wa)*uWeights.x+spells(wb)*uWeights.y)*uChange,-1.0,1.0):0.0;
+  float spell=clamp(dot(vec2(spellA,spellB),uWeights)*uChange,-1.0,1.0);
   float build=max(spell,0.0),clear=max(-spell,0.0);
   float towers;
   vec4 shapes=stormShapes(w,towers);

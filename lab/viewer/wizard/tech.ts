@@ -230,7 +230,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Flow-map cross-fade',
-        `To keep the wind from stretching clouds into long streaks, two [flow maps](${FLOW_MAP}) take turns fading into view. Fine edges and billows use the same local wind over shorter intervals.`,
+        `To keep the wind from stretching clouds into long streaks, two [flow maps](${FLOW_MAP}) take turns fading into view. The wind carries fine edges and billows for several minutes before fresh detail takes over.`,
       ],
       [
         'Sources and coverage',
@@ -242,7 +242,7 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Storm life cycles',
-        'Tropical storms start westward, then curve toward a pole and back east. Midlatitude lows travel east. Each storm follows a seeded path as it forms, winds up and fades. Compare these simplified paths with [NOAA’s tropical cyclone tracks](https://www.ncei.noaa.gov/products/international-best-track-archive).',
+        'Tropical storms start westward, then curve toward a pole and back east. Midlatitude lows travel east. Each storm follows a seeded path. Its swirl fades gradually into nearby clouds as the storm dies. Compare these simplified paths with [NOAA’s tropical cyclone tracks](https://www.ncei.noaa.gov/products/international-best-track-archive).',
       ],
       [
         'Weather spells',

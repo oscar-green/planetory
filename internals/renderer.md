@@ -129,8 +129,10 @@ divergence-free wind of jets, eddies, cyclones and travelling lows advects a
 seeded pattern whose fronts, comma tails, convective clusters and clear
 subtropics are its sources and sinks. The [wind profile](cloud-circulation.md)
 is relative to the rotating surface. Close-up billows follow two short traces
-through the local wind, fading between them every half minute. Each snapshot is a pure function of shared
-time and the planet's cloud seed, at one resolution on every tier, so late joins,
+through the local wind. Each lasts six clock minutes, with a three-minute
+overlap. A dying storm fades both the cloud pattern and its fronts. Its
+influence tapers with distance so neighbouring storms have no hard boundary.
+Each snapshot is a pure function of shared time and the planet's cloud seed, at one resolution on every tier, so late joins,
 quality changes and context restoration show the same sky; snapshots ahead of
 need are drawn one cube face per frame. Preparation compiles weather and bakes
 its initial faces in yielded slices before `ready` resolves;
