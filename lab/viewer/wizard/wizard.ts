@@ -252,7 +252,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     'aria-label': 'All layers',
     title: 'Every layer as a stack of map sheets',
   })
-  const skipButton = button('Skip to lab', 'next', () => leave(), {
+  const skipButton = button('Skip to lab', 'next', () => leave('skip'), {
     class: 'wz-skip',
     'aria-label': 'Skip to lab',
     title: 'Open this world in the lab now',
@@ -908,6 +908,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
   }
   function enter(previous?: ReturnType<typeof mode>, left?: StepId) {
     if (styleDialog.open) styleDialog.close()
+    if (address) root.dataset.step = address.step
     const leftStarted = stepStarted
     stepStarted = performance.now()
     renderHits()
@@ -985,13 +986,14 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       if (fold) stepStarted = now - DRAW_IN_MS
     }
   }
-  function leave() {
-    if (!address) return
+  function leave(outcome: 'complete' | 'skip') {
+    if (!isOpen || !address || (outcome === 'complete' && !reveal?.left)) return
     const world = address.world
     // After the reveal the editor replaces it in history, so Back returns to All layers, not to another curl.
     const replace = address.step === 'reveal'
     reveal = undefined
     editor.open(world, replace)
+    window.dispatchEvent(new CustomEvent('ogre-action', { detail: outcome }))
   }
 
   /* --------------------------------------------------------------- card --- */
@@ -1981,7 +1983,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
     if (ready && !reveal.left) {
       reveal.left = true
       root.classList.add('leaving')
-      setTimeout(() => leave(), still() ? 0 : FADE_MS)
+      setTimeout(() => leave('complete'), still() ? 0 : FADE_MS)
     }
     return !ready
   }
@@ -2063,6 +2065,7 @@ export function createWizard(root: HTMLElement, editor: EditorBridge) {
       reveal = undefined
       root.hidden = true
       root.classList.remove('leaving')
+      delete root.dataset.step
       delete document.body.dataset.wizard
       if (raf) cancelAnimationFrame(raf)
       raf = 0

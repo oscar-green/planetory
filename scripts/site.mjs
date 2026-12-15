@@ -59,6 +59,12 @@ export async function buildSite() {
   const { markdownFiles } = await import('./docs.mjs')
   await buildLab()
   await buildDocs('docs')
+  if (process.env.OGRE_STATS === '1') {
+    for (const file of ['site/index.html', 'site/lab/planet-viewer.html']) {
+      const html = await readFile(file, 'utf8')
+      await writeFile(file, html.replace('</head>', '<script defer src="/_ogre/measure.js"></script></head>'))
+    }
+  }
   // Only files linked by the guide are copied for on-demand source reading.
   const md = await createMarkdownRenderer(process.cwd())
   for (const file of markdownFiles()) {
