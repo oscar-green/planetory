@@ -100,7 +100,7 @@ test('gas without float targets uploads the original weather and a complete filt
   }
 })
 
-test('gas shader source stays identical while low quality selects its reduced detail', () => {
+test('gas shaders share source and enable fine storm and band detail on High and Max', () => {
   const shaders: { source: string; defines: unknown }[] = []
   try {
     for (const tier of ['low', 'medium', 'high', 'max'] as const) {
@@ -123,8 +123,8 @@ test('gas shader source stays identical while low quality selects its reduced de
   assert.equal(shaders[0].source, shaders[1].source)
   assert.deepEqual(shaders[0].defines, { GAS_FLOW_LOW: 1, GAS_SIM_FAR: 1 })
   assert.deepEqual(shaders[1].defines, {})
-  assert.deepEqual(shaders[1], shaders[2])
-  assert.deepEqual(shaders[3], { source: shaders[2].source, defines: { PLANET_MAX: 1 } })
+  assert.deepEqual(shaders[2], { source: shaders[1].source, defines: { GAS_FINE_DETAIL: 1 } })
+  assert.deepEqual(shaders[3], { source: shaders[1].source, defines: { GAS_FINE_DETAIL: 1, PLANET_MAX: 1 } })
 })
 
 test('solid and gas detail join staged uploads with the shared lattice without changing canonical buffers', () => {

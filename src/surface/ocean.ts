@@ -151,12 +151,17 @@ vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Se
   float sand=clamp(0.35+broad*0.8+(terrainNoise(n*23.0-uCloudSeed*0.4)-0.5)*0.7,0.0,1.0)*(1.0-cold*0.7);
   vec3 floorColour=mix(mix(uOcean*0.9,vec3(0.06,0.12,0.08)*bright*2.0,0.4),mix(uOcean*1.5,PLANET_SHALLOWS*bright*1.9,0.55),sand)*(1.0+bars*0.25);
   water=mix(water,floorColour,seen*0.85);
-#ifdef PLANET_MAX
+#if PLANET_DETAIL_LAYERS >= 2
   // Warm, clear shelves collect pale banks with darker channels cut
   // through them. Only the bottom colour varies, never the waterline.
   float shelf=clarity*broad*(1.0-smoothstep(0.008,0.048,below));
   if(shelf>0.0) {
+#ifdef PLANET_MAX
     float shoal=latticeFbm(n+uCloudSeed*0.13,77.0,6,0.63,footprint);
+#else
+    // Reuse the sand ripples and currents already sampled for the water.
+    float shoal=(bars+sea.eddy)*0.55;
+#endif
     float channel=abs(shoal+sea.eddy*0.42);
     float bank=smoothstep(0.045,0.38,channel+bars*0.35);
     float sandbar=exp(-abs(below-0.012+shoal*0.011)*85.0/muv);
@@ -268,7 +273,7 @@ vec3 oceanLight(vec3 n, Sea sea, float sunDot, vec3 sunlight, float open, float 
   // Open water reflects the sky, more strongly toward the limb, tinted by the air.
   float roughness=sqrt(sea.mss.x+sea.mss.y);
   float skyFresnel=0.02+0.98*pow(1.0-muv,5.0)/(1.0+roughness*6.0);
-#if defined(PLANET_MAX) && defined(PLANET_CLOUD_LIGHT)
+#if PLANET_DETAIL_LAYERS >= 3 && defined(PLANET_CLOUD_LIGHT)
   // Mirror the cloud deck on open water. A wind-roughened surface sees a
   // wider cone of sky, blurred further along a grazing reflection.
   vec3 ray=reflect(-toViewer,n);

@@ -2,18 +2,18 @@
 
 Pass `quality: 'low'`, `'medium'`, `'high'` or `'max'` to `createPlanetSystem`. The default is `'medium'`.
 
-- Low: no bloom, river lines, terrain shadows, fine gas streaks or extra gas detail close up.
-- Medium: adds those, with more detail and a denser sky.
-- High: more detail again, and a picture that sharpens to the screen's full resolution over a few frames. The sky costs about twice the GPU time of medium.
+- Low skips bloom, river lines, terrain shadows, fine gas streaks and extra gas detail close up.
+- Medium adds those effects, a denser sky, sharper cloud tops and turquoise sandbanks in warm shallows.
+- High adds cloud reflections on open water and more precise lighting on cloud crests. Gas giants gain sunlit cloud bands and finer strands in storms. The picture sharpens to full screen resolution over a few frames. The sky costs about twice the GPU time of Medium.
 - Max draws every pixel of the drawing buffer on every frame. It trades frame rate and GPU memory for detail. Use it for stills, close-ups and visual comparisons.
 
 All four levels use the same geography and weather simulation. The planet seed, coasts, river network and storm tracks stay fixed.
 
 ## What Max adds
 
-On solid worlds, Max traces the view and sunlight through clouds. Look for shadows between cloud towers, reflections on open water and city lights illuminating clouds from below. Mountains cast shadows along the sun’s direction. Zoom in to see finer ridges, forest canopy and sandbanks in warm shallows. Auroras use three times as many samples across both the disc and the limb.
+On solid worlds, Max traces the view and sunlight through clouds. Look for shadows between cloud towers and city lights illuminating clouds from below. Mountains cast shadows along the sun’s direction. Zoom in to see finer ridges, forest canopy and more intricate channels between sandbanks. Auroras use three times as many samples across both the disc and the limb.
 
-Gas giants use a colour map up to 4096 × 2048, finer filaments in the jets and storms, and directional light on the cloud bands.
+Gas giants use a colour map up to 4096 × 2048 and show finer filaments in the jets.
 
 Compare [High](../lab/planet-viewer.html?kind=continents&seed=7&zoom=1.2&play=0) and [Max](../lab/planet-viewer.html?kind=continents&seed=7&zoom=1.2&play=0&quality=max) with the clock paused. Try [a giant storm](../lab/planet-viewer.html?kind=giant&seed=7&zoom=1.2&play=0&quality=max) or [the night side](../lab/planet-viewer.html?kind=continents&seed=8&style=lit&view=night&aurora=1&zoom=1.2&play=0&quality=max).
 

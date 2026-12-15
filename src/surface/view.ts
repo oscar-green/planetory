@@ -168,6 +168,7 @@ export function createSurfaceView(
     defines: gas
       ? {
           ...(max ? { PLANET_MAX: 1 } : {}),
+          ...(tier === 'high' || max ? { GAS_FINE_DETAIL: 1 } : {}),
           ...(flow && tier === 'low' ? { GAS_FLOW_LOW: 1 } : {}),
           // Cosmetic: low keeps the one colour fetch when magnified.
           ...(tier === 'low' ? { GAS_SIM_FAR: 1 } : {}),

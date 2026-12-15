@@ -231,7 +231,7 @@ uniform vec4 uGasSimLive; // sub-step, young weight, young map is the identity, 
 ${jets}
 ${equirect}
 ${sharp ? `uniform highp sampler2D uOrigin, uGasSimFrozen;\n${simMapCubic}\n${simLook()}` : ''}
-#ifdef PLANET_MAX
+#ifdef GAS_FINE_DETAIL
 // Treat bright plumes as raised decks. A central difference along the
 // projected sunlight picks out their lit and shaded edges as the bands turn.
 float gasDeckLight(vec3 n, float footprint) {
@@ -288,7 +288,7 @@ vec3 gasSimAlbedo(vec3 n) {
   #endif`
       : ''
   }
-#ifdef PLANET_MAX
+#ifdef GAS_FINE_DETAIL
   albedo*=gasDeckLight(m,max(length(dFdx(n)),length(dFdy(n))));
 #endif
   return albedo;

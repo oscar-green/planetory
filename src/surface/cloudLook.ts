@@ -238,18 +238,17 @@ export const cloudLookShading = () => /* glsl */ `
   float topReach=0.12;
   vec3 cloudNormal=n;
 #if PLANET_DETAIL_LAYERS >= 2
-  // Tops: a smooth height field, its slope taken from three texture reads a
-  // fixed distance apart on the sphere rather than from 2x2 pixel blocks, which
-  // print a dot grid into steep storm cores. Tops the sun is below get no
-  // direct light, so they skip it.
+  // Sample the height field on the sphere to avoid a 2x2 grid in steep storm
+  // cores. Medium shares the centre sample between axes. High and Max sample
+  // both sides of each axis to keep narrow cloud crests evenly lit.
   if(cloudSunDot>-topReach) {
   vec3 topEast=normalize(cross(abs(cloudN.y)<0.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0),cloudN)),topNorth=cross(cloudN,topEast);
-#ifdef PLANET_MAX
+#if PLANET_DETAIL_LAYERS >= 3
   float topLod=cloudLod+0.35,topStep=WEATHER_TEXEL*exp2(topLod)*0.65;
   vec2 topSlope=vec2(cloudTop(normalize(cloudN+topEast*topStep),topLod,cloudLiftHere)-cloudTop(normalize(cloudN-topEast*topStep),topLod,cloudLiftHere),
                      cloudTop(normalize(cloudN+topNorth*topStep),topLod,cloudLiftHere)-cloudTop(normalize(cloudN-topNorth*topStep),topLod,cloudLiftHere))/(2.0*topStep);
 #else
-  float topLod=cloudLod+1.5,topStep=WEATHER_TEXEL*exp2(topLod);
+  float topLod=cloudLod+0.5,topStep=WEATHER_TEXEL*exp2(topLod)*0.7;
   float top=cloudTop(cloudN,topLod,cloudLiftHere);
   vec2 topSlope=vec2(cloudTop(normalize(cloudN+topEast*topStep),topLod,cloudLiftHere)-top,
                      cloudTop(normalize(cloudN+topNorth*topStep),topLod,cloudLiftHere)-top)/topStep;
