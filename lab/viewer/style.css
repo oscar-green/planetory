@@ -937,6 +937,44 @@ input[type='color']::-moz-color-swatch {
 .transport .tool.selected {
   color: var(--accent);
 }
+.menu.solar {
+  width: min(250px, 100vw - 16px);
+  max-width: none;
+  padding: 14px;
+  gap: 8px;
+}
+.solar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
+}
+.solar-row input[type='number'] {
+  width: 82px;
+  margin-left: auto;
+}
+.solar-row span {
+  width: 30px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.solar-row:has(:disabled) {
+  color: var(--faint);
+}
+.solar .help {
+  margin: 0;
+  color: var(--muted);
+}
+.solar-seek {
+  display: flex;
+  gap: 6px;
+}
+.solar-seek button {
+  flex: 1;
+  justify-content: center;
+  background: var(--raised);
+}
 .transport .control {
   position: relative;
   display: flex;
@@ -1145,6 +1183,15 @@ dialog .row {
   }
   .transport .speed {
     flex: 1;
+  }
+  @media (max-width: 380px) {
+    .transport,
+    .transport .speed {
+      gap: 4px;
+    }
+    .transport .divider {
+      display: none;
+    }
   }
   .speed .track {
     flex: 1;

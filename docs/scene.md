@@ -212,6 +212,14 @@ system.planet.layers.enable(hostOccluderLayer)
 for (const moon of system.moons) moon.layers.enable(hostOccluderLayer)
 ```
 
+## Preview sunrise and seasons in the Lab
+
+[Open a planet with surface tracking on](../lab/planet-viewer.html?kind=continents&seed=1&follow=1&orbit=1&play=0). Drag the place you want to watch to the centre. Open **Sun and seasons** beside the speed slider, choose **Sunrise** or **Sunset**, then press **Play**. Both shortcuts turn on **Follow surface** so the same place stays in view.
+
+**Orbit the sun** moves the light around the planet once per year. **Axis tilt** controls how far the light shifts between hemispheres. Near a pole, the sun can stay above or below the horizon all day.
+
+With either switch on, **Day length** sets the mean solar day in clock seconds and overrides **Spin speed** in the preview. **Year length** counts those days. At 3× speed the defaults give a 20-second day and a four-minute year. Pause and copy the link to share the exact view. Exporting the world keeps its original spin and light settings.
+
 ## Start at a clock time
 
 `initialTime` is the clock time, in seconds, of the first frame you will show. It defaults to 0 and may be negative. `ready` prepares weather for that time. Pick the time the planet appears, not the time you start building it.
