@@ -2,8 +2,8 @@ import { seedFor } from '../generator/noise.js'
 
 const WEATHER_PERIOD_SECONDS = 7200
 
-/** Cosmetic weather only. Shared time keeps it continuous across joins and quality changes. */
-export function cloudMotion(time: number) {
+/** Dust and the legacy development shader only. Simulated clouds travel in the wind field. */
+export function skyMotion(time: number) {
   const phase = ((time % WEATHER_PERIOD_SECONDS) / WEATHER_PERIOD_SECONDS) * Math.PI * 2
   return {
     drift: [Math.cos(phase * 3), Math.sin(phase * 3)] as const,
@@ -52,7 +52,7 @@ export const cloudFineDetail = /* glsl */ `
  * along the wind and a few seeded cyclones twisting the field into spirals. */
 export const cloudSampling = /* glsl */ `
 uniform float uClouds;
-uniform vec2 uCloudDrift;
+uniform vec2 uSkyDrift;
 uniform vec3 uCloudSeed, uCloudEvolution;
 uniform vec4 uCyclones[${CYCLONE_SLOTS}];
 float cloudDetail(vec3 p, float frequency, float footprint) {
@@ -68,8 +68,8 @@ float cloudsAt(vec3 n) {
   if(uClouds<=0.0) return 0.0;
   // Rotate weather around the planet independently of the ground. Working in
   // three dimensions avoids UV seams and stretched pixels at either pole.
-  vec3 wind=vec3(n.x*uCloudDrift.x-n.z*uCloudDrift.y,n.y,
-                 n.x*uCloudDrift.y+n.z*uCloudDrift.x);
+  vec3 wind=vec3(n.x*uSkyDrift.x-n.z*uSkyDrift.y,n.y,
+                 n.x*uSkyDrift.y+n.z*uSkyDrift.x);
   // Cyclones wind the field into spiral arms that tighten toward a clear eye.
   // A modest twist curls the field; explicit log-spiral arms give the bands.
   float storm=0.0,eye=0.0,arms=0.0;

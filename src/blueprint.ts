@@ -9,7 +9,7 @@ import { airOptics } from './surface/airTables.js'
 import { CYCLONE_SLOTS, cloudSeedOffset } from './surface/clouds.js'
 import { scalarPixels, DETAIL_NOISE_SIZE } from './surface/detailNoise.js'
 import { buildDrainage } from './surface/landMaps.js'
-import { weatherStorms } from './surface/weatherSim.js'
+import { EDDY_GAIN, weatherStorms, zonalDrift } from './surface/weatherSim.js'
 import { moonLayout, PLANET_MOON_SALT, PLANET_RING_SALT, ringLayout, seededRandom } from './companions.js'
 import { resolveWorld } from './resolve.js'
 import type { WorldDescription } from './world.js'
@@ -463,15 +463,13 @@ function latticeNoise(p: Direction) {
 }
 
 /** The weather simulation's whole wind (weatherSim.ts velocityFragment, storms included) on the CPU, at clock time 0. */
-function solidWind(seed: number, storms: ReturnType<typeof weatherStorms>, cloudSeed: readonly [number, number, number]) {
+function solidWind(storms: ReturnType<typeof weatherStorms>, cloudSeed: readonly [number, number, number]) {
   const stream = (w: Direction) =>
     latticeNoise([w[0] * 1.8 + cloudSeed[0] * 0.37, w[1] * 1.8 + cloudSeed[1] * 0.37, w[2] * 1.8 + cloudSeed[2] * 0.37]) +
     0.4 *
       latticeNoise([w[0] * 3.7 - cloudSeed[0] * 0.21 + 9.1, w[1] * 3.7 - cloudSeed[1] * 0.21 + 9.1, w[2] * 3.7 - cloudSeed[2] * 0.21 + 9.1])
-  const sq = (x: number) => x * x
   return (w: Direction): Direction => {
-    const x = Math.abs(w[1])
-    const jets = -0.22 * Math.exp(-sq(x / 0.28)) + 0.3 * Math.exp(-sq((x - 0.62) / 0.16)) - 0.12 * Math.exp(-sq((x - 0.93) / 0.07))
+    const jets = zonalDrift(w[1])
     const zonal = cross([0, 1, 0], w)
     const h = 0.02
     const g: Direction = [
@@ -480,7 +478,11 @@ function solidWind(seed: number, storms: ReturnType<typeof weatherStorms>, cloud
       (stream([w[0], w[1], w[2] + h]) - stream([w[0], w[1], w[2] - h])) / (2 * h),
     ]
     const curl = cross(w, g)
-    const v: [number, number, number] = [zonal[0] * jets + curl[0] * 0.1, zonal[1] * jets + curl[1] * 0.1, zonal[2] * jets + curl[2] * 0.1]
+    const v: [number, number, number] = [
+      zonal[0] * jets + curl[0] * EDDY_GAIN,
+      zonal[1] * jets + curl[1] * EDDY_GAIN,
+      zonal[2] * jets + curl[2] * EDDY_GAIN,
+    ]
     storms.centres.forEach((s, i) => {
       const radius = Math.abs(s[3])
       if (radius <= 0) return
@@ -719,7 +721,7 @@ function solidBlueprint(common: Common, body: PlanetDefinition, storminess: numb
 /** A solid blueprint's weather at clock time 0: the storms, and the wind they and the jets make. */
 function solidWeather(body: PlanetDefinition, storminess: number, change: number): SolidBlueprint['weather'] {
   const storms = weatherStorms(body.clouds.seed, body.clouds.coverage, storminess, 0, [0, 0], change)
-  const wind = windGrid(solidWind(body.clouds.seed, storms, cloudSeedOffset(body.clouds.seed)))
+  const wind = windGrid(solidWind(storms, cloudSeedOffset(body.clouds.seed)))
   const stormList: BlueprintStorm[] = []
   storms.centres.forEach((s, i) => {
     if (s[3] === 0 || storms.strength[i] === 0) return
