@@ -158,6 +158,43 @@ vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Se
     float sandbar=exp(-abs(below-0.012+shoal*0.011)*85.0/muv);
     vec3 turquoise=mix(uOcean,PLANET_SHALLOWS*bright*2.0,0.76);
     water=mix(water,turquoise,shelf*sandbar*(0.14+bank*0.74));
+    // Offshore carbonate rim. Gaps in the crest continue into the lagoon.
+    float habitat=shelf*resolved*(1.0-uTar)*smoothstep(0.7,0.9,uWarmth)*(1.0-cold)
+      *(1.0-smoothstep(0.03,0.24,fed+silt))*smoothstep(0.002,0.010,below);
+    if(habitat>0.0) {
+      float shoals=terrainNoise(n*84.0+uCloudSeed*0.31)-0.5;
+      float fineReef=forgeOctaveFade(1580.0,footprint);
+      float rubble=fineReef>0.0?(terrainNoise(FORGE_TURN*n*1580.0-uCloudSeed*0.19+bars*1.65)-0.5)*fineReef:0.0;
+      float edge=below*48.0-0.90+shoals*0.90+sea.eddy*0.29+bars*0.33+rubble*0.136;
+      float growth=smoothstep(-0.21,0.14,bars+rubble*0.40+shoals*0.36);
+      float crest=1.0-smoothstep(0.01,0.111+footprint*80.0,abs(edge));
+      float lagoon=1.0-smoothstep(0.05,0.46,abs(edge+0.20));
+      vec3 coral=mix(turquoise*1.52,vec3(0.50,0.78,0.56)*bright*3.1,0.66);
+      water=mix(water,uOcean*vec3(0.19,0.36,0.56),habitat*lagoon*(1.0-growth)*0.84);
+      water=mix(water,turquoise*1.26,habitat*lagoon*growth*0.60);
+      water=mix(water,coral,habitat*growth*crest*(0.77+0.45*rubble));
+    }
+  }
+  // Follow the baked river plume back through small eddies. Each step
+  // bends the flow along a contour on the sphere and caps the travel.
+  float estuary=resolved*young*smoothstep(0.048,0.13,fed)*(1.0-cold)*(1.0-uTar);
+  if(estuary>0.0) {
+    vec3 tide=n;
+    float frequency=180.0;
+    for(int k=0;k<4;k++) {
+      vec3 flow=cross(tide,noised(tide*frequency+uCloudSeed*0.19+float(k)*13.2).yzw);
+      tide=normalize(tide+flow*(0.33/frequency)*inversesqrt(1.0+dot(flow,flow)*0.46));
+      frequency*=0.54;
+    }
+    // The broad plume above is cubic. One bilinear tap suffices for the streaks.
+    vec4 carried=landLightTile(sphereUv(tide),3.0);
+    float load=carried.r*carried.r;
+    float bands=latticeFbm(tide+uCloudSeed*0.3,70.0,3,0.55,footprint*3.0,1.86)+0.25*sea.eddy;
+    float muddy=smoothstep(0.045,0.49,load*(1.0+bands))*(1.0-smoothstep(0.03,0.3,carried.b));
+    float brackish=smoothstep(0.006,0.16,load)*(1.0-smoothstep(0.08,0.55,load));
+    water=mix(water,PLANET_SHALLOWS*bright*1.35,estuary*brackish*clamp(0.11+bands*0.27,0.0,1.0));
+    sediment*=mix(vec3(1.0),vec3(0.94,1.08,1.32)*(0.98+bands*0.58),estuary);
+    silt=mix(silt,muddy,estuary*0.68);
   }
 #endif
   water=mix(water,sediment,min(silt,1.0)*0.6*(1.0-cold*0.4));

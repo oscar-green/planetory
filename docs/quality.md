@@ -3,7 +3,7 @@
 Pass `quality: 'low'`, `'medium'` or `'high'` to `createPlanetSystem`. The default is `'medium'`.
 
 - Low skips bloom, river lines, terrain shadows, fine gas streaks and extra gas detail close up.
-- Medium adds those effects, a denser sky, sharper cloud tops and turquoise sandbanks in warm shallows.
+- Medium adds those effects, a denser sky and sharper cloud tops. Zoom in to see sandbars in wide rivers, sediment curling out to sea and broken reefs in warm, clear shallows.
 - High adds cloud reflections on open water and more precise lighting on cloud crests. Gas giants gain sunlit cloud bands and finer strands in storms. The picture sharpens to full screen resolution over a few frames. The sky costs about twice the GPU time of Medium.
 
 All three settings use the same geography and weather simulation. The planet seed, coasts, river network and storm tracks stay fixed.

@@ -158,8 +158,8 @@ const SOLID: Partial<Record<StepId, Tech>> = {
         `Where seas glow at night ([bioluminescence](${W('Bioluminescence')})), the flow accumulation gives the runoff each river mouth delivers. Parcels of that water are traced out to sea: they fan out and turn along the coast, to the right in the north and the left in the south, as real [river plumes](${W('River_plume')}) do under the [Coriolis force](${W('Coriolis_force')}). The glow is baked where they pass, and filaments along the ocean’s eddies are drawn inside it.`,
       ],
       [
-        'Sandbanks',
-        'On Medium and High, the shader uses sand ripples and swirling currents to draw pale banks and darker channels across shallow shelves. They show through most clearly in warm water away from silty river mouths.',
+        'Sandbars and reefs',
+        'On Medium and High, wide rivers split around sandbars and spread out near sea level. Eddies curl the sediment into streaks as it mixes with seawater. In warm, clear shallows, broken reefs follow the depth of the seabed. Dark channels cut through the reefs into turquoise lagoons.',
       ],
       [
         'Sun glint (Cox and Munk, 1954)',

@@ -42,7 +42,7 @@ export const PLANET_FEATURES: readonly Readonly<{ id: PlanetFeature; group: stri
     id: 'orbitsea',
     group: 'Water',
     label: 'Seas as seen from orbit',
-    description: 'Shallow shelves, river plumes and blooms, with sandbanks on Medium and High. Requires living oceans.',
+    description: 'Shallow shelves, river plumes and blooms, with sandbanks and reefs on Medium and High. Requires living oceans.',
   },
   { id: 'air', group: 'Air', label: 'Scattering atmosphere', description: 'Prepared air light, twilight and a soft limb.' },
   { id: 'limbfix', group: 'Air', label: 'Smooth planet edge', description: 'Fades unresolved relief near the limb.' },

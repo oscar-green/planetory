@@ -185,7 +185,12 @@ plumes follow the baked river plumes along the coast and turn green as they
 age, blooms grow only where nutrients are, and the tile's fourth channel holds
 shelf breadth, so bright sand banks spread over broad shelves and steep coasts
 drop off within a texel. Medium and High reuse sand ripples and eddies to
-shade channels between banks. High samples the weather along the reflected
+shade channels between banks. In warm, clear water, a broken reef follows
+a depth contour. Gaps in its crest carry darker water into the lagoon.
+Near river mouths, the shader samples the same plume again at a point
+displaced by four small eddies. It blends the resulting sediment streaks
+back into the original plume as the view pulls away.
+High samples the weather along the reflected
 view ray, with roughness and distance setting the blur. The bottom shows through shallow water by depth along
 the view path; less light leaves the water toward the limb, where the sky's
 reflection takes over. Lakes are depth-shaded the same way. The earlier eddy
@@ -208,7 +213,10 @@ cold worlds frozen channels and lakes buried under snow, tar worlds tar in their
 channels. A seeded resistance per cell breaks up regular steps across filled
 basins. Downhill paths favour softer beds and cannot cross an existing diagonal.
 On medium and high, resolved channels shade banks, sediment and deeper water
-from the same distance to the edge. Rivers fade to their mean cover at a distance.
+from the same distance to the edge. Width varies along the mapped centreline
+and increases near sea level. A sandbar can split a wide channel when both
+sides are visible. Colour, glint and night glow share the resulting coverage.
+Rivers fade to their mean cover at a distance.
 Gullies are carved down the slope of the same carved height, strongest on
 rugged ranges, faint on plains and absent under ice sheets and dune seas; their
 scale varies by region and they fade before a stripe would be under a few pixels.

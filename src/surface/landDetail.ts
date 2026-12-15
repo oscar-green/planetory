@@ -413,10 +413,6 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   float lineWeight=0.0;
   vec3 lines=vec3(0.0);
 #endif
-  // Far away, rivers fade to their precomputed mean coverage instead of sparkling.
-  float river=mix(min(waterMap.a,0.6),lines.x,lineWeight);
-  // Ice sheets bury small rivers; big ones show as frozen channels.
-  river*=1.0-smoothstep(0.55,0.95,frozen)*(1.0-lines.y*0.6);
   // Valley floors collect moisture: greener corridors, and on wet land darker marsh.
   float moist=waterMap.g*(1.0-frozen)*(1.0-uTar);
   float marsh=smoothstep(0.35,0.8,waterMap.g)*smoothstep(0.04,0.008,altitude)*(1.0-dry)*(1.0-frozen)*(1.0-uTar);
@@ -443,19 +439,39 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
   float radius=riverHalfWidth(lines.y);
   float resolved=smoothstep(0.6,2.4,radius*pxPerCell)*(1.0-frozen)*(1.0-uTar)*(1.0-lake);
   if(resolved>0.0 && bank.z<0.32) {
+    // Vary the width about the same centreline. Let the last stretch
+    // spread out at sea level, keeping the banks inside the search area.
     float bar=terrainNoise(n*440.0+uCloudSeed);
-    float slope=1.0-smoothstep(0.0,0.10+0.19*lines.y,abs(bank.z));
+    float grain=(terrainNoise(n*1030.0+7.3)-0.5)*forgeOctaveFade(1030.0,footprint);
+    float flow=resolved*(1.0-dry);
+    float mouth=1.0-smoothstep(0.0,0.035,altitude);
+    float width=radius+flow*min(0.14,radius*(0.56*(bar-0.5)+0.34*grain+mouth*0.48));
+    float centre=bank.z+radius,edge=centre-width;
+    float aa=0.85/pxPerCell;
+    lines.x=mix(lines.x,1.0-smoothstep(-aa,aa,edge),flow);
+    // Use the same edge for relief, gravel and the colour of the river bed.
+    float slope=1.0-smoothstep(0.0,min(0.09+0.16*lines.y,0.32+radius-width),abs(edge));
     vec3 east=landEast(n);
     vec2 side=bank.xy/max(length(bank.xy),0.001);
-    relief+=(side.x*east+side.y*cross(east,n))*slope*resolved*(0.028+0.050*lines.y);
-    float shoal=1.0-smoothstep(0.0,radius,-bank.z);
-    vec3 bed=mix(uOcean*0.8+vec3(0.014,0.037,0.023),silt,0.22*bar);
-    stream=mix(open,mix(bed,silt*1.55,shoal*(0.35+bar*0.65)),resolved);
-    float gravel=smoothstep(0.49,0.85,bar);
-    vec3 lip=mix(land*0.67,mix(land,uSand,0.22),gravel);
+    relief+=(side.x*east+side.y*cross(east,n))*slope*resolved*(0.022+0.035*lines.y);
+    float gravel=smoothstep(0.51,0.88,bar+grain*0.42);
+    vec3 lip=mix(land*0.81,mix(land,uSand,0.21),gravel);
     land=mix(land,lip,slope*resolved);
+    float shoal=1.0-smoothstep(0.0,width*1.25,-edge);
+    vec3 bed=mix(uOcean*0.70+vec3(0.011,0.028,0.018),silt,0.19*bar);
+    stream=mix(open,mix(bed,silt*1.58,shoal*(0.23+gravel*0.58)),resolved);
+    // An occasional sandbar, only where both channels beside it can resolve.
+    float broad=smoothstep(0.115,0.16,radius)*smoothstep(2.45,3.8,width*pxPerCell);
+    float island=width*min((bar+0.24*grain-0.665)*2.65,0.42)-centre;
+    float exposed=flow*broad*smoothstep(-aa,aa,island);
+    lines.x*=1.0-exposed;
+    land=mix(land,mix(silt,uSand,0.29+grain*0.17),exposed);
   }
 #endif
+  // Far away, rivers fade to their precomputed mean coverage instead of sparkling.
+  float river=mix(min(waterMap.a,0.6),lines.x,lineWeight);
+  // Ice sheets bury small rivers; big ones show as frozen channels.
+  river*=1.0-smoothstep(0.55,0.95,frozen)*(1.0-lines.y*0.6);
   vec3 ice=mix(land,vec3(0.8,0.86,0.92),0.5);
   vec3 tar=vec3(0.012,0.01,0.009);
   // Dry beds: pale, sandy wadis, a little darker in their shaded floors.
