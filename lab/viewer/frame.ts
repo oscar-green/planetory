@@ -29,12 +29,11 @@ const address = new URLSearchParams(location.search)
 const quality = readQuality(address)
 // The default Lab draws the planet offscreen. Canvas MSAA smooths only
 // the stars. Keep it on low-DPI screens and for direct-to-canvas experiments.
-const antialias = quality === 'max' || devicePixelRatio < 1.5 || Number(address.get('p.skyDensity')) > 1
+const antialias = devicePixelRatio < 1.5 || Number(address.get('p.skyDensity')) > 1
 const renderer = new THREE.WebGLRenderer({ antialias, preserveDrawingBuffer: true })
 // Count all passes in a displayed frame, including nested weather draws.
 renderer.info.autoReset = false
-// Supersample on standard-density screens. The library leaves this choice to its host.
-renderer.setPixelRatio(quality === 'max' ? Math.max(2, devicePixelRatio) : Math.min(2, devicePixelRatio))
+renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 renderer.outputColorSpace = THREE.SRGBColorSpace
 renderer.toneMappingExposure = 1.05
 renderer.toneMapping = THREE.ACESFilmicToneMapping

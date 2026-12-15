@@ -113,14 +113,6 @@ vec2 gfAdvected(vec3 p, float jet) {
     float e=gfNoise(q*36.0+o);
     vec3 s=vec3(q.x*24.0,q.y*320.0+(e-0.5)*18.0,q.z*24.0)+o.zxy;
     float st=gfNoise(s);
-#ifdef PLANET_MAX
-    // Break the jets into nested streamers. Filter each warped octave in
-    // its own coordinates so tight turns dissolve into the larger eddies.
-    float curl=gfNoise(q*78.0+o.zxy+e*1.7)-0.5;
-    vec3 thread=s*vec3(3.2,1.6,3.2)+curl*2.7;
-    float streak=gfNoise(thread+st*1.9)-0.5;
-    st+=0.7*curl+0.58*streak+0.34*(gfNoise(thread*2.2+streak*2.0)-0.5);
-#endif
     sum+=w*vec2(st,e);
   }
   float w0=0.5-0.5*cos(GF_TAU*uGasFlowClock.y);

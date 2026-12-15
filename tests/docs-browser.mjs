@@ -79,7 +79,6 @@ async function runExamples(browser, origin, suffix, interactions = true) {
       const canvas = page.locator('body > canvas')
       await expect(canvas).toHaveCSS('width', '390px')
       for (const [level, width] of [
-        ['max', 780],
         ['low', 390],
         ['medium', 585],
         ['high', 780],
@@ -163,7 +162,7 @@ async function runExamples(browser, origin, suffix, interactions = true) {
         `No factory worker: ${workers}`,
       )
     if (interactions && name === 'quality') {
-      for (const quality of ['low', 'medium', 'high', 'max']) {
+      for (const quality of ['low', 'medium', 'high']) {
         await page.selectOption('#quality', quality)
         await ready(page)
         await page.waitForFunction(() => JSON.parse(document.querySelector('#measurements').textContent || '{}').frames >= 120)

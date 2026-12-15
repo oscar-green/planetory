@@ -6,7 +6,6 @@ import {
   HORIZON_MIN,
   HORIZON_RANGE,
   LAKE_DEPTH,
-  LAND_RELIEF,
   LIGHT_TILE_HEIGHT,
   LIGHT_TILES,
   LIGHT_WIDTH,
@@ -189,9 +188,7 @@ vec4 cragDetail(vec3 n, float footprint) {
 #endif
 
 #ifdef PLANET_EROSION
-#ifdef PLANET_MAX
-#define EROSION_GULLY_OCTAVES 8
-#elif PLANET_DETAIL_LAYERS >= 3
+#if PLANET_DETAIL_LAYERS >= 3
 #define EROSION_GULLY_OCTAVES 6
 #elif PLANET_DETAIL_LAYERS == 2
 #define EROSION_GULLY_OCTAVES 3
@@ -500,7 +497,7 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
  * Direct sun left past the baked horizon (x) and the mean sky occlusion (y). n
  * is the sphere direction; lift raises this pixel by relief the bake cannot see.
  */
-vec2 terrainShadow(vec3 n, vec2 uv, vec3 sun, float lift, float wrap, float height) {
+vec2 terrainShadow(vec3 n, vec2 uv, vec3 sun, float lift, float wrap) {
   vec4 ha=landLightTile(uv,0.0)*${f(HORIZON_RANGE)}+${f(HORIZON_MIN)};
   vec4 hb=landLightTile(uv,1.0)*${f(HORIZON_RANGE)}+${f(HORIZON_MIN)};
 #ifdef PLANET_RELIEF
@@ -517,31 +514,6 @@ vec2 terrainShadow(vec3 n, vec2 uv, vec3 sun, float lift, float wrap, float heig
   int i0=int(floor(slot));
   float horizon=mix(horizons[i0],horizons[(i0+1)&7],fract(slot));
   float elevation=asin(clamp(dot(n,sun),-1.0,1.0));
-#ifdef PLANET_MAX
-  // Follow the sun's exact great circle across the full height field. The
-  // baked directions still supply diffuse sky obstruction in the valleys.
-  if(elevation>-0.24 && elevation<1.1) {
-    vec3 travel=normalize(across);
-    float slope=-0.2, distanceAlong=0.002;
-    for(int i=0;i<32;i++) {
-      vec2 at=sphereUv(n+travel*distanceAlong);
-      float other=sampleSurfaceField(at).r;
-#ifdef PLANET_RIVERS
-      vec4 water=sampleLandWater(at);
-      other=landReliefHeight(other,water,smoothstep(0.0,0.05,water.r));
-#endif
-      // Tangent-plane drop due to curvature, in planet radii.
-      float rise=(max(other,uSea)-max(height,uSea))*${f(LAND_RELIEF)}-0.5*distanceAlong*distanceAlong;
-      slope=max(slope,rise/distanceAlong);
-      distanceAlong*=1.17;
-    }
-#ifdef PLANET_RELIEF
-    slope*=RELIEF_GAIN;
-    slope*=inversesqrt(1.0+slope*slope/(RELIEF_CAP*RELIEF_CAP));
-#endif
-    horizon=atan(slope);
-  }
-#endif
   // Taller horizons are usually further away, so their shadow edges are softer.
 #ifdef PLANET_RELIEF
   float penumbra=0.035*(1.0+3.0*max(horizon,0.0));

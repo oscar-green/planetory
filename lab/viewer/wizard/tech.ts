@@ -158,8 +158,16 @@ const SOLID: Partial<Record<StepId, Tech>> = {
         `Where seas glow at night ([bioluminescence](${W('Bioluminescence')})), the flow accumulation gives the runoff each river mouth delivers. Parcels of that water are traced out to sea: they fan out and turn along the coast, to the right in the north and the left in the south, as real [river plumes](${W('River_plume')}) do under the [Coriolis force](${W('Coriolis_force')}). The glow is baked where they pass, and filaments along the ocean’s eddies are drawn inside it.`,
       ],
       [
+        'Sandbanks',
+        'On Medium and High, the shader uses sand ripples and swirling currents to draw pale banks and darker channels across shallow shelves. They show through most clearly in warm water away from silty river mouths.',
+      ],
+      [
         'Sun glint (Cox and Munk, 1954)',
         `Open water mirrors the sun in a patch ([sunglint](${W('Sunglint')})) whose size follows measured wave-slope statistics for the local wind: calm water gives a small bright glint, rough water a wide dim one ([paper](${DOI('10.1364/JOSA.44.000838')})).`,
+      ],
+      [
+        'Cloud reflections',
+        'On High, the shader follows a reflected ray from the sea to the moving cloud layer. Rough water blurs the reflection, which stands out most near the rim of the planet.',
       ],
     ],
   },
@@ -218,6 +226,10 @@ const SOLID: Partial<Record<StepId, Tech>> = {
       [
         'Sources and coverage',
         `[Fronts](${W('Weather_front')}), the comma-shaped tails of [lows](${W('Extratropical_cyclone')}) and convective clusters are added to the pattern; clear subtropics (the [horse latitudes](${W('Horse_latitudes')})) are subtracted. Cloud shows where the result passes a threshold set by the cover, per pixel, so a new cover shows on the next frame.`,
+      ],
+      [
+        'Cloud-top lighting',
+        'On Medium, the shader compares the height of a cloud with two nearby heights to see which way the top slopes. High samples both sides of each crest, so even narrow billows catch the sun.',
       ],
       [
         'Storm life cycles',
@@ -288,7 +300,7 @@ const GAS: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Baked texture',
-        `The finished clouds are stored as one [mipmapped](${W('Mipmap')}) texture, so the folded bands cost one texture lookup per pixel.`,
+        `The GPU stores the folded bands in a [mipmapped](${W('Mipmap')}) texture. Smaller copies blend fine streaks together as you zoom out, keeping the bands steady in motion.`,
       ],
     ],
   },
@@ -327,7 +339,7 @@ const GAS: Partial<Record<StepId, Tech>> = {
       ],
       [
         'Spiral arms',
-        `Two arms of dye start across the core. The centre turns faster than the rim ([differential rotation](${W('Differential_rotation')})), which winds them into a spiral.`,
+        `Two arms of dye start across the core. The centre turns faster than the rim ([differential rotation](${W('Differential_rotation')})), which winds them into a spiral. On High, an extra layer of noise splits the arms into finer strands as you zoom in.`,
       ],
       [
         'Polar caps',
@@ -340,6 +352,10 @@ const GAS: Partial<Record<StepId, Tech>> = {
     techniques: [
       AXIS,
       ['Equatorial plane', 'The equator lies perpendicular to the spin axis. The cloud bands stay at their latitudes as the planet tilts.'],
+      [
+        'Sunlit bands',
+        'High treats bright plumes as raised clouds. The shader compares brightness toward and away from the sun to light one edge of a plume and shade the other.',
+      ],
       [
         'Day and night',
         `The angle between the surface normal and the direction to the sun determines which side receives direct light ([Lambert’s cosine law](${W('Lambert%27s_cosine_law')})).`,
@@ -387,7 +403,7 @@ const STAR: Partial<Record<StepId, Tech>> = {
     techniques: [
       ['Emission', 'The surface supplies its own light, so there is no day or night side.'],
       ['Depth testing', 'The opaque star hides the far side of the glowing shell behind it.'],
-      ['Bloom', 'On medium quality and above, bright pixels spread a little light into their surroundings.'],
+      ['Bloom', 'On Medium and High, bright pixels spread a little light into their surroundings.'],
     ],
   },
 }

@@ -36,7 +36,7 @@ export type Settings = {
   parameters: Record<string, number>
 }
 
-export const QUALITIES = ['low', 'medium', 'high', 'max'] as const satisfies readonly SurfaceQuality[]
+export const QUALITIES = ['low', 'medium', 'high'] as const satisfies readonly SurfaceQuality[]
 export function readQuality(q: URLSearchParams): SurfaceQuality {
   return QUALITIES.find(value => value === q.get('quality')) ?? 'high'
 }

@@ -331,35 +331,6 @@ test('supplying the default companion normal preserves moon phases and shadow po
   }
 })
 
-test('Max renders directly at the destination resolution even during high-DPI zoom', async () => {
-  const host = renderer(true)
-  host.getPixelRatio = () => 3
-  host.getDrawingBufferSize = size => size.set(3600, 2400)
-  const system = createPlanetSystem(host, world, { quality: 'max', sky: false })
-  void system.ready.catch(() => {})
-  const eye = new THREE.OrthographicCamera(-3, 3, 2, -2, 1, 200)
-  eye.position.z = 100
-  system.planet.visible = true
-  const targets: (THREE.WebGLRenderTarget | null)[] = []
-  host.render = scene => {
-    if (scene === system.scene) targets.push(host.getRenderTarget())
-  }
-  const output = new THREE.WebGLRenderTarget(900, 600)
-  try {
-    for (const zoom of [1, 2, 2]) {
-      eye.zoom = zoom
-      eye.updateProjectionMatrix()
-      system.update(eye, 0)
-      system.render(eye)
-    }
-    system.render(eye, output)
-    expect(targets).toEqual([null, null, null, output])
-  } finally {
-    output.dispose()
-    await system.dispose()
-  }
-})
-
 test('half refresh follows projected motion and never splits a camera move or edit', async () => {
   const host = renderer(true)
   host.getDrawingBufferSize = size => size.set(1200, 800)

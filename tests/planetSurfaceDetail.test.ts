@@ -100,10 +100,10 @@ test('gas without float targets uploads the original weather and a complete filt
   }
 })
 
-test('gas shaders share source and enable fine storm and band detail on High and Max', () => {
+test('gas shaders share source and enable fine storm and band detail on High', () => {
   const shaders: { source: string; defines: unknown }[] = []
   try {
-    for (const tier of ['low', 'medium', 'high', 'max'] as const) {
+    for (const tier of ['low', 'medium', 'high'] as const) {
       setVisualQualityTier(tier)
       const view = createSurfaceView(
         1,
@@ -124,7 +124,6 @@ test('gas shaders share source and enable fine storm and band detail on High and
   assert.deepEqual(shaders[0].defines, { GAS_FLOW_LOW: 1, GAS_SIM_FAR: 1 })
   assert.deepEqual(shaders[1].defines, {})
   assert.deepEqual(shaders[2], { source: shaders[1].source, defines: { GAS_FINE_DETAIL: 1 } })
-  assert.deepEqual(shaders[3], { source: shaders[1].source, defines: { GAS_FINE_DETAIL: 1, PLANET_MAX: 1 } })
 })
 
 test('solid and gas detail join staged uploads with the shared lattice without changing canonical buffers', () => {

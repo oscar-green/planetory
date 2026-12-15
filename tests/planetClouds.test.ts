@@ -25,7 +25,7 @@ test('quality changes preserve Wet world geography and weather in one opaque sur
     saved = JSON.stringify(body)
   const snapshots = []
   try {
-    for (const tier of ['low', 'medium', 'high', 'max'] as const) {
+    for (const tier of ['low', 'medium', 'high'] as const) {
       setVisualQualityTier(tier)
       const view = createSurfaceView(1, body, { uniforms: {}, declarations: '', enabled: false }, surfaceOptions(body))
       try {
@@ -37,10 +37,7 @@ test('quality changes preserve Wet world geography and weather in one opaque sur
         )
         assert.equal(((view.mesh.children[0] as THREE.Mesh).material as THREE.Material).side, THREE.BackSide)
         assert.equal(view.mesh.material.transparent, false)
-        assert.equal(view.mesh.material.defines.PLANET_DETAIL_LAYERS, { low: 1, medium: 2, high: 3, max: 5 }[tier])
-        assert.equal('PLANET_MAX' in view.mesh.material.defines, tier === 'max')
-        const limb = view.limb as THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
-        assert.equal('PLANET_MAX' in limb.material.defines, tier === 'max')
+        assert.equal(view.mesh.material.defines.PLANET_DETAIL_LAYERS, { low: 1, medium: 2, high: 3 }[tier])
         assert.equal('PLANET_CRAGS' in view.mesh.material.defines, tier !== 'low')
         assert.equal('PLANET_BILLOWS' in view.mesh.material.defines, tier !== 'low')
         view.update(new THREE.Vector3(0, 0, 1), new THREE.OrthographicCamera(), 12345)
@@ -61,6 +58,7 @@ test('quality changes preserve Wet world geography and weather in one opaque sur
   } finally {
     setVisualQualityTier('high')
   }
-  for (const snapshot of snapshots.slice(1)) assert.deepEqual(snapshot, snapshots[0])
+  assert.deepEqual(snapshots[0], snapshots[1])
+  assert.deepEqual(snapshots[1], snapshots[2])
   assert.equal(JSON.stringify(body), saved)
 })

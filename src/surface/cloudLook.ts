@@ -7,8 +7,7 @@ import { weatherSimSampling } from './weatherSim.js'
  * cloud-top shell (parallax), its cast shadow where the sun ray crosses it, and
  * its tops are lit from a smooth height read from a coarser mip of the same
  * texture. Thresholds, ragged edges and fine billows stay per pixel, so clouds
- * keep crisp edges at any magnification. Max integrates the view and sun
- * paths through the layer.
+ * keep crisp edges at any magnification.
  *
  * Expects the solid planet shader's helpers: terrainNoise, noised, airTint and
  * gradeFill and gradeExposure.
@@ -118,55 +117,6 @@ float cloudPhase(float c, float g) {
   float g2=g*g;
   return (1.0-g2)/(12.566*pow(max(1.0+g2-2.0*g*c,1e-4),1.5));
 }
-#if defined(PLANET_MAX) && defined(PLANET_CLOUD_LIGHT)
-// Lift the same drifting weather into a layer with a low flat base and
-// rising towers. Distances are in planet radii, extinction per layer depth.
-const float CLOUD_BASE=0.0012, CLOUD_DEPTH=0.008;
-float cloudExtinction(vec3 point, float lift, float lod, float footprint) {
-  float radius=length(point);
-  float z=(radius-1.0-CLOUD_BASE)/CLOUD_DEPTH;
-  vec3 wind=weatherFrame(point/radius);
-  vec3 p=cloudStreets(wind);
-  float excess=weatherNear(wind,lod)+lift-cloudThreshold();
-  // Shear the small billows with height. Keep the larger weather features
-  // anchored to the simulated column, including on the sun path.
-  excess+=cloudDetail(CLOUD_TURN3*p+2.3,8.21,footprint)*0.1;
-#ifdef PLANET_BILLOWS
-  vec3 billow=CLOUD_TURN2*p+5.8+z*vec3(0.038,-0.05,0.024);
-  excess+=cloudDetail(billow,16.47,footprint)*0.095+cloudDetail(CLOUD_TURN*billow,33.0,footprint)*0.05;
-#endif
-  float depth=0.22+0.78*(1.0-exp(-max(excess,0.0)*6.0));
-  float layer=smoothstep(0.0,0.09,z)*(1.0-smoothstep(depth-0.18,depth+0.03,z));
-  return layer*max(excess,0.0)*15.0/max(depth,0.25);
-}
-// Trace both the cast shadow and the light reaching an interior sample.
-float cloudSunDepth(vec3 point, float lift, float lod, float footprint) {
-  float r=length(point);
-  float span=min(CLOUD_SHADOW_REACH,r*cloudShellDistance(point/r,uSun,(1.0+CLOUD_BASE+CLOUD_DEPTH)/r-1.0));
-  float ds=span/8.0, sum=0.0;
-  for(int j=0;j<8;j++)
-    sum+=cloudExtinction(point+uSun*((float(j)+0.5)*ds),lift,lod,footprint);
-  return sum*ds/CLOUD_DEPTH;
-}
-// Front-to-back integration. Weight the lighting by the fraction of light
-// scattered toward the camera at each step, excluding hidden layers.
-vec2 cloudVolume(vec3 n, float lift, float lod, float footprint, float cover) {
-  float start=cloudShellDistance(n,toViewer,CLOUD_BASE+CLOUD_DEPTH);
-  float end=cloudShellDistance(n,toViewer,CLOUD_BASE);
-  float ds=(start-end)/16.0;
-  float tau=0.0,lit=0.0;
-  for(int i=0;i<16;i++) {
-    vec3 point=n+toViewer*(start-(float(i)+0.5)*ds);
-    float stepTau=cloudExtinction(point,lift,lod,footprint)*cover*ds/CLOUD_DEPTH;
-    if(stepTau>0.0 && dot(point,uSun)>-0.12) {
-      float sunDepth=cloudSunDepth(point,lift,lod,footprint)*cover;
-      lit+=exp(-tau)*(1.0-exp(-stepTau))*exp(-sunDepth*0.85);
-    }
-    tau+=stepTau;
-  }
-  return vec2(tau,lit/max(1.0-exp(-tau),0.0001));
-}
-#endif
 `
 
 /**
@@ -184,28 +134,13 @@ export const cloudLookEvaluation = () => /* glsl */ `
   // varies smoothly: pixel-sharp coastlines would print into the weather.
   float landShare=smoothstep(uSea-0.03,uSea+0.08,h);
   float cloudLiftHere=cloudLift(vec3(landShare,field.g,smoothstep(0.08,0.3,altitude)*0.8),abs(n.y));
-#ifdef PLANET_MAX
-  float cloudCover=smoothstep(0.0,0.08,uClouds);
-  // Filter by pixel area at cloud height to retain detail along the short
-  // axis of the stretched footprint near the limb.
-  vec3 shell=n+toViewer*cloudShellDistance(n,toViewer,CLOUD_TOP);
-  float cloudPixel=sqrt(length(cross(dFdx(shell),dFdy(shell))));
-  float cloudLod=max(log2(max(cloudPixel,1e-7)/WEATHER_TEXEL),0.0);
-  float cloudFootprint=cloudPixel*17.0;
-  vec2 volume=vec2(0.0);
-  float shadowTau=0.0;
-  if(cloudCover*uCloudAmount>0.0) {
-    volume=cloudVolume(n,cloudLiftHere,cloudLod,cloudFootprint,cloudCover);
-    if(diffuse>0.0||sunDot>0.0)
-      shadowTau=cloudSunDepth(n,cloudLiftHere,cloudLod,cloudFootprint)*cloudCover;
-  }
-  float cloudTau=volume.x;
-  float cloudDense=cloudTau/12.0;
-#else
-  float cloudLod=max(log2(surfaceFootprint/WEATHER_TEXEL),0.0);
   float cloudFeather;
   float cloudDense=cloudDensity(cloudN,cloudLiftHere,cloudFeather);
   float cloudTau=cloudDense*12.0*smoothstep(0.0,cloudFeather,cloudDense)*smoothstep(0.0,0.08,uClouds);
+  float cloud=(1.0-exp(-cloudTau))*uCloudAmount;
+  // Mip level where one weather texel spans about a pixel; lighting and
+  // shadow read coarser than that, so their slopes stay smooth.
+  float cloudLod=max(log2(surfaceFootprint/WEATHER_TEXEL),0.0);
   // The cast shadow: cloud where the sun ray crosses the cloud-top shell, as
   // thick as the cloud it stands for and fading where only thin cloud lies.
   // Ground no direct sun reaches (no diffuse light, no glint) does not need it.
@@ -215,8 +150,6 @@ export const cloudLookEvaluation = () => /* glsl */ `
     shadowDense=max(0.0,weatherNear(weatherFrame(shadowN),cloudLod+1.0)+cloudLiftHere-cloudThreshold()-0.015);
   }
   float shadowTau=shadowDense*7.0*smoothstep(0.0,0.08,uClouds);
-#endif
-  float cloud=(1.0-exp(-cloudTau))*uCloudAmount;
   // Some skylight still reaches shadowed ground.
   float cloudGroundLight=mix(1.0,exp(-shadowTau*0.6),${lookLiteral('cloudShadow', '0.72')}*uCloudAmount);
   // Specular sunlight must cross both paths, without the diffuse skylight floor.
@@ -225,9 +158,7 @@ export const cloudLookEvaluation = () => /* glsl */ `
 
 export const cloudLookShading = () => /* glsl */ `
   vec3 cloudColour=vec3(0.0);
-#ifdef PLANET_MAX
-  float cloudStreetFootprint=cloudFootprint;
-#elif PLANET_DETAIL_LAYERS >= 2
+#if PLANET_DETAIL_LAYERS >= 2
   // The billows' footprint, measured where every pixel of the quad still runs.
   vec3 cloudStreetPoint=cloudStreets(weatherFrame(cloudN));
   float cloudStreetFootprint=max(length(dFdx(cloudStreetPoint)),length(dFdy(cloudStreetPoint)));
@@ -239,7 +170,7 @@ export const cloudLookShading = () => /* glsl */ `
   vec3 cloudNormal=n;
 #if PLANET_DETAIL_LAYERS >= 2
   // Sample the height field on the sphere to avoid a 2x2 grid in steep storm
-  // cores. Medium shares the centre sample between axes. High and Max sample
+  // cores. Medium shares the centre sample between axes. High samples
   // both sides of each axis to keep narrow cloud crests evenly lit.
   if(cloudSunDot>-topReach) {
   vec3 topEast=normalize(cross(abs(cloudN.y)<0.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0),cloudN)),topNorth=cross(cloudN,topEast);
@@ -271,15 +202,7 @@ export const cloudLookShading = () => /* glsl */ `
   // the sky's faint fill, darker than by day and tinted by the air's scatter.
   vec3 skyTint=mix(vec3(1.0),uAirScatter/max(dot(uAirScatter,vec3(0.3333)),1e-3),0.35*min(uAirDensity,1.0));
   vec3 cloudAmbient=dot(gradeFill(vec3(0.02*uAmbient)),vec3(0.2126,0.7152,0.0722))*skyTint;
-#ifdef PLANET_MAX
-  // Direct light on sun-facing towers, diffuse sky in their shadowed folds.
-  float indirect=clamp(1.0-volume.y,0.0,1.0);
-  vec3 direct=cloudLit*1.5*powder*cloudSunlight*(1.0-0.64*indirect);
-  cloudColour=uCloudTint*(vec3(0.97,0.98,1.0)*direct+cloudAmbient*(0.24+0.33*smoothstep(0.0,4.0,cloudTau))
-    +skyTint*cloudSunlight*max(cloudSunDot,0.0)*0.23*indirect);
-#else
   cloudColour=uCloudTint*vec3(0.97,0.98,1.0)*(cloudAmbient+cloudLit*1.5*powder*cloudSunlight);
-#endif
   // Forward-scattered silver on thin edges when looking toward the sun.
   float silver=cloudPhase(dot(toViewer,-uSun),0.65)*exp(-cloudTau*0.7)*smoothstep(-0.05,0.1,cloudSunDot);
   cloudColour+=uCloudTint*cloudSunlight*silver*3.0;

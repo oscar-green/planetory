@@ -264,16 +264,6 @@ ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     float closeUp=1.0-smoothstep(0.00055,0.00125,surfaceFootprint);
     land=mix(land,uBiomePalette[4],0.105*glade*forest*closeUp);
     land*=1.0+closeUp*(crag.x*mix(0.052,0.224,growth)+0.3*growth*(detail-0.5));
-#ifdef PLANET_MAX
-    // Break the canopy into sunlit crowns and cooler gaps. Both colour
-    // and relief follow the same patches, beneath snow and river channels.
-    float canopy=forest*(1.0-glade)*(1.0-peakSnow)*smoothstep(0.01,0.05,altitude);
-    vec3 grove=n*167.0+uCloudSeed;
-    vec3 bend=vec3(terrainNoise(grove),terrainNoise(grove+4.5),terrainNoise(grove-5.3))-0.5;
-    vec4 crowns=fbmd(FORGE_TURN*n+bend*0.0025+uCloudSeed*0.13,420.0,4,0.58,surfaceFootprint);
-    land*=1.0+canopy*crowns.x*vec3(0.43,0.34,0.21);
-    landRelief+=canopy*(crowns.yzw*FORGE_TURN)*0.000053;
-#endif
 #endif
     land=mix(land,uSnow,peakSnow);
     // Sand beaches on a thin band above the waterline, where it is not icy. The
@@ -377,7 +367,7 @@ ${night ? '  slopeTexel=mix(slopeTexel,fieldSlope,lavaPool);' : ''}
   float terrainLight=1.0,terrainSky=1.0;
 #ifdef PLANET_TERRAIN_SHADOWS
   // Mountains shade the ground near the terminator; valleys see less sky.
-  vec2 terrain=terrainShadow(n,uv,uSun,terrainLift*coast,wrap,reliefHeight);
+  vec2 terrain=terrainShadow(n,uv,uSun,terrainLift*coast,wrap);
   terrainLight=mix(0.4,1.0,terrain.x);
   terrainSky=1.0-terrain.y*0.35;
 #endif

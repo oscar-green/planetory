@@ -33,13 +33,12 @@ test('viewer settings round-trip through the address bar, naming the world and o
   assert.equal(settingsQuery({ ...defaults(), world: newWorld('continents', 1) }).toString(), 'kind=continents&seed=1')
 })
 
-test('Max survives share links and reaches the renderer without changing the saved world', () => {
-  const max = readSettings('?kind=continents&seed=1&quality=max')
-  assert.equal(max.quality, 'max')
-  assert.deepEqual(max.world, defaults().world)
-  assert.equal(settingsQuery(max).get('quality'), 'max')
-  assert.equal(new URLSearchParams(frameQuery(max)).get('quality'), 'max')
-  assert.notEqual(preparationKey(max), preparationKey(defaults()))
+test('links with a retired quality use High and keep the saved world', () => {
+  const saved = readSettings('?kind=islands&seed=42&quality=max')
+  assert.equal(saved.quality, 'high')
+  assert.deepEqual(saved.world, newWorld('islands', 42))
+  assert.equal(settingsQuery(saved).has('quality'), false)
+  assert.equal(new URLSearchParams(frameQuery(saved)).get('quality'), 'high')
   assert.equal(readSettings('?quality=unknown').quality, 'high')
 })
 

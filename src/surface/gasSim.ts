@@ -299,7 +299,7 @@ type Uniforms = Record<string, THREE.IUniform>
 type SimSettings = { mapWidth: number; colourWidth: number; steps: number; phaseSteps: number; flow: boolean }
 function settings(tier: SurfaceQuality): SimSettings {
   // Weather identity is independent of quality. Only runtime filtering/drift varies.
-  return { mapWidth: 1024, colourWidth: tier === 'max' ? 4096 : 2048, steps: 96, phaseSteps: 32, flow: tier === 'high' || tier === 'max' }
+  return { mapWidth: 1024, colourWidth: 2048, steps: 96, phaseSteps: 32, flow: tier === 'high' }
 }
 /** Shared seconds per weather step. A half cycle, one full bake of `steps`, is 20 minutes. */
 const STEP_SECONDS = 12.5
@@ -439,8 +439,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     wind = target(THREE.HalfFloatType, THREE.LinearFilter)
     maps = [0, 1, 2].map(() => target(mapType, THREE.NearestFilter))
     colour?.dispose()
-    const colourWidth = Math.min(config.colourWidth, renderer.capabilities.maxTextureSize ?? config.colourWidth)
-    colour = new THREE.WebGLRenderTarget(colourWidth, colourWidth / 2, {
+    colour = new THREE.WebGLRenderTarget(config.colourWidth, config.colourWidth / 2, {
       format: THREE.RGBAFormat,
       type: THREE.UnsignedByteType,
       minFilter: THREE.LinearMipmapLinearFilter,
@@ -456,7 +455,7 @@ export function createGasSim(definition: GasGiantDefinition, shared: Uniforms, t
     const texels = config.mapWidth * mapHeight,
       mapTexel = floatMap ? 16 : 8
     // Live weather keeps the wind and all three maps; frozen weather keeps the colour and one map.
-    const colourBytes = colourWidth * (colourWidth / 2) * 4 * (4 / 3)
+    const colourBytes = config.colourWidth * (config.colourWidth / 2) * 4 * (4 / 3)
     stats.memoryBytes = Math.round(colourBytes + (live ? texels * (8 + 3 * mapTexel) : texels * mapTexel))
     stats.mapFormat = `${floatMap ? 'rgba32f' : 'rgba16f'} ${config.mapWidth}x${mapHeight}`
     uniforms.uOrigin.value = uniforms.uGasSimFrozen.value = simUniforms.uThen.value = null

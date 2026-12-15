@@ -51,7 +51,9 @@ share a prepared cloud texture: seeded spherical advection supplies folded bands
 while perceptually blended colour, filtered fine streaks, spiral storm interiors,
 collars, wakes and polar cyclones supply cosmetic detail. Resolution and advection
 steps stay the same across quality tiers. Low omits animated fine streaks and the
-magnified per-pixel look. These cosmetic fields may change appearance and are not
+magnified per-pixel look. High adds one filtered octave to storm interiors and
+compares two samples of the colour map along the projected sunlight to shade
+raised bands. These cosmetic fields may change appearance and are not
 canonical geography or a cross-device pixel promise. The saved gas definition and
 canonical CPU weather sampler remain unchanged. Devices without renderable float
 colour targets use the canonical cloud shader with the available cosmetic detail.
@@ -131,8 +133,9 @@ quality changes and context restoration show the same sky; snapshots ahead of
 need are drawn one cube face per frame. Preparation compiles weather and bakes
 its initial faces in yielded slices before `ready` resolves;
 cancellation retains inputs until compilation settles. The surface reads cloud along the view
-ray at the cloud-top shell, casts its shadow along the sun ray and lights tops
-from a coarser mip; per-pixel octaves keep edges sharp when magnified. Fine
+ray at the cloud-top shell and casts its shadow along the sun ray. Medium
+estimates the cloud slope from three heights. High uses four heights for
+centred differences along both axes. Per-pixel octaves keep edges sharp when magnified. Fine
 billows remain inside existing cloud masses and fade when unresolved, without
 creating clouds in clear regions. Shared noise is cosmetic: it cannot supply
 canonical height or land/water. Direct cloud light respects ring/moon shadows
@@ -181,7 +184,9 @@ sea-glow tile (below), sampled the same way the night glow samples it: silt
 plumes follow the baked river plumes along the coast and turn green as they
 age, blooms grow only where nutrients are, and the tile's fourth channel holds
 shelf breadth, so bright sand banks spread over broad shelves and steep coasts
-drop off within a texel. The bottom shows through shallow water by depth along
+drop off within a texel. Medium and High reuse sand ripples and eddies to
+shade channels between banks. High samples the weather along the reflected
+view ray, with roughness and distance setting the blur. The bottom shows through shallow water by depth along
 the view path; less light leaves the water toward the limb, where the sky's
 reflection takes over. Lakes are depth-shaded the same way. The earlier eddy
 marbling read as oil or camouflage; `?planetOff=orbitsea` shows it.

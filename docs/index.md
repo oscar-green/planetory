@@ -51,7 +51,7 @@ renderer.setAnimationLoop(time => {
 - [Worlds](customize.md): kinds, seeds, climate, colours, moons and rings.
 - [Live changes](editing.md): change a planet while it runs.
 - [Save and load](saving.md): JSON and URLs.
-- [Quality](quality.md): low, medium, high or max.
+- [Quality](quality.md): low, medium or high.
 - [Blueprints](blueprint.md): height, plates and climate as data.
 - [Generate in Node](generator.md): terrain without drawing.
 - [Bundlers and workers](workers.md): esbuild and other bundlers.

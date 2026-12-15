@@ -120,28 +120,6 @@ float lightningFlash(vec3 n, float cloud) {
  */
 export const cityLightSampling = /* glsl */ `
 uniform highp sampler2D uSettlements;
-#if defined(PLANET_MAX) && defined(PLANET_CLOUD_LIGHT)
-// A cloud catches light from a neighbourhood, including across a coastline.
-// Decode settlement density before averaging so the brightest cores dominate.
-vec3 cityUnderlight(vec3 direction) {
-  ivec2 size=textureSize(uSettlements,0);
-  vec2 p=sphereUv(direction)*vec2(size)-0.5;
-  ivec2 centre=ivec2(floor(p+0.5));
-  float light=0.0,weight=0.0;
-  for(int y=-4;y<=4;y++) for(int x=-4;x<=4;x++) {
-    ivec2 cell=centre+ivec2(x,y);
-    vec2 delta=vec2(cell)-p;
-    float w=exp(-0.3*dot(delta,delta));
-    cell.x=(cell.x%size.x+size.x)%size.x;
-    cell.y=clamp(cell.y,0,size.y-1);
-    float density=texelFetch(uSettlements,cell,0).r;
-    light+=w*density*density;
-    weight+=w;
-  }
-  float glow=1.0-exp(-light/weight*${(LIGHT_SCALE * 7).toFixed(1)});
-  return mix(PLANET_CITY_DIM,PLANET_CITY_BRIGHT,0.28)*glow;
-}
-#endif
 vec3 cityLights(vec3 n, vec2 uv, float land, float footprint) {
   ivec2 size=textureSize(uSettlements,0);
   if(size.x<2) return vec3(0.0);
@@ -403,13 +381,7 @@ export const solidNightEmission = /* glsl */ `
       glow+=(bloom*pow(1.0-cloud,1.5)+under*(1.0-seaIceAmount))*uShallowGlow.a*2.0;
     }
     glow+=vec3(0.72,0.82,1.0)*lightningFlash(n,cloud)*1.4;
-    if(uCities>0.0) {
-      vec3 cities=cityLights(n,uv,coast,surfaceFootprint)*(1.0-cloud*0.75);
-#if defined(PLANET_MAX) && defined(PLANET_CLOUD_LIGHT)
-      if(cloud>0.001) cities+=cityUnderlight(cloudN)*cloud*(0.12+0.34*exp(-cloudTau*0.45));
-#endif
-      glow+=cities*uCities;
-    }
+    if(uCities>0.0) glow+=cityLights(n,uv,coast,surfaceFootprint)*(1.0-cloud*0.75)*uCities;
     gl_FragColor.rgb+=glow*night;
   }
 `

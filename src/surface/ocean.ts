@@ -75,11 +75,6 @@ Sea seaState(vec3 n, float footprint) {
   // Roughness texture: gusty patches and wind rows change the slope variance
   // by several times, which is what gives real glints their mottled streaks.
   float grain=exp(patches*0.8+rows*1.4);
-#ifdef PLANET_MAX
-  // Finer gusts catch the sun in broken streaks inside the broad glint.
-  vec3 gustPoint=vec3(w.x,w.y*2.7,w.z)+uCloudSeed*0.05+uCloudEvolution*0.008;
-  grain*=exp(latticeFbm(gustPoint,95.0,4,0.65,footprint*2.7)*0.82);
-#endif
   sea.upwind=normalize(upwind-n*dot(upwind,n));
   sea.speed=speed;
   // Current eddies: warped fBm shared by plankton, sediment and slicks.
@@ -156,12 +151,8 @@ vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Se
   // through them. Only the bottom colour varies, never the waterline.
   float shelf=clarity*broad*(1.0-smoothstep(0.008,0.048,below));
   if(shelf>0.0) {
-#ifdef PLANET_MAX
-    float shoal=latticeFbm(n+uCloudSeed*0.13,77.0,6,0.63,footprint);
-#else
     // Reuse the sand ripples and currents already sampled for the water.
     float shoal=(bars+sea.eddy)*0.55;
-#endif
     float channel=abs(shoal+sea.eddy*0.42);
     float bank=smoothstep(0.045,0.38,channel+bars*0.35);
     float sandbar=exp(-abs(below-0.012+shoal*0.011)*85.0/muv);

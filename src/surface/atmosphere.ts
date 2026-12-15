@@ -160,11 +160,10 @@ export function createAtmosphere(
   radius: number,
   uniforms: ReturnType<typeof atmosphereUniforms> & Record<string, THREE.IUniform>,
   fragmentShader = atmosphereFragment,
-  max = false,
 ) {
   const material = new THREE.ShaderMaterial({
     uniforms: Object.assign(uniforms, { uFootprint: footprint }),
-    defines: uniforms.uMagneticPole ? { PLANET_AURORA: 1, ...(max ? { PLANET_MAX: 1 } : {}) } : {},
+    defines: uniforms.uMagneticPole ? { PLANET_AURORA: 1 } : {},
     vertexShader: atmosphereVertex,
     fragmentShader: FOOTPRINT_GLSL + fragmentShader,
     side: THREE.BackSide,
