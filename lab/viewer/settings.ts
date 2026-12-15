@@ -1,4 +1,5 @@
 import { identityOrientation, orientationText, readOrientation, type Orientation } from './orientation.js'
+import { solarDefaults, solarLimits, type Solar } from './solar.js'
 import {
   COLOR_FIELDS,
   newWorld,
@@ -22,12 +23,18 @@ export const FRAMINGS = {
 } as const
 export type Framing = keyof typeof FRAMINGS
 
+/** Night starts with the sun behind the planet. */
+export function shownWorld({ view, world }: Pick<Settings, 'view' | 'world'>): WorldDescription {
+  return view === 'night' && world.kind !== 'star' ? { ...world, sunAzimuth: 160, sunElevation: 8 } : world
+}
+
 export type Settings = {
   world: WorldDescription
   view: Framing
   time: number
   playing: boolean
   speed: number
+  solar: Solar
   quality: SurfaceQuality
   sky: boolean
   orientation: Orientation
@@ -49,6 +56,7 @@ export function defaults(): Settings {
     time: 0,
     playing: true,
     speed: 3,
+    solar: { ...solarDefaults },
     quality: 'high',
     sky: true,
     orientation: identityOrientation(),
@@ -61,7 +69,7 @@ const finite = (q: URLSearchParams, key: string, fallback: number, min: number, 
   const value = Number(q.get(key))
   return q.has(key) && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
 }
-const VIEW_KEYS = ['view', 'time', 'speed', 'zoom', 'q', 'quality', 'play', 'sky', 'off']
+const VIEW_KEYS = ['view', 'time', 'speed', 'zoom', 'q', 'quality', 'play', 'sky', 'off', ...Object.keys(solarDefaults)]
 
 /** Settings from an address bar. A broken world falls back to the default one and reports why. */
 export function readSettings(search: string): Settings & { problem?: string } {
@@ -78,6 +86,12 @@ export function readSettings(search: string): Settings & { problem?: string } {
   if (view && Object.hasOwn(FRAMINGS, view)) s.view = view as Framing
   s.time = finite(q, 'time', 0, 0, 1e9)
   s.speed = finite(q, 'speed', s.speed, 0.1, 10000)
+  s.solar.orbit = q.get('orbit') === '1'
+  s.solar.follow = q.get('follow') === '1'
+  s.solar.day = finite(q, 'day', s.solar.day, 1, solarLimits.day)
+  s.solar.year = finite(q, 'year', s.solar.year, 1, solarLimits.year)
+  s.solar.spinOffset = finite(q, 'spinOffset', 0, 0, 1)
+  s.solar.orbitOffset = finite(q, 'orbitOffset', 0, 0, 1)
   s.orientation = readOrientation(q.get('q'))
   s.zoom = finite(q, 'zoom', 1, 0.2, 8)
   if (q.has('play')) s.playing = q.get('play') === '1'
@@ -101,6 +115,8 @@ export function settingsQuery(s: Settings): URLSearchParams {
   const d = defaults(),
     q = worldToParams(s.world)
   for (const key of ['view', 'speed', 'zoom'] as const) if (s[key] !== d[key]) q.set(key, String(s[key]))
+  for (const key of ['orbit', 'follow', 'day', 'year', 'spinOffset', 'orbitOffset'] as const)
+    if (s.solar[key] !== solarDefaults[key]) q.set(key, String(Number(s.solar[key])))
   const orientation = orientationText(s.orientation)
   if (orientation !== '0,0,0,1') q.set('q', orientation)
   if (s.quality !== d.quality) q.set('quality', s.quality)

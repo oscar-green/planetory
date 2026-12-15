@@ -1,3 +1,4 @@
+import { checkSolar } from './planetSolar.mjs'
 import { checkStars } from './stars.mjs'
 import { checkLabDrag } from './planetLabDrag.mjs'
 import { checkLabLayout } from './planetLabLayout.mjs'
@@ -23,6 +24,7 @@ const checks = {
   wizard,
   stars: checkStars,
   editor,
+  solar: checkSolar,
   land,
   zoom: checkViewerZoom,
   preparation: checkPlanetPreparation,

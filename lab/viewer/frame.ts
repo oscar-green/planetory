@@ -2,8 +2,9 @@
 import { configureDevelopment } from '../../dist/runtime.js'
 import * as THREE from 'three'
 import { createPlanetSystem, type PlanetSystem, type WorldDescription } from 'planetory'
-import { FRAMINGS, readQuality, type Framing } from './settings.js'
+import { FRAMINGS, readQuality, shownWorld, type Framing } from './settings.js'
 import type { Orientation } from './orientation.js'
+import { solarFrame, type Solar } from './solar.js'
 
 configureDevelopment(name => new URLSearchParams(location.search).get(name) ?? undefined)
 
@@ -15,6 +16,7 @@ export type FrameMessage = {
   orientation: Orientation
   zoom: number
   time: number
+  solar: Solar
   revision: number
   present: boolean
   /**
@@ -43,6 +45,7 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000)
 const DISTANCE = 1000
 const target = new THREE.Vector3(),
   offset = new THREE.Vector3()
+const solar = solarFrame()
 
 let system: PlanetSystem | undefined,
   appliedWorld = '',
@@ -70,7 +73,7 @@ window.addEventListener('planet-viewer-cancel-build', event => {
 window.addEventListener('message', (event: MessageEvent<FrameMessage>) => {
   if (event.source !== parent || event.origin !== location.origin || event.data?.source !== 'planet-viewer-controls') return
   live = event.data
-  const world = shown(live)
+  const world = shownWorld(live)
   if (!system) {
     void prepare(world)
     return
@@ -100,11 +103,6 @@ window.addEventListener('message', (event: MessageEvent<FrameMessage>) => {
 })
 post({ loaded: true })
 
-/** The night framing lights the planet from behind; every other framing keeps the world's sun. */
-function shown(message: FrameMessage): WorldDescription {
-  return message.view === 'night' && message.world.kind !== 'star' ? { ...message.world, sunAzimuth: 160, sunElevation: 8 } : message.world
-}
-
 /** What the frame shows, for checks: built moons and ring bands. */
 function showCompanions() {
   if (!system) return
@@ -125,7 +123,10 @@ function frame(system: PlanetSystem, live: FrameMessage) {
   const framing = FRAMINGS[live.view],
     aspect = width / height
   let half = system.radius / Math.max(framing.fill, 0.01)
-  camera.quaternion.set(...live.orientation).invert()
+  camera.quaternion
+    .set(...live.orientation)
+    .invert()
+    .premultiply(solar.cameraTurn)
   // The framing's centre is in the view's own right and up.
   target.set(framing.centre[0] * system.radius, framing.centre[1] * system.radius, 0).applyQuaternion(camera.quaternion)
   const moon = live.view === 'moon' ? system.moons[0] : undefined
@@ -147,6 +148,7 @@ function frame(system: PlanetSystem, live: FrameMessage) {
 
 function draw(rendered = system) {
   if (!rendered || !live) return
+  solar.update(rendered.resolved, live.solar, live.time)
   // Only a camera following a moon needs its position before framing.
   if (live.view === 'moon' && rendered.moons.length) rendered.update(camera, live.time)
   const radius = frame(rendered, live)
@@ -195,14 +197,20 @@ async function prepare(world: WorldDescription, build = 0) {
   let next: PlanetSystem | undefined
   const current = () => !disposed && (!build || (next ? candidate?.system === next : newestBuild === build))
   try {
-    next = createPlanetSystem(renderer, world, { quality, sky: address.get('sky') !== '0', initialTime: live?.time ?? 0 })
+    next = createPlanetSystem(renderer, world, {
+      quality,
+      sky: address.get('sky') !== '0',
+      initialTime: live?.time ?? 0,
+      sun: solar.sun,
+      orientation: solar.orientation,
+    })
     if (build) candidate = { system: next, build }
     else system = next
     await next.ready
     // Browser checks hold a finished build here to see the old planet stay as it was.
     if (build) await (window as { holdSwap?: PromiseLike<unknown> }).holdSwap
     if (!current()) return
-    const latest = live ? shown(live) : world
+    const latest = live ? shownWorld(live) : world
     const currentWorld = next.canApply(latest) ? latest : world
     if (JSON.stringify(currentWorld) !== JSON.stringify(world)) next.apply(currentWorld)
     draw(next)

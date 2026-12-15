@@ -24,6 +24,7 @@ import {
 import { LOOK_PARAMETERS, PLANET_FEATURES, type PlanetFeature, type PlanetGrade } from './dev.js'
 import { icon, type IconName } from './icons.js'
 import { identityOrientation, turnOrientation } from './orientation.js'
+import { changeSolar, seekSun, solarLimits } from './solar.js'
 import {
   copySettings,
   defaults,
@@ -33,6 +34,7 @@ import {
   QUALITIES,
   readSettings,
   settingsQuery,
+  shownWorld,
   type Framing,
   type Settings,
 } from './settings.js'
@@ -131,6 +133,7 @@ function send(target?: Preview) {
     orientation: state.orientation,
     zoom: state.zoom,
     time: state.time,
+    solar: state.solar,
     revision,
   }
   const text = JSON.stringify({ ...message, revision: 0 })
@@ -1046,6 +1049,75 @@ function choiceMenu<T extends string>(
   return [opener, menu]
 }
 
+/** Solar playback is local to the preview. Neither switch changes the exported world. */
+function solarMenu() {
+  const menu = el('div', { class: 'menu solar', id: 'sun-menu', popover: true, role: 'group', 'aria-label': 'Sun and seasons' })
+  const opener = button('', 'light', () => {}, { id: 'sun', class: 'tool', title: 'Sun and seasons', popovertarget: menu.id })
+  const hint = el('p', { class: 'help', role: 'status' })
+  function toggle(key: 'orbit' | 'follow', label: string) {
+    const input = el('input', { id: key, type: 'checkbox', class: 'switch', checked: state.solar[key] })
+    input.onchange = () => {
+      changeSolar(state, resolved, { [key]: input.checked })
+      sync()
+      changed()
+    }
+    return el('label', { class: 'solar-row' }, label, input)
+  }
+  function period(key: 'day' | 'year', label: string, unit: string) {
+    const input = el('input', { id: key, type: 'number', min: 1, max: solarLimits[key], step: 'any', value: state.solar[key] })
+    input.onchange = () => {
+      if (input.validity.valid && input.value) {
+        changeSolar(state, resolved, { [key]: input.valueAsNumber })
+        sync()
+        changed()
+      }
+      input.value = String(state.solar[key])
+    }
+    menu.append(el('label', { class: 'solar-row' }, label, input, el('span', { text: unit })))
+    return input
+  }
+  function seek(evening: boolean) {
+    if (!state.solar.follow) {
+      changeSolar(state, resolved, { follow: true })
+      element<HTMLInputElement>('follow').checked = true
+    }
+    sync()
+    if (seekSun(state, resolveWorld(shownWorld(state)), FRAMINGS[state.view].centre, evening)) menu.hidePopover()
+    else hint.textContent = 'No sunrise or sunset at this latitude today. Drag closer to the equator.'
+    changed()
+  }
+  menu.append(el('h2', { text: 'Sun and seasons' }), toggle('follow', 'Follow surface'), toggle('orbit', 'Orbit the sun'), el('hr'))
+  const day = period('day', 'Day length', 'sec')
+  const year = period('year', 'Year length', 'days')
+  menu.append(hint)
+  if (state.view !== 'moon')
+    menu.append(
+      el(
+        'div',
+        { class: 'solar-seek' },
+        button('Sunrise', 'light', () => seek(false)),
+        button('Sunset', 'night', () => seek(true)),
+      ),
+    )
+  function sync() {
+    const active = state.solar.follow || state.solar.orbit
+    opener.classList.toggle('selected', active)
+    day.disabled = !active
+    year.disabled = !state.solar.orbit
+    hint.textContent = active
+      ? `At ${state.speed}×, a day takes ${roundSpeed(state.solar.day / state.speed)} s. Day length overrides Spin speed in this preview.`
+      : 'Follow one spot through the day or orbit the sun to see the seasons.'
+  }
+  sync()
+  menu.addEventListener('toggle', () => {
+    if (!menu.matches(':popover-open')) return
+    sync()
+    menu.style.maxHeight = `${Math.max(100, opener.getBoundingClientRect().top - 16)}px`
+    placeMenu(menu, opener, true)
+  })
+  return [opener, menu]
+}
+
 /** Play, speed, camera and quality: the view, on the stage and out of the planet's settings. */
 function renderTransport() {
   const speed = range({
@@ -1097,6 +1169,7 @@ function renderTransport() {
     el('output', { id: 'time', 'aria-label': 'Clock', text: clockText(state.time) }),
     speedRow,
     el('span', { class: 'divider' }),
+    ...(state.world.kind === 'star' ? [] : solarMenu()),
     ...choiceMenu(
       'camera',
       'camera',
