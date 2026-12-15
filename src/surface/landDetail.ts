@@ -490,7 +490,8 @@ vec3 drainageSurface(vec3 land, vec3 n, vec2 uv, vec4 waterMap, float altitude, 
 #else
   vec3 lakeColour=mix(mix(uOcean*0.7,uOcean*1.15+vec3(0.02,0.05,0.04),smoothstep(0.05,0.02,waterMap.r)),ice,lakeIce);
 #endif
-  lakeColour=mix(lakeColour,tar,uTar);
+  if(uTar>0.5 && lake>0.0 && dry<1.0)
+    lakeColour=tarSurface(n,(waterMap.r-0.05)*${f(LAKE_DEPTH)},footprint).rgb;
   land=mix(land,open,marsh*pools*0.6);
   land=mix(land,channel,${lookLiteral('rivers', 'river')}*mix(0.9,0.6,dry));
   // Dry basins hold soft-edged salt pans, not water.

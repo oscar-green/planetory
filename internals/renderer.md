@@ -202,8 +202,11 @@ At close range the visible wet edge can wander slightly either side of the
 placement coast. Sand, shallow water, breakers, reflections and night glow
 follow the same pattern. Five bands of noise on the sphere fade independently
 as the view pulls back. Local slope sets the height range so steep shores keep
-their detail. The effect tapers away under ice and skips tar. The height used
-for placement, drainage and relief stays unchanged.
+their detail. The effect tapers away under ice. Tar leaves patchy stains along
+the bank in place of sand. On Medium and High, tar lakes and seas share a
+mottled crust that fades with distance. On seas the crust also softens the
+sun's reflection. The height used for placement, drainage and relief stays
+unchanged.
 
 Land detail on solid worlds is cosmetic and reads one terrain
 ([landMaps.ts](../src/surface/landMaps.ts),

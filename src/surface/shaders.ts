@@ -166,7 +166,7 @@ void main() {
   // on either side. Placement, drainage and relief keep the canonical coast.
   float shoreHeight=h;
   float reach=clamp(length(fieldSlopeVector)*0.005,0.008,0.045);
-  float fringe=(1.0-smoothstep(0.4*reach,reach,abs(altitude)))*(1.0-biome.a)*(1.0-uTar);
+  float fringe=(1.0-smoothstep(0.4*reach,reach,abs(altitude)))*(1.0-biome.a);
   if(fringe>0.0 && forgeOctaveFade(150.0,surfaceFootprint)>0.0) {
     // Fix the divisor at the full five octaves' weight so zooming out
     // drops the finest inlets without enlarging the remaining ones.
@@ -284,8 +284,10 @@ ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     // Sand beaches on a thin band above the waterline, where it is not icy. The
     // band has a fixed height profile, box-filtered over the land part of the
     // pixel, so it thins into a tint when unresolved instead of sparkling.
-    float beach=beachCover(shoreHeight-uSea,beachFootprint)*(1.0-biome.a)*(1.0-uTar)*shoreVariation;
-    land=mix(land,uSand,beach*0.7);
+    float beach=beachCover(shoreHeight-uSea,beachFootprint)*(1.0-biome.a);
+    // Tar stains the bank in patches where a water world would show sand.
+    float stain=clamp(0.54+biomeFine*0.56,0.0,0.94);
+    land=mix(land,mix(uSand,PLANET_TAR_SHORE,uTar),beach*mix(shoreVariation*0.7,stain,uTar));
     landIce=glacierSurface(land,n,max(snowfield,peakSnow),iceRelief,1.0,surfaceFootprint);
 #ifdef PLANET_RIVERS
     landIce.rgb=drainageSurface(landIce.rgb,n,uv,landWater,altitude,max(max(snowfield,peakSnow),biome.a),
@@ -325,10 +327,7 @@ ${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts
   // Narrow shallow shelves make coastlines legible without creating new land.
   water=mix(water,shallows,smoothstep(uSea-0.026,uSea,shoreHeight)*0.7);
   water=mix(water,vec3(0.75,0.8,0.82),surf*0.18*(1.0-uTar));
-  if(uTar>0.5) {
-    // Tar pits: near-black bitumen, browner where it thins at the shore.
-    water=mix(PLANET_TAR_DEEP,PLANET_TAR_SHORE,smoothstep(uSea-0.03,uSea,shoreHeight));
-  }
+  if(uTar>0.5) water=tarSurface(n,uSea-shoreHeight,surfaceFootprint).rgb;
 #endif
   water=gradeWater(water,smoothstep(uSea-0.026,uSea,shoreHeight));
   water=mix(water,uSnow*0.8,seaIceAmount);

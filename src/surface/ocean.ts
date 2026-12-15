@@ -246,16 +246,15 @@ vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Se
 vec3 oceanWater(vec3 n, vec2 uv, float h, float moisture, float surf, float footprint, out Sea sea) {
   float below=max(uSea-h,0.0);
   sea=seaState(n,footprint);
+  if(uTar>0.5) {
+    vec4 tar=tarSurface(n,below,footprint);
+    // Fresh tar reflects a tight glint. The crust spreads it out.
+    sea.mss=vec2(0.004,0.003)*(1.0+tar.a);
+    return tar.rgb;
+  }
   vec3 water=seaColour(n,uv,below,moisture,footprint,sea);
   // Breakers only where the wind drives them onto the shore.
-  water=mix(water,vec3(0.75,0.8,0.82),surf*0.22*smoothstep(2.0,9.0,sea.speed)*(1.0-uTar));
-  if(uTar>0.5) {
-    // Tar pits: near-black bitumen, browner where it thins at the shore.
-    water=mix(PLANET_TAR_DEEP,PLANET_TAR_SHORE,smoothstep(uSea-0.03,uSea,h));
-    // Viscous tar damps the waves: a tight, glossy glint.
-    sea.mss=vec2(0.004,0.003);
-  }
-  return water;
+  return mix(water,vec3(0.75,0.8,0.82),surf*0.22*smoothstep(2.0,9.0,sea.speed));
 }
 /** Ragged pack ice: the canonical sea-ice edge broken into floes and leads.
  * Leads only thin the ice, and the floes fade to the smooth edge before they

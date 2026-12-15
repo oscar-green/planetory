@@ -134,6 +134,32 @@ vec4 glacierSurface(vec3 albedo, vec3 n, float ice, float relief, float onLand, 
   float amount=ice*uGlacial;
   return vec4(mix(albedo,surface,amount),melt*amount);
 }
+/** Near-black bitumen, browner where it thins at the shore. Alpha is the
+ * fraction covered by rough skin, used to soften the sun's reflection. */
+vec4 tarSurface(vec3 n, float below, float footprint) {
+  float shallow=1.0-smoothstep(0.0,0.03,below);
+  vec3 tar=mix(PLANET_TAR_DEEP,PLANET_TAR_SHORE,shallow);
+  float crust=0.0;
+#if PLANET_DETAIL_LAYERS >= 2
+  float resolved=forgeOctaveFade(170.0,footprint);
+  if(resolved>0.0) {
+    // Curl the skin along broad contours. The finer flecks follow only
+    // part of the bend, breaking up the folds without stretching into lines.
+    vec3 p=n+uCloudSeed*0.13;
+    vec3 flow=cross(n,noised(p*46.0).yzw);
+    p+=0.0065*flow*inversesqrt(1.0+dot(flow,flow));
+    float skin=latticeFbm(p,95.0,4,0.64,footprint*1.6,2.32);
+    float flecks=latticeFbm(mix(n,p,0.55)+uCloudSeed*0.19,520.0,3,0.6,footprint,1.96);
+    float fold=skin+flecks*0.29+shallow*0.32;
+    crust=smoothstep(0.01,0.34,fold)*resolved;
+    float seam=1.0-smoothstep(0.0,0.04+footprint*72.0,abs(fold-0.18));
+    vec3 matte=mix(PLANET_TAR_SHORE,vec3(dot(PLANET_TAR_SHORE,vec3(0.3333))),0.56);
+    tar=mix(tar,matte*(0.6+0.62*shallow+flecks*0.45),crust);
+    tar+=matte*seam*0.26*resolved;
+  }
+#endif
+  return vec4(tar,crust);
+}
 /*
  * Desert on dry land, without dunes: carved highlands with layered strata,
  * smooth low-relief sand seas with faint wind streaks, and bright salt flats
