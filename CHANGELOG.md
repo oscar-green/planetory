@@ -2,6 +2,20 @@
 
 What changed for people who use Planetory, newest first. Planetory is in 0.x: until 1.0, any release can change the API or how a world looks.
 
+## 0.2.0
+
+2026-12-15
+
+- **Stars.** The new kind `star` draws a glowing surface of churning plasma with a corona. Pick `solar`, `red`, `white` or `blue`, then adjust `colors.star`, `intensity`, `corona` and `rays` live. Stars add no three.js light to your scene.
+- **Auroras.** On solid worlds, set `aurora` from 0 to 1 for moving polar curtains on the night side. Shape them with `auroraSpread`, `auroraWidth` and `auroraMotion`, and tint them with `colors.aurora` and `colors.auroraTop`.
+- **River networks.** `riverNetwork(blueprint.drainage.rivers)` follows each river past its junctions to its outlet, with Strahler order and Shreve magnitude for every vertex.
+- **Faster surveys.** `samplePlanetPoints(body, directions)` samples many points at once. Blueprints, drainage, terrain shadows and gas maps build faster.
+- **Medium and High look sharper.** Medium adds sandbars, sediment plumes and reefs close up, and crisper cloud tops. High adds cloud reflections on open water, better light on cloud crests, sunlit gas bands and finer strands in gas storms.
+- City lights follow downtowns, roads and coastal suburbs, and resolve into single lamps up close. Lava fields have cracked crust, branching channels and glowing vents. Ocean shores and tar pools have less regular edges.
+- Added a planetary system example: four planets orbiting a star, with touch and mouse controls.
+
+**Upgrading from 0.1.12:** TypeScript code that switches on `Blueprint`, `body` or `PlanetBody` must handle stars too. Use `isStarBody` to narrow. Cached land maps rebuild once, and lava, city lights and coasts look different for the same seed.
+
 ## 0.1.12
 
 2026-12-12

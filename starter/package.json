@@ -8,7 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "planetory": "^0.1.11",
+    "planetory": "^0.2.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
