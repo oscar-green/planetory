@@ -160,11 +160,26 @@ void main() {
   float heightWidth=fwidth(h);
   float coast=smoothstep(uSea-max(0.0007,heightWidth),uSea+max(0.0007,heightWidth),h);
   float surfaceFootprint=max(length(dFdx(n)),length(dFdy(n)));
+  float altitude=h-uSea;
+  // Sand, surf and reflections share a ragged wet edge. Scale its reach
+  // by slope (about 0.8 field cells) and taper back to the original height
+  // on either side. Placement, drainage and relief keep the canonical coast.
+  float shoreHeight=h;
+  float reach=clamp(length(fieldSlopeVector)*0.005,0.008,0.045);
+  float fringe=(1.0-smoothstep(0.4*reach,reach,abs(altitude)))*(1.0-biome.a)*(1.0-uTar);
+  if(fringe>0.0 && forgeOctaveFade(150.0,surfaceFootprint)>0.0) {
+    // Fix the divisor at the full five octaves' weight so zooming out
+    // drops the finest inlets without enlarging the remaining ones.
+    float grain=latticeFbm(n+uCloudSeed*0.1+3.0,150.0,5,0.68,surfaceFootprint,2.671);
+    shoreHeight+=grain*reach*fringe;
+  }
+  float shoreWidth=max(0.0007,fwidth(shoreHeight));
+  float dryShore=smoothstep(uSea-shoreWidth,uSea+shoreWidth,shoreHeight);
   // Open water away from the surf uses neither the fine detail nor the shore pattern.
-  bool shoreOrLand=coast>0.0||h>uSea-0.004;
+  bool showLand=coast>0.0||dryShore>0.0;
+  bool shoreOrLand=showLand||shoreHeight>uSea-0.004;
   float detail=shoreOrLand?terrainDetail(n,field.gbr,surfaceFootprint):0.5;
   ${solidRidgeShading}
-  float altitude=h-uSea;
 #ifdef PLANET_RIVERS
   // Lakes, river-fed moisture and carved valleys (landDetail.ts); open ocean needs none.
   vec4 landWater=h>uSea-0.07?sampleLandWater(uv):vec4(0.0);
@@ -178,7 +193,7 @@ void main() {
   // inside the land-only branch below, whose edge is every coastline.
   float landAltitudeWidth=heightWidth/(1.0-uSea);
   // The height one pixel spans, isotropic so it does not change as a coast turns on screen.
-  float beachFootprint=max(length(vec2(dFdx(h),dFdy(h))),1e-5);
+  float beachFootprint=max(length(vec2(dFdx(shoreHeight),dFdy(shoreHeight))),1e-5);
   vec3 biomeMinimum=vec3(landAltitudeWidth*uClimate.z+fwidth(n.y)*uClimate.y*1.7+surfaceFootprint*0.7,
     fwidth(field.g),landAltitudeWidth)*0.75;
   vec3 land=vec3(0.0),landRelief=vec3(0.0);
@@ -187,7 +202,7 @@ void main() {
   vec3 lavaLight=vec3(0.0);
   float lavaPool=0.0;
   // Land detail is skipped where the pixel is entirely water.
-  if(coast>0.0) {
+  if(showLand) {
     // Crisp, climate-driven biome edges and variation inside each biome, over
     // the canonical colour (see biomeDetail.ts). Ice and the land/water decision
     // keep the exact canonical sample; fractal detail fades below a pixel.
@@ -269,7 +284,7 @@ ${solidRidges}    land=biomeColour*(0.80+detail*0.36+ridges*0.10);
     // Sand beaches on a thin band above the waterline, where it is not icy. The
     // band has a fixed height profile, box-filtered over the land part of the
     // pixel, so it thins into a tint when unresolved instead of sparkling.
-    float beach=beachCover(altitude,beachFootprint)*(1.0-biome.a)*(1.0-uTar)*shoreVariation;
+    float beach=beachCover(shoreHeight-uSea,beachFootprint)*(1.0-biome.a)*(1.0-uTar)*shoreVariation;
     land=mix(land,uSand,beach*0.7);
     landIce=glacierSurface(land,n,max(snowfield,peakSnow),iceRelief,1.0,surfaceFootprint);
 #ifdef PLANET_RIVERS
@@ -288,35 +303,34 @@ ${night ? '    // Basalt flows, channels, lakes and vents over the land (lava.ts
 #endif
 #ifdef PLANET_COST_SAVINGS
   // A pixel entirely on land shows none of the water.
-  if(coast<1.0)
+  if(dryShore<1.0)
 #endif
   {
+  // A thin surf line that fades out before it would be smaller than a pixel.
+  float surf=smoothstep(uSea-0.004,uSea-0.0005,shoreHeight)*(1.0-smoothstep(0.002,0.006,shoreWidth))*(0.6+0.4*detail)*shoreVariation;
 #ifdef PLANET_OCEAN
   // Ocean colour by depth, temperature, biology and wind (ocean.ts).
-  float surf=smoothstep(uSea-0.004,uSea-0.0005,h)*smoothstep(0.006,0.002,heightWidth)*(0.6+0.4*detail)*shoreVariation;
-  water=oceanWater(n,uv,h,field.g,surf,surfaceFootprint,sea);
+  water=oceanWater(n,uv,shoreHeight,field.g,surf,surfaceFootprint,sea);
   seaIceAmount=seaIceCover(biome.a,n,surfaceFootprint);
 #else
-  float depth=smoothstep(uSea-0.12,uSea,h);
+  float depth=smoothstep(uSea-0.12,uSea,shoreHeight);
   // Keep the authored ocean colour visible in deep basins as well as shelves:
   // dark abyss, mid-depth blue, then turquoise shallows over the shelves.
   water=mix(uOcean*vec3(0.2,0.24,0.3),uOcean*0.85,depth);
   // Broad currents and plankton blooms swirl through open water.
   vec3 swirl=n*6.0+vec3(terrainNoise(n*3.0+1.7),terrainNoise(n*3.0-4.4),terrainNoise(n*3.0+8.2))*1.6;
-  float currents=smoothstep(0.55,0.85,terrainNoise(swirl))*smoothstep(uSea-0.2,uSea-0.05,h);
+  float currents=smoothstep(0.55,0.85,terrainNoise(swirl))*smoothstep(uSea-0.2,uSea-0.05,shoreHeight);
   water=mix(water,uOcean*1.25+vec3(0.0,0.035,0.03),currents*0.35*(1.0-uTar));
   vec3 shallows=mix(uOcean*1.3,PLANET_SHELF*length(uOcean)*1.6,0.35);
   // Narrow shallow shelves make coastlines legible without creating new land.
-  water=mix(water,shallows,smoothstep(uSea-0.026,uSea,h)*0.7);
-  // A thin surf line that fades out before it would be smaller than a pixel.
-  float surf=smoothstep(uSea-0.004,uSea-0.0005,h)*smoothstep(0.006,0.002,fwidth(h))*(0.6+0.4*detail);
-  water=mix(water,vec3(0.75,0.8,0.82),surf*0.18*shoreVariation*(1.0-uTar));
+  water=mix(water,shallows,smoothstep(uSea-0.026,uSea,shoreHeight)*0.7);
+  water=mix(water,vec3(0.75,0.8,0.82),surf*0.18*(1.0-uTar));
   if(uTar>0.5) {
     // Tar pits: near-black bitumen, browner where it thins at the shore.
-    water=mix(PLANET_TAR_DEEP,PLANET_TAR_SHORE,smoothstep(uSea-0.03,uSea,h));
+    water=mix(PLANET_TAR_DEEP,PLANET_TAR_SHORE,smoothstep(uSea-0.03,uSea,shoreHeight));
   }
 #endif
-  water=gradeWater(water,smoothstep(uSea-0.026,uSea,h));
+  water=gradeWater(water,smoothstep(uSea-0.026,uSea,shoreHeight));
   water=mix(water,uSnow*0.8,seaIceAmount);
   seaIce=glacierSurface(water,n,seaIceAmount,0.0,0.0,surfaceFootprint);
   water=seaIce.rgb;
@@ -379,14 +393,15 @@ ${night ? '  slopeTexel=mix(slopeTexel,fieldSlope,lavaPool);' : ''}
   float cloudGlintTransmission=1.0;
 #endif
   vec3 sunlight=groundSunlight(sunDot)*gradeExposure();
-  vec3 colour=mix(water,land,coast)*(nightFill(0.058)*terrainSky+1.65*diffuse*shadow*terrainLight*cloudGroundLight*sunlight*gradeShadow(mix(water,land,coast),diffuse));
+  vec3 albedo=mix(water,land,dryShore);
+  vec3 colour=albedo*(nightFill(0.058)*terrainSky+1.65*diffuse*shadow*terrainLight*cloudGroundLight*sunlight*gradeShadow(albedo,diffuse));
 #ifdef PLANET_COST_SAVINGS
   // Glint and sky reflection only reach water and meltwater.
-  if(coast<1.0||landIce.a>0.0)
+  if(dryShore<1.0||landIce.a>0.0)
 #endif
   {
 #ifdef PLANET_OCEAN
-  colour+=oceanLight(n,sea,sunDot,sunlight,(1.0-coast)*(1.0-seaIceAmount),mix(seaIce.a,landIce.a,coast),shadow,cloud,cloudGlintTransmission);
+  colour+=oceanLight(n,sea,sunDot,sunlight,(1.0-dryShore)*(1.0-seaIceAmount),mix(seaIce.a,landIce.a,dryShore),shadow,cloud,cloudGlintTransmission);
 #else
 
   vec3 halfway=normalize(uSun+toViewer);
@@ -400,11 +415,11 @@ ${night ? '  slopeTexel=mix(slopeTexel,fieldSlope,lavaPool);' : ''}
 #endif
   // Tar is glossier than water, with a faint oily thin-film sheen.
   vec3 sheen=mix(vec3(1.0,0.91,0.74),0.6+0.4*cos(6.2832*(fresnel*2.5+vec3(0.0,0.33,0.67))),0.5*uTar);
-  colour+=sheen*glint*(1.0+uTar*1.5)*(1.0-coast)*(1.0-biome.a)*shadow*(1.0-cloud);
+  colour+=sheen*glint*(1.0+uTar*1.5)*(1.0-dryShore)*(1.0-biome.a)*shadow*(1.0-cloud);
   // Glacier meltwater catches the same glint.
-  colour+=sheen*glint*mix(seaIce.a,landIce.a,coast)*0.8*shadow*(1.0-cloud);
+  colour+=sheen*glint*mix(seaIce.a,landIce.a,dryShore)*0.8*shadow*(1.0-cloud);
   // Open water reflects the sky at grazing angles, tinted by the air.
-  colour+=uAirScatter*min(uAirDensity,1.2)*fresnel*0.12*smoothstep(-0.05,0.3,sunDot)*(1.0-coast)*(1.0-biome.a)*(1.0-cloud);
+  colour+=uAirScatter*min(uAirDensity,1.2)*fresnel*0.12*smoothstep(-0.05,0.3,sunDot)*(1.0-dryShore)*(1.0-biome.a)*(1.0-cloud);
 #endif
   }
   // Dust storms veil the ground beneath the cloud layer.

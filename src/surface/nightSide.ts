@@ -373,8 +373,8 @@ export const solidNightEmission = /* glsl */ `
 #else
       float glowWind=6.0;
 #endif
-      float glowWater=(1.0-coast)*(1.0-seaIceAmount);
-      float glowSurf=smoothstep(uSea-0.005,uSea-0.0005,h)*smoothstep(0.008,0.002,heightWidth)*glowWater;
+      float glowWater=(1.0-dryShore)*(1.0-seaIceAmount);
+      float glowSurf=smoothstep(uSea-0.005,uSea-0.0005,shoreHeight)*(1.0-smoothstep(0.002,0.008,shoreWidth))*glowWater;
       vec3 bloom=seaGlow(n,uv,glowWater,river,lake,glowSurf,glowWind,surfaceFootprint);
       // Underlight: a whiter, fainter version of the glow.
       vec3 under=mix(uShallowGlow.rgb,vec3(dot(uShallowGlow.rgb,vec3(0.3333))),0.5)*(cloud>0.02?seaGlowHaze(uv)*cloud*0.12:0.0);

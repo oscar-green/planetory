@@ -94,7 +94,7 @@ export const latticeNoiseCorners = /* glsl */ `
 
 /** Value-only fBm in [-1, 1] from hardware-filtered lattice lookups, for colour. */
 export const latticeFbm = /* glsl */ `
-float latticeFbm(vec3 p, float frequency, int octaves, float gain, float footprint) {
+float latticeFbm(vec3 p, float frequency, int octaves, float gain, float footprint, float minNorm) {
   float sum=0.0,amplitude=1.0,norm=0.0;
   mat3 turn=mat3(1.0);
   for(int i=0;i<12;i++) {
@@ -107,7 +107,10 @@ float latticeFbm(vec3 p, float frequency, int octaves, float gain, float footpri
     sum+=amplitude*fade*(terrainNoise(turn*p*frequency+float(i)*17.31)*2.0-1.0);
     amplitude*=gain;frequency*=2.03;turn=FORGE_TURN*turn;
   }
-  return sum/max(1.0,norm);
+  return sum/max(minNorm,norm);
+}
+float latticeFbm(vec3 p, float frequency, int octaves, float gain, float footprint) {
+  return latticeFbm(p,frequency,octaves,gain,footprint,1.0);
 }
 `
 

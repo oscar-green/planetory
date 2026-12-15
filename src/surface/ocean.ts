@@ -2,8 +2,8 @@ import { lookLiteral } from './lookTuning.js'
 import { CYCLONE_SLOTS } from './clouds.js'
 
 /*
- * Ocean colour and light. Presentation only: it colours and lights pixels the
- * canonical classification already calls water, and never moves a coast.
+ * Ocean colour and light. The solid shader supplies the visible wet edge
+ * for colour and reflections. Placement still uses the canonical height.
  *
  * Colour (PLANET_ORBIT_SEA): even deep water by temperature and nutrients, the
  * bottom through shallow water by depth and shelf breadth, silt plumes and
@@ -204,7 +204,7 @@ vec3 seaColour(vec3 n, vec2 uv, float below, float moisture, float footprint, Se
   return mix(water,vec3(0.72,0.76,0.78),foam);
 }
 #endif
-/** Open water at canonical height h: its albedo and the sea state for its glint.
+/** Open water at shading height h: its albedo and the sea state for its glint.
  * surf: the shore's surf line, 0 offshore. */
 vec3 oceanWater(vec3 n, vec2 uv, float h, float moisture, float surf, float footprint, out Sea sea) {
   float below=max(uSea-h,0.0);

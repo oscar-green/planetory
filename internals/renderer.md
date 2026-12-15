@@ -191,6 +191,13 @@ the view path; less light leaves the water toward the limb, where the sky's
 reflection takes over. Lakes are depth-shaded the same way. The earlier eddy
 marbling read as oil or camouflage; `?planetOff=orbitsea` shows it.
 
+At close range the visible wet edge can wander slightly either side of the
+placement coast. Sand, shallow water, breakers, reflections and night glow
+follow the same pattern. Five bands of noise on the sphere fade independently
+as the view pulls back. Local slope sets the height range so steep shores keep
+their detail. The effect tapers away under ice and skips tar. The height used
+for placement, drainage and relief stays unchanged.
+
 Land detail on solid worlds is cosmetic and reads one terrain
 ([landMaps.ts](../src/surface/landMaps.ts),
 [landDetail.ts](../src/surface/landDetail.ts)). The worker floods
