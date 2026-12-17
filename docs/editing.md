@@ -1,3 +1,7 @@
+---
+description: "Change a Planetory planet while it renders. Light, colours, clouds and weather apply at once; other fields need a new planet system."
+---
+
 # Change a planet while it runs
 
 Some fields apply immediately. The rest need a new system. Ask the system which:

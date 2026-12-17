@@ -1,3 +1,7 @@
+---
+description: "Fix common Planetory problems: a blank canvas, two copies of three.js, workers that fail to load, wrong colours and edits that do nothing."
+---
+
 # Troubleshooting
 
 ## Blank canvas

@@ -1,3 +1,7 @@
+---
+description: "Choose low, medium or high quality for a Planetory planet, and see which effects each level adds."
+---
+
 # Choose a quality
 
 Pass `quality: 'low'`, `'medium'` or `'high'` to `createPlanetSystem`. The default is `'medium'`.

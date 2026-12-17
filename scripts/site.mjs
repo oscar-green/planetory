@@ -3,6 +3,7 @@ import { legacyTarget } from './siteRouting.mjs'
 import { createServer as createLab, build as buildLab } from 'vite'
 import { createServer as createDocs, build as buildDocs, createMarkdownRenderer } from 'vitepress'
 import { readFile, mkdir, writeFile, copyFile, stat } from 'node:fs/promises'
+import { readdirSync, existsSync } from 'node:fs'
 import { resolve, extname, dirname, sep } from 'node:path'
 import { createServer as httpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
@@ -80,6 +81,13 @@ export async function buildSite() {
       await copyFile(path, target)
     }
   }
+  // The guide writes its own sitemap. This one lists the pages beside it.
+  const examples = readdirSync('examples', { withFileTypes: true }).filter(d => existsSync(`site/examples/${d.name}/index.html`))
+  const pages = ['/', '/lab/planet-viewer.html', ...examples.map(d => `/examples/${d.name}/`)]
+  await writeFile(
+    'site/sitemap.xml',
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(page => `  <url><loc>https://planetory.ogre.se${page}</loc></url>`).join('\n')}\n</urlset>\n`,
+  )
   const legacy = resolve('site/lab/docs/index.html')
   await mkdir(dirname(legacy), { recursive: true })
   await writeFile(

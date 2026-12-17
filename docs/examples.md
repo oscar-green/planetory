@@ -1,3 +1,7 @@
+---
+description: "Runnable three.js examples for Planetory: a first planet, your own scene, an orbiting system, live edits, quality, saving, blueprints and workers."
+---
+
 # Examples
 
 - [First planet](../examples/smallest/index.html)

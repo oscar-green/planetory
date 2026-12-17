@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 
+Sitemap: https://planetory.ogre.se/sitemap.xml
 Sitemap: https://planetory.ogre.se/docs/sitemap.xml

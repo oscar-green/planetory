@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitepress'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 const items = pairs => pairs.map(([text, path]) => ({ text, link: path }))
 // Sidebar icons, drawn like the lab's own set: 20-unit grid, 1.6 stroke, round joins.
 const ICONS = {
@@ -31,14 +32,49 @@ const iconCss = Object.entries(ICONS)
 // The examples and the lab are pages beside the guide, not guide routes. Their links
 // need a target, or the guide's router opens them in place and shows its 404 page.
 const beside = /^(\.\/)?(\.\.\/)+(examples|lab)\//
+const site = 'https://planetory.ogre.se'
+// A page's description for search results: its frontmatter, or else its first paragraph.
+const plain = text =>
+  text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+const firstParagraph = source =>
+  source
+    .replace(/^---\n[\s\S]*?\n---\n/, '')
+    .split(/\n\s*\n/)
+    .map(block => block.trim())
+    .find(block => /^[A-Za-z`*]/.test(block))
+const clip = (text, max = 160) => (text.length <= max ? text : text.slice(0, text.lastIndexOf(' ', max - 1)).replace(/[,;:]$/, '') + '…')
 export default defineConfig({
   title: 'Planetory',
-  description: 'Procedural planets for your three.js project.',
+  description: 'Procedural planets for your three.js project: terrain, oceans, atmosphere, weather, moons and rings.',
   base: '/docs/',
   cleanUrls: true,
   sitemap: { hostname: 'https://planetory.ogre.se/docs/' },
   appearance: 'force-dark',
   outDir: '../site/docs',
+  titleTemplate: ':title | Planetory for three.js',
+  transformPageData(page, { siteConfig }) {
+    if (page.frontmatter.description) return
+    const paragraph = firstParagraph(readFileSync(join(siteConfig.srcDir, page.relativePath), 'utf8'))
+    if (paragraph) page.description = clip(plain(paragraph))
+  },
+  transformHead({ pageData, title, description }) {
+    if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]]
+    const url = `${site}/docs/${pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')}`
+    return [
+      ['link', { rel: 'canonical', href: url }],
+      ['meta', { property: 'og:type', content: 'article' }],
+      ['meta', { property: 'og:site_name', content: 'Planetory' }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:description', content: description }],
+      ['meta', { property: 'og:image', content: `${site}/og.jpg` }],
+      ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ]
+  },
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/docs/tidal-atlas.svg' }],
     ['style', {}, readFileSync(new URL('../../theme/tokens.css', import.meta.url), 'utf8')],

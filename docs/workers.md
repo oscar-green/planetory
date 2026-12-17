@@ -1,3 +1,7 @@
+---
+description: "How Planetory uses module workers for terrain and air, and how to make them work in Vite, esbuild and other bundlers."
+---
+
 # Bundlers and workers
 
 Planetory generates terrain, land maps and air scattering tables in module workers. Live air edits use the same worker entry. Planetory creates workers with:

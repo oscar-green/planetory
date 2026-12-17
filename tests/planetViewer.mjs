@@ -93,7 +93,7 @@ export async function run({ browser, origin, artifacts }) {
     await page.getByRole('button', { name: 'Pause', exact: true }).click()
     await expect(page.locator('#metrics')).toContainText('GPU')
     await expect(page.locator('#metrics')).toHaveText(/frame p95 [\d.]+ ms · [1-9]\d* draws/)
-    await expect(page).toHaveTitle('Planetory')
+    await expect(page).toHaveTitle(/ · Planetory$/)
     await capture('00-default')
 
     // The panel opens on World; a solid world has eight subjects.
